@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { STAYS } from '@/lib/data';
 import { StayCard } from '@/components/Cards';
 
@@ -10,9 +11,12 @@ export default function StaysPage() {
     const sp = new URLSearchParams(window.location.search);
     if (sp.get('q')) setQ(sp.get('q') || '');
     if (sp.get('city')) setHomeCity(sp.get('city') || '');
+    const t = sp.get('type');
+    if (t && ['Hotel', 'Resort', 'Homestay', 'Houseboat', 'Camp'].includes(t)) setType(t);
   }, []);
   const [type, setType] = useState('All');
   const [maxPrice, setMaxPrice] = useState(20000);
+  const searchRef = useRef<HTMLInputElement>(null);
   const list = useMemo(() => STAYS.filter((s) => {
     if (q && !`${s.name} ${s.city} ${s.area}`.toLowerCase().includes(q.toLowerCase())) return false;
     if (homeCity && s.city !== homeCity) return false;
@@ -21,23 +25,30 @@ export default function StaysPage() {
     return true;
   }), [q, homeCity, type, maxPrice]);
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
-      <h1 className="text-3xl font-bold">Stays</h1>
-      <p className="mt-1 text-gray-600">Hotels, homestays, resorts and vacation rentals across India.</p>
-      <div className="mt-6 flex flex-wrap items-center gap-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search destination or stay…" className="min-w-[220px] flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm" aria-label="Search stays" />
-        <select value={type} onChange={(e) => setType(e.target.value)} className="rounded-lg border border-gray-200 px-3 py-2 text-sm" aria-label="Stay type">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
+      <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
+      <h1 className="mt-3 font-display text-3xl font-extrabold text-text">Stays</h1>
+      <p className="mt-1 text-[15px] text-dim">Hotels, homestays, resorts and vacation rentals across India.</p>
+
+      <div className="bf-card mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+        <p className="text-sm text-dim">
+          <span className="font-bold text-text">{list.length} stays</span>
+          {homeCity ? ` · ${homeCity}` : ' · All destinations'}{type !== 'All' ? ` · ${type}` : ''} · up to ₹{maxPrice.toLocaleString('en-IN')}/night
+        </p>
+        <button onClick={() => searchRef.current?.focus()} className="rounded-xl bg-coral px-4 py-2 text-sm font-bold text-white hover:bg-coral-dark">Modify search</button>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search destination or stay…" className="min-w-[220px] flex-1 rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" aria-label="Search stays" />
+        <select value={type} onChange={(e) => setType(e.target.value)} className="rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" aria-label="Stay type">
           <option>All</option><option>Hotel</option><option>Resort</option><option>Homestay</option><option>Houseboat</option><option>Camp</option>
         </select>
-        <label className="flex items-center gap-2 text-sm">Max ₹{maxPrice.toLocaleString('en-IN')}/night
+        <label className="flex items-center gap-2 text-sm font-medium text-text">Max ₹{maxPrice.toLocaleString('en-IN')}/night
           <input type="range" min={3000} max={20000} step={500} value={maxPrice} onChange={(e) => setMaxPrice(+e.target.value)} className="accent-[#D92323]" aria-label="Maximum price per night" />
         </label>
       </div>
-      <p className="mt-4 text-sm text-gray-500">{list.length} stays</p>
-      <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{list.map((s) => <StayCard key={s.id} s={s} />)}</div>
-      {list.length === 0 && <p className="mt-8 rounded-xl bg-gray-50 p-8 text-center text-gray-600">No stays match. Try a higher budget or another destination.</p>}
+      <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{list.map((s) => <StayCard key={s.id} s={s} className="w-full" />)}</div>
+      {list.length === 0 && <p className="mt-8 rounded-2xl bg-bgsoft p-8 text-center text-dim">No stays match. Try a higher budget or another destination.</p>}
     </div>
   );
 }
-
-

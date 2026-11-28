@@ -7,66 +7,135 @@ function SaveBtn({ id }: { id: string }) {
   const { toggle, isSaved } = useSaved();
   const saved = isSaved(id);
   return (
-    <button onClick={(e) => { e.preventDefault(); toggle(id); }} aria-label={saved ? 'Remove from saved' : 'Save item'}
-      className={`rounded-full px-2.5 py-1 text-sm shadow ${saved ? 'bg-brand text-white' : 'bg-white text-gray-700'}`}>{saved ? '♥ Saved' : '♡ Save'}</button>
+    <button
+      onClick={(e) => { e.preventDefault(); toggle(id); }}
+      aria-label={saved ? 'Remove from saved' : 'Save item'}
+      className="flex h-9 w-9 items-center justify-center rounded-full bg-black/35 backdrop-blur transition hover:bg-black/50"
+    >
+      <svg width="17" height="17" viewBox="0 0 24 24" fill={saved ? '#D92323' : 'none'} stroke={saved ? '#D92323' : '#fff'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+      </svg>
+    </button>
   );
 }
 
-export function PropertyCard({ p }: { p: Property }) {
+function Stars({ rating }: { rating: number }) {
   return (
-    <Link href={`/properties/${p.id}`} className="group overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition hover:shadow-lg">
-      <div className="relative h-48 overflow-hidden">
+    <span className="text-[13px] leading-none tracking-wide" aria-label={`${rating} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <span key={i} style={{ color: i <= Math.round(rating) ? '#D92323' : '#E7E7EA' }}>★</span>
+      ))}
+    </span>
+  );
+}
+
+function BedIcon() {
+  return (<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M2 4v16" /><path d="M2 8h18a2 2 0 0 1 2 2v10" /><path d="M2 17h20" /><path d="M6 8v9" /></svg>);
+}
+function AreaIcon() {
+  return (<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" /><path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg>);
+}
+function SofaIcon() {
+  return (<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3" /><path d="M2 16a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z" /><path d="M4 18v2" /><path d="M20 18v2" /></svg>);
+}
+function PinIcon() {
+  return (<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>);
+}
+
+function propertyBadge(p: Property): string {
+  if (p.listingType === 'Rent') return 'For rent';
+  if (p.listingType === 'PG') return 'PG & Co-living';
+  if (p.listingType === 'Commercial') return 'Commercial';
+  if (p.listingType === 'Plot') return 'Plot';
+  return p.rera ? 'Featured' : 'New launch';
+}
+
+export function PropertyCard({ p, className = '' }: { p: Property; className?: string }) {
+  const isRental = p.listingType === 'Rent' || p.listingType === 'PG';
+  const priceNote = isRental ? 'per month' : `₹${Math.round(p.price / p.area).toLocaleString('en-IN')} / sq.ft.`;
+  return (
+    <Link href={`/properties/${p.id}`} className={`bf-card group block overflow-hidden transition duration-300 hover:-translate-y-1.5 hover:shadow-lift ${className}`}>
+      <div className="relative h-44 overflow-hidden sm:h-48">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={p.img} alt={p.title} loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
-        <span className="absolute left-3 top-3 rounded-full bg-white px-2.5 py-1 text-xs font-semibold">{p.postedBy}{p.rera ? ' · RERA' : ''}</span>
+        <img src={p.img} alt={p.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+        <span className="absolute left-3 top-3 rounded-full bg-segprop px-2.5 py-1 text-[11px] font-bold text-white">{propertyBadge(p)}</span>
         <span className="absolute right-3 top-3"><SaveBtn id={p.id} /></span>
-      </div>
-      <div className="p-4">
-        <p className="text-lg font-bold text-brand">{p.priceLabel}</p>
-        <h3 className="mt-1 font-semibold leading-snug">{p.title}</h3>
-        <p className="text-sm text-gray-500">{p.locality}, {p.city}</p>
-        <p className="mt-2 text-sm text-gray-600">{p.bhk ? `${p.bhk} BHK · ` : ''}{p.baths ? `${p.baths} Bath · ` : ''}{p.area.toLocaleString('en-IN')} sqft · {p.furnishing}</p>
-        <p className="mt-2 text-xs text-gray-500">★ {p.rating} · {p.views.toLocaleString('en-IN')} views</p>
-      </div>
-    </Link>
-  );
-}
-
-export function ProductCard({ m }: { m: Product }) {
-  return (
-    <Link href={`/marketplace/${m.id}`} className="group overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition hover:shadow-lg">
-      <div className="relative h-48 overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={m.img} alt={m.title} loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
-        {m.verified && <span className="absolute left-3 top-3 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-green-700">✓ Verified Seller</span>}
-        <span className="absolute right-3 top-3"><SaveBtn id={m.id} /></span>
-      </div>
-      <div className="p-4">
-        <p className="text-lg font-bold text-brand">{inr(m.price)} <span className="text-sm font-normal text-gray-400 line-through">{inr(m.mrp)}</span></p>
-        <h3 className="mt-1 font-semibold leading-snug">{m.title}</h3>
-        <p className="text-sm text-gray-500">{m.category} · {m.condition} · {m.city}</p>
-        <p className="mt-2 text-xs text-gray-500">★ {m.rating} · {m.seller}</p>
-      </div>
-    </Link>
-  );
-}
-
-export function StayCard({ s }: { s: Stay }) {
-  return (
-    <Link href={`/stays/${s.id}`} className="group overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition hover:shadow-lg">
-      <div className="relative h-48 overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={s.img} alt={s.name} loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
-        <span className="absolute left-3 top-3 rounded-full bg-white px-2.5 py-1 text-xs font-semibold">{s.type}</span>
-        <span className="absolute right-3 top-3"><SaveBtn id={s.id} /></span>
+        {p.rera && (
+          <span className="absolute bottom-3 left-3 flex items-center gap-1 rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>
+            RERA Verified
+          </span>
+        )}
       </div>
       <div className="p-4">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="font-semibold leading-snug">{s.name}</h3>
-          <span className="shrink-0 rounded bg-brand px-1.5 py-0.5 text-xs font-bold text-white">★ {s.rating}</span>
+          <p className="font-display text-lg font-extrabold text-text">{p.priceLabel}</p>
+          <span className="mt-1 text-[11px] font-medium text-faint">★ {p.rating}</span>
         </div>
-        <p className="text-sm text-gray-500">{s.area}, {s.city} · {s.reviews} reviews</p>
-        <p className="mt-2 text-sm"><span className="text-lg font-bold text-brand">{inr(s.price)}</span> / night</p>
+        <h3 className="mt-0.5 truncate text-[15px] font-semibold text-text">{p.title}</h3>
+        <p className="mt-0.5 flex items-center gap-1 text-[13px] text-dim"><PinIcon />{p.locality}, {p.city}</p>
+        <div className="mt-3 flex items-center gap-4 border-t border-line pt-3 text-[12.5px] text-dim">
+          {p.bhk ? <span className="flex items-center gap-1.5"><BedIcon />{p.bhk} BHK</span> : null}
+          <span className="flex items-center gap-1.5"><AreaIcon />{p.area.toLocaleString('en-IN')} sq.ft.</span>
+          <span className="flex items-center gap-1.5"><SofaIcon />{p.furnishing}</span>
+        </div>
+        <p className="mt-2 text-[11.5px] text-faint">{priceNote} · Posted by {p.postedBy}</p>
+      </div>
+    </Link>
+  );
+}
+
+export function ProductCard({ m, className = '' }: { m: Product; className?: string }) {
+  const used = m.condition !== 'New';
+  return (
+    <Link href={`/marketplace/${m.id}`} className={`bf-card group block overflow-hidden transition duration-300 hover:-translate-y-1.5 hover:shadow-lift ${className}`}>
+      <div className="relative h-44 overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={m.img} alt={m.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+        <span className="absolute left-3 top-3 rounded-full bg-segmarket px-2.5 py-1 text-[11px] font-bold text-white">{m.condition}</span>
+        <span className="absolute right-3 top-3"><SaveBtn id={m.id} /></span>
+      </div>
+      <div className="p-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="font-display text-lg font-extrabold text-text">
+            {inr(m.price)} <span className="text-[13px] font-normal text-faint line-through">{inr(m.mrp)}</span>
+          </p>
+          {used && <span className="text-[11px] font-semibold text-text">Negotiable</span>}
+        </div>
+        <h3 className="mt-0.5 line-clamp-2 min-h-[40px] text-[14.5px] font-semibold leading-snug text-text">{m.title}</h3>
+        <p className="mt-1 flex items-center justify-between text-[12.5px] text-dim">
+          <span>{m.category} · {m.city}</span>
+          <span className="text-faint">★ {m.rating}</span>
+        </p>
+      </div>
+    </Link>
+  );
+}
+
+export function StayCard({ s, className = '' }: { s: Stay; className?: string }) {
+  const taxes = Math.round(s.price * 0.12);
+  return (
+    <Link href={`/stays/${s.id}`} className={`bf-card group block overflow-hidden transition duration-300 hover:-translate-y-1.5 hover:shadow-lift ${className}`}>
+      <div className="relative h-44 overflow-hidden sm:h-48">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={s.img} alt={s.name} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+        <span className="absolute left-3 top-3 rounded-full bg-segstay px-2.5 py-1 text-[11px] font-bold text-white">{s.type}</span>
+        <span className="absolute right-3 top-3"><SaveBtn id={s.id} /></span>
+        <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">★ {s.rating} ({s.reviews.toLocaleString('en-IN')})</span>
+      </div>
+      <div className="p-4">
+        <h3 className="truncate text-[15.5px] font-semibold text-text">{s.name}</h3>
+        <p className="mt-0.5 text-[13px] text-dim">{s.area}, {s.city}</p>
+        <div className="mt-2"><Stars rating={s.rating} /></div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {s.amenities.slice(0, 2).map((a) => (
+            <span key={a} className="rounded-full bg-surface2 px-2.5 py-1 text-[11px] font-medium text-dim">{a}</span>
+          ))}
+          <span className="rounded-full bg-[#171717]/10 px-2.5 py-1 text-[11px] font-semibold text-[#171717]">Free cancellation</span>
+        </div>
+        <div className="mt-3 border-t border-line pt-3">
+          <p className="font-display text-lg font-extrabold text-text">{inr(s.price)} <span className="font-sans text-xs font-normal text-faint">per night + {inr(taxes)} taxes</span></p>
+        </div>
       </div>
     </Link>
   );

@@ -15,13 +15,13 @@ export default function HelpPage() {
       <h1 className="text-3xl font-bold">Help &amp; FAQ</h1>
       <div className="mt-6 space-y-4">
         {FAQS.map((f) => (
-          <details key={f.q} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+          <details key={f.q} className="bf-card rounded-2xl p-5">
             <summary className="cursor-pointer font-semibold">{f.q}</summary>
-            <p className="mt-2 text-sm leading-relaxed text-gray-600">{f.a}</p>
+            <p className="mt-2 text-sm leading-relaxed text-dim">{f.a}</p>
           </details>
         ))}
       </div>
-      <p className="mt-8 text-sm text-gray-600">Still stuck? <Link href="/contact" className="font-semibold text-brand hover:underline">Contact us →</Link></p>
+      <p className="mt-8 text-sm text-dim">Still stuck? <Link href="/contact" className="font-semibold text-brand hover:underline">Contact us →</Link></p>
     </div>
   );
 }

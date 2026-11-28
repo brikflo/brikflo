@@ -1,7 +1,53 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg: #ffffff;
+  --bg-soft: #f7f7f7;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --text: #111113;
+  --dim: #595963;
+  --faint: #8e8e99;
+  --border: #e7e7ea;
+  --navy: #0a0a0a;
+  --coral: #d92323;
+  --coral-dark: #b91c1c;
+  --glass: rgba(255, 255, 255, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.65);
+  --nav-bg: rgba(255, 255, 255, 0.86);
+  --radius: 16px;
+}
+
 html { scroll-behavior: smooth; }
-body { @apply bg-white text-ink antialiased; }
-::selection { background: #D92323; color: #fff; }
+body { @apply bg-white text-text antialiased; font-family: Inter, system-ui, sans-serif; }
+h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif; letter-spacing: -0.01em; }
+::selection { background: #d92323; color: #fff; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid rgba(217, 35, 35, 0.5);
+  outline-offset: 1px;
+}
+
+/* Artifact card + glass helpers (ported from the Muse-app Brikflo theme) */
+.bf-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05), 0 14px 34px -18px rgba(0, 0, 0, 0.2);
+}
+.bf-glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid var(--glass-border);
+}
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@keyframes bf-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.bf-marquee-track { animation: bf-marquee 36s linear infinite; }
+
+@keyframes bf-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.bf-fade-up { animation: bf-fade-up 0.5s ease both; }

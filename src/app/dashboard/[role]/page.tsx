@@ -14,15 +14,53 @@ const ROLE_META: Record<string, { title: string; kpis: [string, string][]; rows:
   admin: { title: 'Admin Dashboard', kpis: [['KYC pending', '23'], ['Listings flagged', '7'], ['Open tickets', '11'], ['Users', '1,24,580']], rows: [['KYC — Rajesh Kumar', 'Aadhaar + PAN', 'Pending review'], ['Listing — Luxury Villa ₹9 Cr', 'Price mismatch', 'Flagged'], ['Ticket #4821', 'Refund request', 'Open']] },
 };
 
+const ROLE_LABEL: Record<string, string> = { user: 'User', seller: 'Seller/Agent', host: 'Hotel Host', builder: 'Builder', admin: 'Admin' };
+
+const SIDEBAR_NAV: [string, string][] = [
+  ['Overview', ''],
+  ['My listings', '/marketplace/post'],
+  ['Bookings', '/dashboard/user'],
+  ['Messages', '/chat'],
+  ['Saved items', '/wishlist'],
+  ['Notifications', '/notifications'],
+];
+
+function AreaChart() {
+  const W = 560, H = 200, P = 28;
+  const months = ['Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const views = [120, 190, 150, 240, 210];
+  const leads = [40, 65, 55, 80, 72];
+  const max = 260;
+  const x = (i: number) => P + (i * (W - 2 * P)) / (months.length - 1);
+  const y = (v: number) => H - P - (v / max) * (H - 2 * P);
+  const line = (data: number[]) => data.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(v)}`).join(' ');
+  const area = (data: number[]) => `${line(data)} L${x(data.length - 1)},${H - P} L${x(0)},${H - P} Z`;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-56 w-full" role="img" aria-label="Views and leads chart, August to December">
+      {[0.25, 0.5, 0.75, 1].map((f) => (
+        <line key={f} x1={P} x2={W - P} y1={H - P - f * (H - 2 * P)} y2={H - P - f * (H - 2 * P)} stroke="#E7E7EA" strokeWidth="1" />
+      ))}
+      <path d={area(views)} fill="#D92323" opacity="0.12" />
+      <path d={line(views)} fill="none" stroke="#D92323" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      <path d={area(leads)} fill="#111111" opacity="0.08" />
+      <path d={line(leads)} fill="none" stroke="#111111" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      {months.map((m, i) => (
+        <text key={m} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#8E8E99">{m}</text>
+      ))}
+      {views.map((v, i) => (<circle key={i} cx={x(i)} cy={y(v)} r="3.5" fill="#D92323" stroke="#fff" strokeWidth="1.5" />))}
+    </svg>
+  );
+}
+
 function BarChart({ data }: { data: [string, number][] }) {
   const max = Math.max(...data.map((d) => d[1]));
   return (
     <div className="space-y-3">
       {data.map(([label, v]) => (
         <div key={label} className="flex items-center gap-3">
-          <span className="w-12 text-xs text-gray-500">{label}</span>
-          <div className="h-6 flex-1 overflow-hidden rounded bg-gray-100"><div className="h-full bg-brand" style={{ width: `${Math.round((v / max) * 100)}%` }} /></div>
-          <span className="w-10 text-right text-sm font-semibold">{v}</span>
+          <span className="w-12 text-xs text-faint">{label}</span>
+          <div className="h-6 flex-1 overflow-hidden rounded bg-surface2"><div className="h-full rounded bg-coral" style={{ width: `${Math.round((v / max) * 100)}%` }} /></div>
+          <span className="w-10 text-right text-sm font-semibold text-text">{v}</span>
         </div>
       ))}
     </div>
@@ -63,54 +101,101 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
           ...meta.rows,
         ]
       : meta.rows;
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
+    <div className="mx-auto max-w-7xl px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold">{meta.title}</h1>
-        <div className="flex gap-2 text-sm">
-          <Link href="/dashboard/user" className="rounded-full bg-gray-100 px-3 py-1.5 font-medium">User</Link>
-          <Link href="/dashboard/seller" className="rounded-full bg-gray-100 px-3 py-1.5 font-medium">Seller/Agent</Link>
-          <Link href="/dashboard/host" className="rounded-full bg-gray-100 px-3 py-1.5 font-medium">Host</Link>
-          <Link href="/dashboard/builder" className="rounded-full bg-gray-100 px-3 py-1.5 font-medium">Builder</Link>
-          <Link href="/dashboard/admin" className="rounded-full bg-gray-100 px-3 py-1.5 font-medium">Admin</Link>
+        <p className="text-sm font-bold text-dim"><Link href="/" className="hover:text-coral">← Home</Link> / {meta.title}</p>
+        <div className="flex flex-wrap gap-2">
+          {Object.keys(ROLE_META).map((r) => (
+            <Link key={r} href={`/dashboard/${r}`} className={`rounded-full px-3 py-1.5 text-[13px] font-bold ${r === params.role ? 'bg-navy text-white' : 'bg-surface2 text-dim hover:bg-line'}`}>{ROLE_LABEL[r]}</Link>
+          ))}
         </div>
       </div>
-      <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {kpis.map(([label, value]) => (
-          <div key={label} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"><p className="text-sm text-gray-500">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p></div>
-        ))}
-      </div>
-      <div className="mt-8 grid gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h2 className="font-semibold">Activity — last 6 weeks</h2>
-          <div className="mt-4"><BarChart data={[['W1', 12], ['W2', 19], ['W3', 15], ['W4', 24], ['W5', 21], ['W6', 28]]} /></div>
-        </div>
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h2 className="font-semibold">Recent activity</h2>
-          <table className="mt-4 w-full text-sm">
-            <tbody>
-              {userRows.map((r) => (
-                <tr key={r[0]} className="border-t border-gray-100">
-                  <td className="py-3 pr-2 font-medium">{r[0]}</td>
-                  <td className="py-3 pr-2 text-gray-600">{r[1]}</td>
-                  <td className="py-3"><span className="rounded-full bg-brand-light px-2.5 py-1 text-xs font-semibold text-brand">{r[2]}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <h1 className="mt-3 font-display text-2xl font-extrabold text-text">{meta.title}</h1>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-[230px_1fr]">
+        {/* Sidebar */}
+        <aside className="bf-card h-fit rounded-2xl p-2 lg:sticky lg:top-24">
+          {SIDEBAR_NAV.map(([label, href], i) => (
+            <Link key={label} href={href || `/dashboard/${params.role}`} className={`block rounded-xl px-3.5 py-2.5 text-[13.5px] font-bold ${i === 0 ? 'bg-coral text-white' : 'text-dim hover:bg-surface2'}`}>{label}</Link>
+          ))}
+        </aside>
+
+        <div className="min-w-0">
+          {/* Content top bar */}
+          <div className="bf-card flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3">
+            <span className="flex-1 rounded-full bg-surface2 px-4 py-2 text-sm text-faint">Search dashboard…</span>
+            <Link href="/notifications" className="relative flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2" aria-label="Notifications">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-coral" />
+            </Link>
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-coral text-sm font-bold text-white">PM</span>
+            <span>
+              <span className="block text-sm font-bold text-text">Prince M.</span>
+              <span className="block text-xs text-faint">{ROLE_LABEL[params.role]} account · KYC verified</span>
+            </span>
+          </div>
+
+          {/* KPI cards */}
+          <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {kpis.map(([label, value]) => (
+              <div key={label} className="bf-card rounded-2xl p-4">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-coral/10 text-coral">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" /></svg>
+                </span>
+                <p className="mt-3 font-display text-2xl font-extrabold text-text">{value}</p>
+                <p className="text-[13px] text-dim">{label}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Charts */}
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <div className="bf-card rounded-2xl p-4">
+              <h2 className="font-semibold text-text">Views &amp; leads — last 5 months</h2>
+              <div className="mt-2 flex items-center gap-4 text-xs font-semibold text-dim">
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-coral" /> Views</span>
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-navy" /> Leads</span>
+              </div>
+              <AreaChart />
+            </div>
+            <div className="bf-card rounded-2xl p-4">
+              <h2 className="font-semibold text-text">Recent activity</h2>
+              <table className="mt-4 w-full text-sm">
+                <tbody>
+                  {userRows.map((r) => (
+                    <tr key={r[0]} className="border-t border-line">
+                      <td className="py-3 pr-2 font-medium text-text">{r[0]}</td>
+                      <td className="py-3 pr-2 text-dim">{r[1]}</td>
+                      <td className="py-3"><span className="rounded-full bg-coral/10 px-2.5 py-1 text-xs font-semibold text-coral">{r[2]}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {params.role === 'admin' && (
+            <div className="bf-card mt-4 rounded-2xl p-4">
+              <h2 className="font-semibold text-text">Segment GMV share</h2>
+              <div className="mt-4"><BarChart data={[['Properties', 46], ['Marketplace', 31], ['Stays', 23]]} /></div>
+            </div>
+          )}
+
           {params.role === 'seller' && (
-            <div className="mt-4">
-              <h3 className="font-semibold">Leads pipeline</h3>
-              <div className="mt-2 flex flex-wrap gap-2">{['New (18)', 'Contacted (16)', 'Visit Scheduled (12)', 'Negotiation (7)', 'Closed (6)'].map((s) => <span key={s} className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium">{s}</span>)}</div>
-              <Link href="/marketplace/post" className="mt-4 inline-block rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">+ New listing</Link>
+            <div className="bf-card mt-4 rounded-2xl p-4">
+              <h3 className="font-semibold text-text">Leads pipeline</h3>
+              <div className="mt-2 flex flex-wrap gap-2">{['New (18)', 'Contacted (16)', 'Visit Scheduled (12)', 'Negotiation (7)', 'Closed (6)'].map((s) => <span key={s} className="rounded-full bg-surface2 px-3 py-1 text-xs font-medium text-dim">{s}</span>)}</div>
+              <Link href="/marketplace/post" className="mt-4 inline-block rounded-xl bg-coral px-4 py-2 text-sm font-bold text-white hover:bg-coral-dark">+ New listing</Link>
               {myListings.length > 0 && (
                 <div className="mt-4">
-                  <h3 className="font-semibold">My ads</h3>
+                  <h3 className="font-semibold text-text">My ads</h3>
                   <ul className="mt-2 space-y-2 text-sm">
                     {myListings.map((l) => (
-                      <li key={l.id} className="flex items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2">
-                        <span><Link href={`/marketplace/${l.id}`} className="font-medium text-brand hover:underline">{l.title}</Link> · {inr(l.price)}</span>
-                        <button onClick={() => { store.removeListing(l.id); setMyListings(store.getListings()); }} className="rounded-full border border-gray-200 px-3 py-1 text-xs font-semibold hover:border-brand hover:text-brand">Remove</button>
+                      <li key={l.id} className="flex items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
+                        <span><Link href={`/marketplace/${l.id}`} className="font-medium text-coral hover:underline">{l.title}</Link> · {inr(l.price)}</span>
+                        <button onClick={() => { store.removeListing(l.id); setMyListings(store.getListings()); }} className="rounded-full border border-line px-3 py-1 text-xs font-semibold text-text hover:border-coral hover:text-coral">Remove</button>
                       </li>
                     ))}
                   </ul>
@@ -118,19 +203,21 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
               )}
             </div>
           )}
+
           {params.role === 'admin' && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <button onClick={() => setAdminMsg('KYC approved (demo) — Rajesh Kumar is now verified.')} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">Approve KYC</button>
-              <button onClick={() => setAdminMsg('Ticket #4821 assigned to the support team (demo).')} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-semibold">Assign ticket</button>
-              {adminMsg && <p className="w-full rounded-lg bg-green-50 p-3 text-sm text-green-800">{adminMsg}</p>}
+              <button onClick={() => setAdminMsg('KYC approved (demo) — Rajesh Kumar is now verified.')} className="rounded-xl bg-coral px-4 py-2 text-sm font-bold text-white hover:bg-coral-dark">Approve KYC</button>
+              <button onClick={() => setAdminMsg('Ticket #4821 assigned to the support team (demo).')} className="rounded-xl border border-line px-4 py-2 text-sm font-bold text-text hover:border-coral">Assign ticket</button>
+              {adminMsg && <p className="w-full rounded-xl bg-green-50 p-3 text-sm text-green-800">{adminMsg}</p>}
             </div>
           )}
+
+          <div className="mt-4 grid gap-4 md:grid-cols-3">
+            <Link href="/properties" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse properties</p><p className="text-sm text-dim">{PROPERTIES.length} demo listings</p></Link>
+            <Link href="/marketplace" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse marketplace</p><p className="text-sm text-dim">{PRODUCTS.length} demo products</p></Link>
+            <Link href="/stays" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse stays</p><p className="text-sm text-dim">{STAYS.length} demo stays</p></Link>
+          </div>
         </div>
-      </div>
-      <div className="mt-8 grid gap-4 md:grid-cols-3">
-        <Link href="/properties" className="rounded-2xl border border-gray-100 p-5 hover:border-brand"><p className="font-semibold">Browse properties</p><p className="text-sm text-gray-500">{PROPERTIES.length} demo listings</p></Link>
-        <Link href="/marketplace" className="rounded-2xl border border-gray-100 p-5 hover:border-brand"><p className="font-semibold">Browse marketplace</p><p className="text-sm text-gray-500">{PRODUCTS.length} demo products</p></Link>
-        <Link href="/stays" className="rounded-2xl border border-gray-100 p-5 hover:border-brand"><p className="font-semibold">Browse stays</p><p className="text-sm text-gray-500">{STAYS.length} demo stays</p></Link>
       </div>
     </div>
   );

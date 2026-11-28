@@ -1,19 +1,35 @@
 import Link from 'next/link';
 import { BLOG_POSTS } from '@/lib/data';
 
+const BLOG_IMG: Record<string, string> = {
+  b1: 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=800&q=80',
+  b2: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=800&q=80',
+  b3: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80',
+  b4: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&q=80',
+};
+
 export default function BlogPage() {
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
-      <h1 className="text-3xl font-bold">Brikflo Blog</h1>
-      <p className="mt-1 text-gray-600">Guides for buyers, sellers and travellers.</p>
-      <div className="mt-6 grid gap-5 md:grid-cols-2">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
+      <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
+      <h1 className="mt-3 font-display text-3xl font-extrabold text-text">Brikflo Blog</h1>
+      <p className="mt-1 text-[15px] text-dim">Guides for buyers, sellers and travellers.</p>
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
         {BLOG_POSTS.map((b) => (
-          <Link key={b.id} href={`/blog/${b.id}`} className="block rounded-2xl border border-gray-100 bg-white p-6 shadow-sm hover:border-brand">
-            <span className="rounded-full bg-brand-light px-3 py-1 text-xs font-semibold text-brand">{b.tag}</span>
-            <h2 className="mt-3 text-xl font-bold leading-snug">{b.title}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-gray-600">{b.excerpt}</p>
-            <p className="mt-3 text-xs text-gray-500">{b.date} · 5 min read</p>
-            <p className="mt-3 text-sm font-semibold text-brand">Read the full guide →</p>
+          <Link key={b.id} href={`/blog/${b.id}`} className="bf-card group block overflow-hidden transition hover:-translate-y-1 hover:shadow-lift">
+            <div className="h-44 overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={BLOG_IMG[b.id]} alt={b.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+            </div>
+            <div className="p-5">
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-coral/10 px-2.5 py-1 text-[11.5px] font-bold text-coral">{b.tag}</span>
+                <span className="text-[11.5px] text-faint">{b.date} · 5 min read</span>
+              </div>
+              <h2 className="mt-3 font-display text-[16.5px] font-bold leading-snug text-text">{b.title}</h2>
+              <p className="mt-2 text-[13.5px] leading-relaxed text-dim">{b.excerpt}</p>
+              <p className="mt-3 text-sm font-bold text-coral">Read the full guide →</p>
+            </div>
           </Link>
         ))}
       </div>

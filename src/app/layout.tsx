@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import MobileBar from '@/components/MobileBar';
 import { SavedProvider } from '@/lib/saved';
 
 export const metadata: Metadata = {
@@ -17,8 +18,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <SavedProvider>
           <Header />
-          <main className="min-h-[60vh]">{children}</main>
+          <main className="min-h-[60vh] pb-16 md:pb-0">{children}</main>
           <Footer />
+          <MobileBar />
         </SavedProvider>
       </body>
     </html>

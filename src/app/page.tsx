@@ -1,90 +1,451 @@
 'use client';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { PROPERTIES, PRODUCTS, STAYS, CITIES } from '@/lib/data';
+import { PROPERTIES, PRODUCTS, STAYS, CITIES, BLOG_POSTS } from '@/lib/data';
 import { PropertyCard, ProductCard, StayCard } from '@/components/Cards';
+import { Rail, SectionHead } from '@/components/Rail';
 
 type Segment = 'properties' | 'marketplace' | 'stays';
+
+const HERO_COPY: Record<Segment, { h1: string; sub: string }> = {
+  properties: { h1: 'Find a home that fits your life', sub: '2.4L+ verified flats, villas, PGs and plots across India — RERA-checked, owner-verified, zero surprises.' },
+  marketplace: { h1: 'Great finds, honest prices', sub: 'Cars, phones, furniture and more from verified sellers near you. Chat, bargain, and buy with confidence.' },
+  stays: { h1: 'Stay somewhere worth remembering', sub: 'Hotels, homestays and villas from ₹999 a night — transparent pricing and free cancellation on most stays.' },
+};
+
+const SEG_COLORS: Record<Segment, string> = { properties: '#D92323', marketplace: '#141414', stays: '#9B1C1C' };
+const HERO_IMG = 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=2000&q=80';
+
+const MARQUEE = ['RERA-verified projects', 'KYC-verified owners & sellers', 'Zero-brokerage listings marked clearly', 'Escrow-style stay bookings', 'Inspected PGs & co-living', 'Transparent price history'];
+
+const CATEGORIES: { label: string; count: string; href: string; seg: Segment; icon: string }[] = [
+  { label: 'Flats & Apartments', count: '62,400+', href: '/properties?type=Buy', seg: 'properties', icon: 'home' },
+  { label: 'PG & Co-living', count: '18,900+', href: '/properties?type=PG', seg: 'properties', icon: 'bed' },
+  { label: 'Plots & Land', count: '9,300+', href: '/properties?type=Plot', seg: 'properties', icon: 'map' },
+  { label: 'Commercial', count: '7,650+', href: '/properties?type=Commercial', seg: 'properties', icon: 'briefcase' },
+  { label: 'Cars', count: '84,200+', href: '/marketplace?cat=Vehicles', seg: 'marketplace', icon: 'car' },
+  { label: 'Mobiles', count: '1,12,000+', href: '/marketplace?cat=Electronics', seg: 'marketplace', icon: 'phone' },
+  { label: 'Furniture', count: '46,700+', href: '/marketplace?cat=Furniture', seg: 'marketplace', icon: 'sofa' },
+  { label: 'Electronics', count: '58,300+', href: '/marketplace?cat=Electronics', seg: 'marketplace', icon: 'plug' },
+  { label: 'Hotels', count: '32,500+', href: '/stays?type=Hotel', seg: 'stays', icon: 'building' },
+  { label: 'Homestays', count: '14,800+', href: '/stays?type=Homestay', seg: 'stays', icon: 'home' },
+  { label: 'Villas', count: '6,200+', href: '/stays?type=Resort', seg: 'stays', icon: 'villa' },
+  { label: 'Resorts', count: '3,900+', href: '/stays?type=Resort', seg: 'stays', icon: 'palm' },
+];
+
+const CITIES_SHOWCASE = [
+  { name: 'Mumbai', state: 'Maharashtra', listings: '48,200+ listings', img: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=800&q=80', href: '/properties?city=Mumbai' },
+  { name: 'Bengaluru', state: 'Karnataka', listings: '36,400+ listings', img: 'https://images.unsplash.com/photo-1596176530529-78163a4f7af2?w=800&q=80', href: '/properties?city=Bengaluru' },
+  { name: 'Delhi', state: 'Delhi NCR', listings: '29,800+ listings', img: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?w=800&q=80', href: '/properties?city=Delhi' },
+  { name: 'Goa', state: 'Goa', listings: '12,600+ listings', img: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80', href: '/stays?city=Goa' },
+  { name: 'Jaipur', state: 'Rajasthan', listings: '9,300+ listings', img: 'https://images.unsplash.com/photo-1599661046289-e31897846e41?w=800&q=80', href: '/properties?city=Jaipur' },
+  { name: 'Hyderabad', state: 'Telangana', listings: '18,900+ listings', img: 'https://images.unsplash.com/photo-1572445271230-a78b5944a659?w=800&q=80', href: '/properties?city=Hyderabad' },
+  { name: 'Pune', state: 'Maharashtra', listings: '15,200+ listings', img: 'https://images.unsplash.com/photo-1567157577867-05ccb1388e66?w=800&q=80', href: '/properties?city=Pune' },
+];
+
+const TESTIMONIALS = [
+  { quote: 'Found our 3 BHK in Powai without paying a rupee in brokerage. The RERA badge made it easy to trust.', name: 'Priya Sharma', role: 'Buyer · Mumbai', initials: 'PS', color: '#D92323' },
+  { quote: 'Sold my iPhone in two days. The buyer came through chat and everything we agreed was on record.', name: 'Rahul Mehta', role: 'Seller · Bengaluru', initials: 'RM', color: '#141414' },
+  { quote: 'Booked Casa Palmera for our Goa trip — the price shown was the price paid. No surprises at all.', name: 'Ananya Iyer', role: 'Traveller · Chennai', initials: 'AI', color: '#9B1C1C' },
+  { quote: 'Our PG filled up in a week. Genuine leads, no spam calls, and the dashboard kept it all tidy.', name: 'Kabir Shah', role: 'Owner · Delhi', initials: 'KS', color: '#595963' },
+];
+
+const BLOG_IMG: Record<string, string> = {
+  b1: 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=800&q=80',
+  b2: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=800&q=80',
+  b3: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80',
+  b4: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&q=80',
+};
+
+function CatIcon({ name }: { name: string }) {
+  const common = 'width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"';
+  const paths: Record<string, string> = {
+    home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+    bed: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
+    map: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+    briefcase: '<path d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+    car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+    phone: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
+    sofa: '<path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3"/><path d="M2 16a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/><path d="M4 18v2"/><path d="M20 18v2"/>',
+    plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+    building: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>',
+    villa: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/><path d="M12 2v3"/>',
+    palm: '<path d="M13 8c0 2.76-2.46 5-5.5 5S2 10.76 2 8c0-1.5.5-2.5 1-3 1.5 1 3.5 1.5 5.5 1.5"/><path d="M11 8c0-2.76 2.46-5 5.5-5S22 5.24 22 8c0 1.5-.5 2.5-1 3-1.5-1-3.5-1.5-5.5-1.5"/><path d="M12 8v13"/>',
+  };
+  return <span dangerouslySetInnerHTML={{ __html: `<svg ${common} aria-hidden>${paths[name] || paths.home}</svg>` }} />;
+}
+
+function CountUp({ value, suffix, decimals = 0 }: { value: number; suffix: string; decimals?: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver((entries) => {
+      if (!entries[0].isIntersecting) return;
+      io.disconnect();
+      const start = performance.now();
+      const tick = (t: number) => {
+        const p = Math.min(1, (t - start) / 1400);
+        setN(value * (1 - Math.pow(1 - p, 3)));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }, { threshold: 0.4 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [value]);
+  return <span ref={ref}>{n.toFixed(decimals)}{suffix}</span>;
+}
 
 export default function HomePage() {
   const router = useRouter();
   const [segment, setSegment] = useState<Segment>('properties');
-  const [query, setQuery] = useState('');
-  const [city, setCity] = useState('');
+  const [scrollY, setScrollY] = useState(0);
+  useEffect(() => {
+    const onScroll = () => setScrollY(Math.min(window.scrollY, 550));
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Properties form state
+  const [mode, setMode] = useState('Buy');
+  const [city, setCity] = useState('Mumbai');
+  const [locality, setLocality] = useState('');
+  const [budget, setBudget] = useState('₹50L – ₹1Cr');
+  const [bhk, setBhk] = useState('2');
+  // Marketplace form state
+  const [mCat, setMCat] = useState('All');
+  const [mKeyword, setMKeyword] = useState('');
+  const [mCity, setMCity] = useState('Bengaluru');
+  const [mMax, setMMax] = useState('Under ₹25,000');
+  // Stays form state
+  const [dest, setDest] = useState('Goa');
+  const [checkIn, setCheckIn] = useState('2026-12-24');
+  const [checkOut, setCheckOut] = useState('2026-12-27');
+  const [guests, setGuests] = useState(2);
+
+  const copy = HERO_COPY[segment];
 
   const goSearch = () => {
-    const params = new URLSearchParams();
-    if (query) params.set('q', query);
-    if (city) params.set('city', city);
-    const qs = params.toString();
-    router.push(`/${segment}${qs ? `?${qs}` : ''}`);
+    if (segment === 'properties') {
+      const budgetMap: Record<string, string> = { 'Under ₹50L': 'Under 1 Cr', '₹50L – ₹1Cr': 'Under 1 Cr', '₹1Cr – ₹2Cr': '1–2 Cr', 'Above ₹2Cr': 'Above 2 Cr' };
+      const params = new URLSearchParams();
+      params.set('type', mode);
+      if (city) params.set('city', city);
+      if (locality) params.set('q', locality);
+      if (budget !== 'Any budget') params.set('budget', budgetMap[budget] || '');
+      params.set('bhk', bhk);
+      router.push(`/properties?${params.toString()}`);
+    } else if (segment === 'marketplace') {
+      const params = new URLSearchParams();
+      if (mCat !== 'All') params.set('cat', mCat);
+      if (mKeyword) params.set('q', mKeyword);
+      if (mCity) params.set('city', mCity);
+      if (mMax !== 'Any price') params.set('max', mMax.replace(/[^0-9]/g, ''));
+      router.push(`/marketplace?${params.toString()}`);
+    } else {
+      const params = new URLSearchParams();
+      if (dest) params.set('city', dest);
+      router.push(`/stays?${params.toString()}`);
+    }
   };
 
-  const results = useMemo(() => {
-    const q = query.toLowerCase();
-    const match = (text: string) => (!q || text.toLowerCase().includes(q)) && (!city || text.includes(city));
-    if (segment === 'properties') return PROPERTIES.filter((p) => match(`${p.title} ${p.city} ${p.locality}`)).slice(0, 6);
-    if (segment === 'marketplace') return PRODUCTS.filter((m) => match(`${m.title} ${m.category} ${m.city}`)).slice(0, 6);
-    return STAYS.filter((s) => match(`${s.name} ${s.city} ${s.area}`)).slice(0, 6);
-  }, [segment, query, city]);
-
   const segBtn = (s: Segment, label: string) => (
-    <button key={s} onClick={() => setSegment(s)} aria-pressed={segment === s}
-      className={`rounded-full px-5 py-2 text-sm font-semibold ${segment === s ? 'bg-brand text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>{label}</button>
+    <button key={s} onClick={() => setSegment(s)} role="tab" aria-selected={segment === s}
+      className={`flex-1 rounded-xl px-2 py-2.5 text-[13px] font-bold transition sm:flex-none sm:px-4 sm:text-sm ${segment === s ? 'text-white' : 'text-white/65 hover:text-white'}`}
+      style={segment === s ? { background: SEG_COLORS[s] } : undefined}>{label}</button>
   );
+
+  const fieldLabel = 'mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim';
+  const fieldInput = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-[14.5px] font-medium text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25';
 
   return (
     <div>
-      <section className="bg-ink text-white">
-        <div className="mx-auto max-w-7xl px-4 py-14">
-          <h1 className="max-w-2xl text-4xl font-bold leading-tight md:text-5xl">Find your home, your deal, <span className="text-brand">your stay.</span></h1>
-          <p className="mt-3 max-w-xl text-gray-300">Properties, marketplace and stays across India — in one super-app. No brokerage on owner listings.</p>
-          <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Search segment">
-            {segBtn('properties', 'Properties')}{segBtn('marketplace', 'Marketplace')}{segBtn('stays', 'Stays')}
+      {/* HERO — full-bleed Mumbai dusk photo + black gradient (artifact spec) */}
+      <section className="relative overflow-hidden bg-navy">
+        <div className="absolute inset-0" style={{ transform: `translateY(${scrollY * 0.22}px) scale(1.18)`, transformOrigin: 'center top' }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={HERO_IMG} alt="Mumbai skyline at dusk" className="h-full w-full object-cover" />
+        </div>
+        <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/45 to-black/85" />
+        <div className="relative mx-auto max-w-7xl px-4 pb-12 pt-8 sm:pb-20 sm:pt-16">
+          <p className="hidden w-fit items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white backdrop-blur sm:flex">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>
+            India&apos;s all-in-one home, marketplace &amp; stays app
+          </p>
+          <h1 className="mt-4 max-w-2xl font-display text-[34px] font-extrabold leading-[1.08] text-white sm:text-5xl">{copy.h1}</h1>
+          <p className="mt-3 max-w-xl text-[15px] text-white/75 sm:text-base">{copy.sub}</p>
+
+          <div className="mt-6 flex w-full gap-1 rounded-2xl bg-black/30 p-1.5 backdrop-blur-md sm:mt-7 sm:w-fit" role="tablist" aria-label="Search segment">
+            {segBtn('properties', '🏠 Properties')}
+            {segBtn('marketplace', '🛍️ Marketplace')}
+            {segBtn('stays', '🏖️ Stays')}
           </div>
-          <form className="mt-4 flex flex-col gap-2 rounded-2xl bg-white p-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); goSearch(); }}>
-            <label className="sr-only" htmlFor="home-q">Search</label>
-            <input id="home-q" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={segment === 'properties' ? 'Search locality, city or project…' : segment === 'marketplace' ? 'Search products, brands…' : 'Search destination or hotel…'} className="flex-1 rounded-xl px-4 py-3 text-gray-900 outline-none" />
-            <select value={city} onChange={(e) => setCity(e.target.value)} className="rounded-xl border border-gray-200 px-3 py-3 text-gray-900" aria-label="City">
-              <option value="">All cities</option>
-              {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <button type="submit" className="rounded-xl bg-brand px-6 py-3 font-semibold text-white hover:bg-brand-dark">Search</button>
-          </form>
-          <div className="mt-8 grid grid-cols-2 gap-4 text-center md:grid-cols-4">
-            {[[ '12.5L+', 'Happy users' ], [ '850+', 'Cities covered' ], [ '42L+', 'Listings' ], [ '96%', 'Verified owners' ]].map(([v, l]) => (
-              <div key={l}><p className="text-2xl font-bold text-white">{v}</p><p className="text-sm text-gray-400">{l}</p></div>
+
+          {/* Frosted-glass search card */}
+          <div className="bf-glass mt-3 rounded-3xl p-4 shadow-2xl sm:p-5">
+            {segment === 'properties' && (
+              <form onSubmit={(e) => { e.preventDefault(); goSearch(); }}>
+                <div className="flex flex-wrap gap-2">
+                  {['Buy', 'Rent', 'PG', 'Commercial'].map((m) => (
+                    <button type="button" key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
+                      className={`rounded-full px-4 py-2 text-[13px] font-bold ${mode === m ? 'bg-coral text-white' : 'bg-surface2 text-dim hover:bg-line'}`}>{m}</button>
+                  ))}
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                  <div><label className={fieldLabel} htmlFor="hero-city">City</label>
+                    <select id="hero-city" value={city} onChange={(e) => setCity(e.target.value)} className={fieldInput}>{CITIES.map((c) => <option key={c}>{c}</option>)}</select></div>
+                  <div><label className={fieldLabel} htmlFor="hero-locality">Locality</label>
+                    <input id="hero-locality" value={locality} onChange={(e) => setLocality(e.target.value)} placeholder="e.g. Powai, Whitefield, Kothrud" className={fieldInput} /></div>
+                  <div><label className={fieldLabel} htmlFor="hero-budget">Budget</label>
+                    <select id="hero-budget" value={budget} onChange={(e) => setBudget(e.target.value)} className={fieldInput}>
+                      {['Any budget', 'Under ₹50L', '₹50L – ₹1Cr', '₹1Cr – ₹2Cr', 'Above ₹2Cr'].map((b) => <option key={b}>{b}</option>)}
+                    </select></div>
+                  <div className="flex items-end"><button type="submit" className="flex w-full items-center justify-center gap-2 rounded-xl bg-coral px-6 py-3 font-display text-[15px] font-bold text-white hover:bg-coral-dark sm:w-auto">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+                    Search</button></div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-dim">BHK</span>
+                  {['1', '2', '3', '4', '5+'].map((b) => (
+                    <button type="button" key={b} onClick={() => setBhk(b)} aria-pressed={bhk === b}
+                      className={`rounded-full px-3.5 py-2 text-[13px] font-bold ${bhk === b ? 'bg-navy text-white' : 'bg-white text-dim hover:bg-surface2'}`}>{b} BHK</button>
+                  ))}
+                </div>
+              </form>
+            )}
+            {segment === 'marketplace' && (
+              <form onSubmit={(e) => { e.preventDefault(); goSearch(); }}>
+                <div className="grid gap-3 sm:grid-cols-[1fr_1.4fr_1fr_1fr_auto]">
+                  <div><label className={fieldLabel} htmlFor="hero-cat">Category</label>
+                    <select id="hero-cat" value={mCat} onChange={(e) => setMCat(e.target.value)} className={fieldInput}>
+                      <option>All</option>{['Electronics', 'Furniture', 'Vehicles', 'Fashion', 'Sports', 'Appliances'].map((c) => <option key={c}>{c}</option>)}
+                    </select></div>
+                  <div><label className={fieldLabel} htmlFor="hero-kw">What are you looking for?</label>
+                    <input id="hero-kw" value={mKeyword} onChange={(e) => setMKeyword(e.target.value)} placeholder="e.g. iPhone, sofa, Creta" className={fieldInput} /></div>
+                  <div><label className={fieldLabel} htmlFor="hero-mcity">City</label>
+                    <select id="hero-mcity" value={mCity} onChange={(e) => setMCity(e.target.value)} className={fieldInput}>{CITIES.map((c) => <option key={c}>{c}</option>)}</select></div>
+                  <div><label className={fieldLabel} htmlFor="hero-max">Max price</label>
+                    <select id="hero-max" value={mMax} onChange={(e) => setMMax(e.target.value)} className={fieldInput}>
+                      {['Any price', 'Under ₹5,000', 'Under ₹25,000', 'Under ₹1,00,000', 'Under ₹5,00,000'].map((b) => <option key={b}>{b}</option>)}
+                    </select></div>
+                  <div className="flex items-end"><button type="submit" className="flex w-full items-center justify-center gap-2 rounded-xl bg-segmarket px-6 py-3 font-display text-[15px] font-bold text-white hover:bg-black sm:w-auto">Search</button></div>
+                </div>
+              </form>
+            )}
+            {segment === 'stays' && (
+              <form onSubmit={(e) => { e.preventDefault(); goSearch(); }}>
+                <div className="grid gap-3 sm:grid-cols-[1.2fr_1fr_1fr_auto_auto]">
+                  <div><label className={fieldLabel} htmlFor="hero-dest">Destination</label>
+                    <select id="hero-dest" value={dest} onChange={(e) => setDest(e.target.value)} className={fieldInput}>
+                      {['Goa', 'Manali', 'Udaipur', 'Coorg', 'Mumbai', 'Alleppey', 'Jaisalmer', 'Darjeeling'].map((c) => <option key={c}>{c}</option>)}
+                    </select></div>
+                  <div><label className={fieldLabel} htmlFor="hero-in">Check-in</label>
+                    <input id="hero-in" type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} className={fieldInput} /></div>
+                  <div><label className={fieldLabel} htmlFor="hero-out">Check-out</label>
+                    <input id="hero-out" type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} className={fieldInput} /></div>
+                  <div><label className={fieldLabel}>Guests</label>
+                    <div className="flex items-center gap-2">
+                      <button type="button" aria-label="Fewer guests" onClick={() => setGuests(Math.max(1, guests - 1))} className="flex h-8 w-8 items-center justify-center rounded-full bg-surface2 text-lg font-bold text-text hover:bg-line">−</button>
+                      <span className="w-6 text-center text-sm font-bold text-text">{guests}</span>
+                      <button type="button" aria-label="More guests" onClick={() => setGuests(Math.min(8, guests + 1))} className="flex h-8 w-8 items-center justify-center rounded-full bg-surface2 text-lg font-bold text-text hover:bg-line">+</button>
+                    </div></div>
+                  <div className="flex items-end"><button type="submit" className="flex w-full items-center justify-center gap-2 rounded-xl bg-segstay px-6 py-3 font-display text-[15px] font-bold text-white hover:bg-[#7d1616] sm:w-auto">Search</button></div>
+                </div>
+              </form>
+            )}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="text-[12.5px] font-semibold text-white/70">Popular:</span>
+            {['Mumbai', 'Bengaluru', 'Goa', 'Pune'].map((c) => (
+              <Link key={c} href={`/properties?city=${c}`} className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">{c}</Link>
+            ))}
+            <span className="ml-1 flex items-center gap-1.5 text-[12.5px] text-white/70">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" /><path d="m9 12 2 2 4-4" /></svg>
+              12.5L+ verified listings
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Trust marquee */}
+      <div className="overflow-hidden border-y border-line bg-white py-3">
+        <div className="bf-marquee-track flex w-max items-center gap-8">
+          {[...MARQUEE, ...MARQUEE].map((t, i) => (
+            <span key={i} className="flex shrink-0 items-center gap-2 text-[13px] font-semibold text-dim">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#171717" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>
+              {t}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Featured homes rail */}
+      <section className="mx-auto max-w-7xl px-4 pt-10 sm:pt-12">
+        <SectionHead kicker="Properties" title="Featured homes this week" sub="RERA-verified projects and owner-listed homes, refreshed daily." actionLabel="View all properties" actionHref="/properties" />
+        <Rail label="Featured homes">
+          {PROPERTIES.slice(0, 8).map((p) => <PropertyCard key={p.id} p={p} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
+        </Rail>
+      </section>
+
+      {/* Category grid */}
+      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
+        <SectionHead kicker="Browse" title="Everything, under one roof" sub="Twelve launch categories across homes, pre-loved finds and getaways." />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+          {CATEGORIES.map((c) => (
+            <Link key={c.label} href={c.href} className="bf-card block rounded-2xl p-4 transition hover:-translate-y-1 hover:shadow-lift">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: `${SEG_COLORS[c.seg]}1A`, color: SEG_COLORS[c.seg] }}>
+                <CatIcon name={c.icon} />
+              </span>
+              <p className="mt-3 truncate text-[14.5px] font-bold text-text">{c.label}</p>
+              <p className="text-xs text-faint">{c.count} listings</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Marketplace rail */}
+      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
+        <SectionHead kicker="Marketplace" title="Fresh finds near you" sub="Pre-loved and new, from KYC-verified sellers in your city." actionLabel="View all" actionHref="/marketplace" />
+        <Rail label="Marketplace picks">
+          {PRODUCTS.slice(0, 8).map((m) => <ProductCard key={m.id} m={m} className="w-[240px] shrink-0 snap-start sm:w-[264px]" />)}
+        </Rail>
+      </section>
+
+      {/* How it works */}
+      <section className="mt-12 bg-bgsoft py-12 sm:mt-14 sm:py-16">
+        <div className="mx-auto max-w-7xl px-4">
+          <SectionHead kicker="How it works" title="From search to keys in four steps" />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { n: '1', t: 'Search & shortlist', d: 'Search across homes, finds and stays, then shortlist what fits your life and budget.' },
+              { n: '2', t: 'Verify & connect', d: 'RERA-checked projects, KYC-verified owners and sellers — chat directly, no middlemen.' },
+              { n: '3', t: 'Book & pay safely', d: 'Transparent pricing, escrow-style stay bookings and secure payments, every time.' },
+              { n: '4', t: 'Move in & relax', d: 'Keys, handover and support — all in one place, long after you move in.' },
+            ].map((s) => (
+              <div key={s.n} className="bf-card relative rounded-2xl p-5">
+                <span className="absolute right-4 top-3 font-display text-4xl font-extrabold text-line">{s.n}</span>
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy text-white">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>
+                </span>
+                <h3 className="mt-4 text-base font-bold text-text">{s.t}</h3>
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-dim">{s.d}</p>
+              </div>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-10">
-        <div className="flex items-end justify-between">
-          <h2 className="text-2xl font-bold">{segment === 'properties' ? 'Featured properties' : segment === 'marketplace' ? 'Trending in marketplace' : 'Popular stays'}</h2>
-          <Link href={segment === 'properties' ? '/properties' : segment === 'marketplace' ? '/marketplace' : '/stays'} className="text-sm font-semibold text-brand hover:underline">View all →</Link>
-        </div>
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {segment === 'properties' && (results as typeof PROPERTIES).map((p) => <PropertyCard key={p.id} p={p} />)}
-          {segment === 'marketplace' && (results as typeof PRODUCTS).map((m) => <ProductCard key={m.id} m={m} />)}
-          {segment === 'stays' && (results as typeof STAYS).map((s) => <StayCard key={s.id} s={s} />)}
-        </div>
-        {results.length === 0 && <p className="mt-6 rounded-xl bg-gray-50 p-6 text-center text-gray-600">No matches — try a different search or city.</p>}
+      {/* Stays rail */}
+      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
+        <SectionHead kicker="Stays" title="Stays travellers keep rebooking" sub="Transparent per-night pricing — taxes shown upfront, always." actionLabel="View all stays" actionHref="/stays" />
+        <Rail label="Trending stays">
+          {STAYS.map((s) => <StayCard key={s.id} s={s} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
+        </Rail>
+      </section>
 
-        <h2 className="mt-14 text-2xl font-bold">Browse by category</h2>
-        <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[{ label: 'Buy a home', href: '/properties', icon: '🏠' }, { label: 'Rent / PG', href: '/properties?type=Rent', icon: '🔑' }, { label: 'Buy & sell used', href: '/marketplace', icon: '🛍️' }, { label: 'Book a stay', href: '/stays', icon: '🏖️' }].map((c) => (
-            <Link key={c.label} href={c.href} className="rounded-2xl border border-gray-100 p-5 shadow-sm hover:border-brand hover:shadow-md">
-              <span className="text-2xl" aria-hidden>{c.icon}</span><p className="mt-2 font-semibold">{c.label}</p>
+      {/* Trending cities */}
+      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
+        <SectionHead kicker="Explore" title="Trending cities" sub="Where India is moving, buying and holidaying right now." />
+        <Rail label="Trending cities">
+          {CITIES_SHOWCASE.map((c) => (
+            <Link key={c.name} href={c.href} className="group relative block h-44 w-[210px] shrink-0 snap-start overflow-hidden rounded-2xl sm:h-52 sm:w-[240px]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={c.img} alt={c.name} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+              <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+              <span className="absolute bottom-0 left-0 p-4 text-white">
+                <span className="block font-display text-lg font-extrabold">{c.name}</span>
+                <span className="block text-xs text-white/75">{c.state}</span>
+                <span className="mt-0.5 block text-xs font-semibold">{c.listings}</span>
+              </span>
             </Link>
           ))}
-        </div>
+        </Rail>
+      </section>
 
-        <div className="mt-14 grid gap-5 md:grid-cols-3">
-          <div className="rounded-2xl bg-brand-light p-6"><h3 className="font-bold">For owners &amp; sellers</h3><p className="mt-2 text-sm text-gray-600">List your property or product free. Get genuine leads, manage them in one dashboard.</p><Link href="/marketplace/post" className="mt-3 inline-block text-sm font-semibold text-brand hover:underline">Post a free ad →</Link></div>
-          <div className="rounded-2xl bg-gray-50 p-6"><h3 className="font-bold">For agents &amp; builders</h3><p className="mt-2 text-sm text-gray-600">A CRM pipeline, lead tracking and RERA-verified badges that buyers trust.</p><Link href="/auth" className="mt-3 inline-block text-sm font-semibold text-brand hover:underline">Join as an agent →</Link></div>
-          <div className="rounded-2xl bg-gray-50 p-6"><h3 className="font-bold">For hosts</h3><p className="mt-2 text-sm text-gray-600">List your hotel or homestay, set availability and get paid on time.</p><Link href="/auth" className="mt-3 inline-block text-sm font-semibold text-brand hover:underline">Become a host →</Link></div>
+      {/* Stats band */}
+      <section className="relative mt-12 overflow-hidden bg-navy py-10 sm:mt-14 sm:py-12">
+        <span className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-coral/20 blur-3xl" />
+        <span className="pointer-events-none absolute -bottom-24 -left-10 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
+        <div className="relative mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 text-center lg:grid-cols-4">
+          {[
+            { v: 12.5, d: 1, s: 'L+', l: 'Active listings' },
+            { v: 850, d: 0, s: '+', l: 'Cities covered' },
+            { v: 42, d: 0, s: 'L+', l: 'Happy users' },
+            { v: 96, d: 0, s: '%', l: 'Verified sellers' },
+          ].map((st) => (
+            <div key={st.l}>
+              <p className="font-display text-3xl font-extrabold text-white sm:text-4xl"><CountUp value={st.v} suffix={st.s} decimals={st.d} /></p>
+              <p className="mt-1 text-[13px] text-white/65">{st.l}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Testimonials */}
+      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
+        <SectionHead kicker="Testimonials" title="What India says about Brikflo" sub="Buyers, sellers, owners and travellers — in their own words." />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {TESTIMONIALS.map((t) => (
+            <div key={t.name} className="bf-card flex flex-col rounded-2xl p-5">
+              <p className="text-sm leading-none tracking-wide" aria-label="5 out of 5 stars">
+                {[1, 2, 3, 4, 5].map((i) => <span key={i} style={{ color: '#D92323' }}>★</span>)}
+              </p>
+              <p className="mt-3 flex-1 text-[13.5px] leading-relaxed text-dim">&ldquo;{t.quote}&rdquo;</p>
+              <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-white" style={{ background: t.color }}>{t.initials}</span>
+                <span>
+                  <span className="block text-sm font-bold text-text">{t.name}</span>
+                  <span className="block text-xs text-faint">{t.role}</span>
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Blog preview */}
+      <section className="mt-12 bg-bgsoft py-12 sm:mt-14 sm:py-16">
+        <div className="mx-auto max-w-7xl px-4">
+          <SectionHead kicker="Blog" title="From the Brikflo blog" sub="Plain-English guides for buyers, sellers and travellers." actionLabel="View all posts" actionHref="/blog" />
+          <div className="grid gap-4 md:grid-cols-3">
+            {BLOG_POSTS.slice(0, 3).map((b) => (
+              <Link key={b.id} href={`/blog/${b.id}`} className="bf-card group block overflow-hidden transition hover:-translate-y-1 hover:shadow-lift">
+                <div className="h-44 overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={BLOG_IMG[b.id]} alt={b.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                </div>
+                <div className="p-5">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-coral/10 px-2.5 py-1 text-[11.5px] font-bold text-coral">{b.tag}</span>
+                    <span className="text-[11.5px] text-faint">{b.date} · 5 min read</span>
+                  </div>
+                  <h3 className="mt-3 font-display text-[16.5px] font-bold leading-snug text-text">{b.title}</h3>
+                  <p className="mt-2 line-clamp-2 text-[13.5px] leading-relaxed text-dim">{b.excerpt}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* App CTA */}
+      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
+        <div className="relative overflow-hidden rounded-3xl bg-navy px-6 py-10 sm:px-10 sm:py-12">
+          <span className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-coral/25 blur-3xl" />
+          <span className="pointer-events-none absolute -bottom-24 -left-10 h-64 w-64 rounded-full bg-coral/15 blur-3xl" />
+          <div className="relative">
+            <p className="w-fit rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white">One app for home, finds &amp; holidays</p>
+            <h2 className="mt-4 max-w-xl font-display text-3xl font-extrabold text-white sm:text-4xl">Carry Brikflo in your pocket</h2>
+            <p className="mt-2 max-w-lg text-[15px] text-white/70">Properties, marketplace and stays — verified, transparent, and all in one app.</p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link href="/auth" className="rounded-xl bg-coral px-6 py-3.5 text-[15px] font-bold text-white hover:bg-coral-dark">Get the Android app</Link>
+              <Link href="/auth" className="rounded-xl bg-white/10 px-6 py-3.5 text-[15px] font-bold text-white ring-1 ring-white/25 hover:bg-white/15">Get the iOS app</Link>
+            </div>
+          </div>
         </div>
       </section>
     </div>

@@ -35,26 +35,26 @@ export default function ChatPage() {
       <div className="mt-6 grid gap-4 md:grid-cols-3">
         <div className="space-y-2">
           {CHATS.map((c) => (
-            <button key={c.id} onClick={() => setActive(c)} className={`w-full rounded-2xl border p-4 text-left ${active.id === c.id ? 'border-brand bg-brand-light' : 'border-gray-100 bg-white'}`}>
+            <button key={c.id} onClick={() => setActive(c)} className={`w-full rounded-2xl border p-4 text-left ${active.id === c.id ? 'border-brand bg-coral/10' : 'border-line bg-white'}`}>
               <p className="font-semibold">{c.name} {c.unread > 0 && <span className="ml-1 rounded-full bg-brand px-1.5 text-xs text-white">{c.unread}</span>}</p>
-              <p className="text-sm text-gray-500">{c.item}</p>
-              <p className="mt-1 truncate text-sm text-gray-600">{c.last}</p>
+              <p className="text-sm text-faint">{c.item}</p>
+              <p className="mt-1 truncate text-sm text-dim">{c.last}</p>
             </button>
           ))}
         </div>
-        <div className="flex flex-col rounded-2xl border border-gray-100 bg-white p-5 md:col-span-2">
+        <div className="flex flex-col rounded-2xl border border-line bg-white p-5 md:col-span-2">
           <p className="font-semibold">{active.name}</p>
-          <p className="text-sm text-gray-500">{active.item}</p>
+          <p className="text-sm text-faint">{active.item}</p>
           <div className="mt-4 flex-1 space-y-3">
             {(msgs[active.id] || []).map((m, i) => (
-              <p key={i} className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.from === 'me' ? 'ml-auto bg-brand text-white' : 'bg-gray-100'}`}>{m.text}</p>
+              <p key={i} className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.from === 'me' ? 'ml-auto bg-brand text-white' : 'bg-surface2'}`}>{m.text}</p>
             ))}
           </div>
           <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a message…" className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm" aria-label="Message" />
-            <button className="rounded-lg bg-brand px-5 py-2 font-semibold text-white">Send</button>
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a message…" className="flex-1 rounded-lg border border-line px-3 py-2 text-sm" aria-label="Message" />
+            <button className="rounded-xl bg-coral px-5 py-2 font-semibold text-white">Send</button>
           </form>
-          <p className="mt-2 text-xs text-gray-500">Demo chat — messages are saved on this device.</p>
+          <p className="mt-2 text-xs text-faint">Demo chat — messages are saved on this device.</p>
         </div>
       </div>
     </div>

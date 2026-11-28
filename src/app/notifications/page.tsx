@@ -15,7 +15,7 @@ export default function NotificationsPage() {
     <div className="mx-auto max-w-3xl px-4 py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Notifications</h1>
-        <button onClick={markAllRead} disabled={unreadCount === 0} className="rounded-full border border-gray-200 px-4 py-2 text-sm font-semibold disabled:opacity-40 hover:border-brand hover:text-brand">
+        <button onClick={markAllRead} disabled={unreadCount === 0} className="rounded-full border border-line px-4 py-2 text-sm font-semibold disabled:opacity-40 hover:border-brand hover:text-brand">
           Mark all as read{unreadCount > 0 ? ` (${unreadCount})` : ''}
         </button>
       </div>
@@ -23,9 +23,9 @@ export default function NotificationsPage() {
         {NOTIFICATIONS.map((n) => {
           const isUnread = n.unread && !readIds.includes(n.id);
           return (
-            <div key={n.id} className={`rounded-2xl border p-5 ${isUnread ? 'border-brand bg-brand-light' : 'border-gray-100 bg-white'}`}>
-              <div className="flex items-start justify-between gap-3"><p className="font-semibold">{n.title}</p><span className="text-xs text-gray-500">{n.time}</span></div>
-              <p className="mt-1 text-sm text-gray-600">{n.body}</p>
+            <div key={n.id} className={`rounded-2xl border p-5 ${isUnread ? 'border-brand bg-coral/10' : 'border-line bg-white'}`}>
+              <div className="flex items-start justify-between gap-3"><p className="font-semibold">{n.title}</p><span className="text-xs text-faint">{n.time}</span></div>
+              <p className="mt-1 text-sm text-dim">{n.body}</p>
               {isUnread && <span className="mt-2 inline-block rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-white">New</span>}
             </div>
           );

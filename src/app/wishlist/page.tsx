@@ -13,14 +13,14 @@ export default function WishlistPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
       <h1 className="text-3xl font-bold">My Wishlist</h1>
-      <p className="mt-1 text-gray-600">Saved items are stored on this device (localStorage) — {saved.length} saved.</p>
+      <p className="mt-1 text-dim">Saved items are stored on this device (localStorage) — {saved.length} saved.</p>
       {empty ? (
-        <div className="mt-8 rounded-2xl bg-gray-50 p-10 text-center">
+        <div className="mt-8 rounded-2xl bg-bgsoft p-10 text-center">
           <p className="text-lg font-semibold">Nothing saved yet</p>
-          <p className="mt-1 text-gray-600">Tap the ♡ on any property, product or stay to save it here.</p>
+          <p className="mt-1 text-dim">Tap the ♡ on any property, product or stay to save it here.</p>
           <div className="mt-4 flex justify-center gap-3">
             <Link href="/properties" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse properties</Link>
-            <Link href="/marketplace" className="rounded-full border border-gray-200 px-5 py-2.5 font-semibold">Marketplace</Link>
+            <Link href="/marketplace" className="rounded-full border border-line px-5 py-2.5 font-semibold">Marketplace</Link>
           </div>
         </div>
       ) : (

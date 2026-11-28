@@ -5,13 +5,47 @@ import { useEffect, useState } from 'react';
 import { useSaved } from '@/lib/saved';
 import { store, type AuthState } from '@/lib/store';
 
-const NAV = [
-  { href: '/properties', label: 'Properties' },
-  { href: '/marketplace', label: 'Marketplace' },
-  { href: '/stays', label: 'Stays' },
-  { href: '/blog', label: 'Blog' },
-  { href: '/help', label: 'Help' },
-];
+const SEGMENTS = [
+  { key: 'properties', label: 'Properties', href: '/properties', color: '#D92323' },
+  { key: 'marketplace', label: 'Marketplace', href: '/marketplace', color: '#141414' },
+  { key: 'stays', label: 'Stays', href: '/stays', color: '#9B1C1C' },
+] as const;
+
+function BuildingIcon() {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" />
+    </svg>
+  );
+}
+function HeartIcon({ filled }: { filled?: boolean }) {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" fill={filled ? '#D92323' : 'none'} stroke={filled ? '#D92323' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+    </svg>
+  );
+}
+function BellIcon() {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </svg>
+  );
+}
+function MessageIcon() {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+    </svg>
+  );
+}
+function DashboardIcon() {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" />
+    </svg>
+  );
+}
 
 export default function Header() {
   const pathname = usePathname();
@@ -20,37 +54,68 @@ export default function Header() {
   const [auth, setAuth] = useState<AuthState | null>(null);
   useEffect(() => { setAuth(store.getAuth()); }, [pathname]);
   const dash = auth ? (auth.role === 'Admin' ? 'admin' : auth.role === 'Seller / Owner' || auth.role === 'Agent / Broker' ? 'seller' : auth.role === 'Hotel Host' ? 'host' : auth.role === 'Builder' ? 'builder' : 'user') : 'user';
+  const activeSeg = pathname?.startsWith('/marketplace') ? 'marketplace' : pathname?.startsWith('/stays') ? 'stays' : pathname?.startsWith('/properties') ? 'properties' : null;
+
   return (
-    <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
-        <Link href="/" className="flex items-center gap-2" aria-label="Brikflo home">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-lg font-bold text-white">B</span>
-          <span className="text-xl font-bold tracking-tight">Brik<span className="text-brand">flo</span></span>
+    <header className="sticky top-0 z-40 border-b border-line bg-[rgba(255,255,255,0.86)] backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4">
+        <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="Brikflo home">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-coral text-white"><BuildingIcon /></span>
+          <span className="font-display text-xl font-extrabold tracking-tight text-text">Brikflo</span>
         </Link>
-        <nav className="hidden items-center gap-6 md:flex" aria-label="Primary">
-          {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className={`text-sm font-medium hover:text-brand ${pathname?.startsWith(n.href) ? 'text-brand' : 'text-gray-700'}`}>{n.label}</Link>
-          ))}
+
+        {/* Centred segment pill nav (artifact spec) */}
+        <nav className="mx-auto hidden items-center rounded-full border border-line bg-surface2 p-1 md:flex" aria-label="Segments">
+          {SEGMENTS.map((s) => {
+            const active = activeSeg === s.key;
+            return (
+              <Link key={s.key} href={s.href} aria-current={active ? 'page' : undefined}
+                className="rounded-full px-4 py-2 text-[13.5px] font-bold transition"
+                style={active ? { background: s.color, color: '#fff' } : { color: '#595963' }}>
+                {s.label}
+              </Link>
+            );
+          })}
         </nav>
-        <div className="flex items-center gap-2">
-          <Link href="/wishlist" className="relative rounded-full border border-gray-200 px-3 py-1.5 text-sm font-medium hover:border-brand hover:text-brand" aria-label="Saved items">
-            ♥ Saved {count > 0 && <span className="ml-1 rounded-full bg-brand px-1.5 py-0.5 text-xs text-white">{count}</span>}
+
+        <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0">
+          <Link href="/wishlist" className="relative flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2" aria-label="Saved items">
+            <HeartIcon filled={count > 0} />
+            {count > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold text-white">{count}</span>}
           </Link>
-          <Link href="/marketplace/post" className="hidden rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 sm:block">Post FREE Ad</Link>
+          <Link href="/notifications" className="relative hidden h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Notifications">
+            <BellIcon />
+            <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-coral" />
+          </Link>
+          <Link href="/chat" className="hidden h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Messages">
+            <MessageIcon />
+          </Link>
+          <Link href={`/dashboard/${dash}`} className="hidden h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Dashboard">
+            <DashboardIcon />
+          </Link>
+          <Link href="/marketplace/post" className="ml-1 hidden rounded-full bg-navy px-4 py-2.5 text-[13.5px] font-bold text-white hover:bg-black sm:block">+ Post FREE</Link>
           {auth ? (
-            <Link href={`/dashboard/${dash}`} className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark">My Dashboard</Link>
+            <Link href={`/dashboard/${dash}`} className="ml-1 hidden rounded-full bg-coral px-4 py-2.5 text-[13.5px] font-bold text-white hover:bg-coral-dark sm:block">My Dashboard</Link>
           ) : (
-            <Link href="/auth" className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark">Sign In</Link>
+            <Link href="/auth" className="ml-1 hidden rounded-full bg-coral px-4 py-2.5 text-[13.5px] font-bold text-white hover:bg-coral-dark sm:block">Login / Sign up</Link>
           )}
-          <button className="rounded-lg border border-gray-200 px-3 py-2 text-sm md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">☰</button>
+          <button className="flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+          </button>
         </div>
       </div>
       {open && (
-        <nav className="border-t border-gray-100 px-4 py-3 md:hidden" aria-label="Mobile">
-          <div className="flex flex-col gap-3">
-            {NAV.map((n) => (<Link key={n.href} href={n.href} onClick={() => setOpen(false)} className="text-sm font-medium text-gray-700">{n.label}</Link>))}
-            <Link href="/marketplace/post" onClick={() => setOpen(false)} className="text-sm font-semibold text-brand">Post FREE Ad</Link>
-            <Link href="/dashboard/user" onClick={() => setOpen(false)} className="text-sm font-medium text-gray-700">My Dashboard</Link>
+        <nav className="border-t border-line bg-white px-4 py-3 md:hidden" aria-label="Mobile">
+          <div className="flex flex-col gap-1">
+            {SEGMENTS.map((s) => (
+              <Link key={s.key} href={s.href} onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">{s.label}</Link>
+            ))}
+            <Link href="/blog" onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">Blog</Link>
+            <Link href="/help" onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">Help</Link>
+            <div className="mt-2 flex gap-2">
+              <Link href="/marketplace/post" onClick={() => setOpen(false)} className="flex-1 rounded-full bg-navy px-4 py-2.5 text-center text-sm font-bold text-white">+ Post FREE</Link>
+              <Link href={auth ? `/dashboard/${dash}` : '/auth'} onClick={() => setOpen(false)} className="flex-1 rounded-full bg-coral px-4 py-2.5 text-center text-sm font-bold text-white">{auth ? 'My Dashboard' : 'Login / Sign up'}</Link>
+            </div>
           </div>
         </nav>
       )}
