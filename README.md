@@ -23,15 +23,15 @@ npm start          # serve the production build
 
 ## What's inside
 
-- **Home** — segment tabs (Properties / Marketplace / Stays), live search, stats, categories
-- **Properties** — filters (BHK, budget, furnishing, RERA, owner/agent/builder), sort, save, detail with gallery, EMI calculator, locality, similar listings, schedule-visit / get-phone
-- **Marketplace** — category filters, product detail, verified seller, chat, make-an-offer, report ad, 4-step Post an Ad wizard with price suggestion
-- **Stays** — results/filters, stay detail with rooms, reviews, house rules, checkout with coupon `BRIK10` (10% off) and booking confirmation code
-- **Auth** — phone OTP demo (code `123456`), email+password demo, Google demo, 6 roles, KYC upload, profile-completion bar, forgot-password
-- **Dashboards** — `/dashboard/user`, `/dashboard/seller`, `/dashboard/host`, `/dashboard/builder`, `/dashboard/admin` (KPIs, charts, tables, leads pipeline, KYC/ticket actions)
-- **Shared** — wishlist (localStorage), compare, notifications, chat inbox, help/FAQ, blog, about, contact, terms, privacy, custom 404
+- **Home** — segment tabs (Properties / Marketplace / Stays), live search, stats, categories; Search jumps to the listing page with your query and city applied
+- **Properties** — listing-type filter (Buy / Rent / PG / Plot / Commercial), filters (BHK, budget, furnishing, RERA, owner/agent/builder), sort, grid/list view, save-search, save, detail with gallery, EMI calculator (buy listings) or rent/PG summary, OpenStreetMap locality map, similar listings, schedule-visit / get-phone (saved to your dashboard enquiries)
+- **Marketplace** — category filters, product detail, verified seller, chat, make-an-offer (saved to your dashboard), report ad, 4-step Post an Ad wizard with price suggestion — published ads appear in the marketplace and in the seller dashboard, stored on your device
+- **Stays** — results/filters, stay detail with rooms, reviews, house rules, checkout with validated guest details, coupon `BRIK10` (10% off) and booking confirmation code — bookings are saved and shown in the user dashboard
+- **Auth** — phone OTP demo (code `123456`), email+password demo, Google demo, 6 roles, KYC upload, profile-completion bar, forgot-password; sign-in persists on the device and the header shows My Dashboard
+- **Dashboards** — `/dashboard/user`, `/dashboard/seller`, `/dashboard/host`, `/dashboard/builder`, `/dashboard/admin` (KPIs, charts, tables, leads pipeline, KYC/ticket actions; user/seller KPIs and activity read your real saved items, bookings, offers, enquiries and ads)
+- **Shared** — wishlist (localStorage), compare (compares your saved properties, EMI computed live), notifications (mark all read), chat inbox (messages saved on device), help/FAQ, blog with full article pages, about, contact, terms, privacy, custom 404
 - **Theme** — Red `#D92323`, white background, black `#0A0A0A` highlights. Responsive, mobile-first, semantic HTML with labels/aria.
 
 ## Demo data
 
-Everything is mock data in `src/lib/data.ts` (12 properties, 12 products, 8 stays). No real money moves; checkout and payments are demonstrations.
+Everything is mock data in `src/lib/data.ts` (15 properties, 12 products, 8 stays). No real money moves; checkout and payments are demonstrations. Your own ads, bookings, offers, enquiries, chat messages and sign-in are kept in the browser's localStorage (`src/lib/store.ts`).

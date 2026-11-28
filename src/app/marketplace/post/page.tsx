@@ -2,8 +2,17 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { CATEGORIES, inr } from '@/lib/data';
+import { store, type UserListing } from '@/lib/store';
 
 const STEPS = ['Category', 'Details', 'Photos & Price', 'Review'];
+const CATEGORY_IMG: Record<string, string> = {
+  Electronics: 'https://images.unsplash.com/photo-1498049794561-7780e7231661?w=800&q=80',
+  Furniture: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=800&q=80',
+  Vehicles: 'https://images.unsplash.com/photo-1502877338535-766e1452684a?w=800&q=80',
+  Fashion: 'https://images.unsplash.com/photo-1445205170230-053b83016050?w=800&q=80',
+  Sports: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=800&q=80',
+  Appliances: 'https://images.unsplash.com/photo-1556911220-bff31c812dba?w=800&q=80',
+};
 
 export default function PostAdPage() {
   const [step, setStep] = useState(0);
@@ -13,14 +22,28 @@ export default function PostAdPage() {
   const [city, setCity] = useState('Mumbai');
   const [desc, setDesc] = useState('');
   const [done, setDone] = useState(false);
+  const [condition, setCondition] = useState<'New' | 'Used — Like New' | 'Used — Good'>('Used — Like New');
+  const [photoNames, setPhotoNames] = useState<string[]>([]);
+  const [stepError, setStepError] = useState('');
   const suggestion = price ? Math.round(+price * 0.92) : 0;
+
+  const publish = () => {
+    const listing: UserListing = {
+      id: `u-${Date.now()}`, title: title.trim(), category, price: +price || 0, mrp: +price || 0,
+      condition, city, seller: 'You', verified: false,
+      img: CATEGORY_IMG[category] || CATEGORY_IMG.Electronics,
+      desc: desc.trim() || 'Posted on Brikflo.', rating: 5, mine: true,
+    };
+    store.addListing(listing);
+    setDone(true);
+  };
 
   if (done) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <p className="text-5xl">🎉</p>
         <h1 className="mt-4 text-3xl font-bold">Your ad is live (demo)</h1>
-        <p className="mt-2 text-gray-600">{title} — {category} in {city} for {inr(+price || 0)}. It will appear in the marketplace after a quick review.</p>
+        <p className="mt-2 text-gray-600">{title} — {category} in {city} for {inr(+price || 0)}. It is now listed in the marketplace on this device — open Marketplace to see it.</p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/marketplace" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse marketplace</Link>
           <Link href="/dashboard/seller" className="rounded-full border border-gray-200 px-5 py-2.5 font-semibold">My listings</Link>
@@ -58,10 +81,17 @@ export default function PostAdPage() {
         {step === 2 && (
           <div className="space-y-4">
             <div><label className="text-sm font-medium" htmlFor="ad-price">Price (₹)</label><input id="ad-price" type="number" required value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. 25000" className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2" /></div>
+            <div>
+              <label className="text-sm font-medium" htmlFor="ad-condition">Condition</label>
+              <select id="ad-condition" value={condition} onChange={(e) => setCondition(e.target.value as typeof condition)} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2">
+                <option>New</option><option>Used — Like New</option><option>Used — Good</option>
+              </select>
+            </div>
             {price && <p className="rounded-lg bg-brand-light p-3 text-sm">💡 Suggested price based on similar ads: <strong>{inr(suggestion)}</strong></p>}
             <div>
               <label className="text-sm font-medium" htmlFor="ad-photo">Photos</label>
-              <input id="ad-photo" type="file" accept="image/*" multiple className="mt-1 w-full rounded-lg border border-dashed border-gray-300 px-3 py-6 text-sm" />
+              <input id="ad-photo" type="file" accept="image/*" multiple onChange={(e) => setPhotoNames(Array.from(e.target.files || []).map((f) => f.name))} className="mt-1 w-full rounded-lg border border-dashed border-gray-300 px-3 py-6 text-sm" />
+              {photoNames.length > 0 && <p className="mt-2 text-sm text-green-700">✓ {photoNames.length} photo{photoNames.length !== 1 ? 's' : ''} selected: {photoNames.join(', ')}</p>}
               <p className="mt-1 text-xs text-gray-500">Photos are stored locally in this demo — nothing is uploaded.</p>
             </div>
           </div>
@@ -79,11 +109,12 @@ export default function PostAdPage() {
           </div>
         )}
         <div className="mt-6 flex justify-between">
-          <button disabled={step === 0} onClick={() => setStep(step - 1)} className="rounded-lg border border-gray-200 px-5 py-2 font-semibold disabled:opacity-40">Back</button>
+          <button disabled={step === 0} onClick={() => { setStepError(''); setStep(step - 1); }} className="rounded-lg border border-gray-200 px-5 py-2 font-semibold disabled:opacity-40">Back</button>
           {step < 3
-            ? <button onClick={() => { if (step === 1 && !title.trim()) { alert('Please add a title.'); return; } setStep(step + 1); }} className="rounded-lg bg-brand px-5 py-2 font-semibold text-white">Continue</button>
-            : <button onClick={() => setDone(true)} className="rounded-lg bg-brand px-5 py-2 font-semibold text-white">Publish ad</button>}
+            ? <button onClick={() => { if (step === 1 && !title.trim()) { setStepError('Please add a title.'); return; } if (step === 2 && !price) { setStepError('Please add a price.'); return; } setStepError(''); setStep(step + 1); }} className="rounded-lg bg-brand px-5 py-2 font-semibold text-white">Continue</button>
+            : <button onClick={publish} className="rounded-lg bg-brand px-5 py-2 font-semibold text-white">Publish ad</button>}
         </div>
+        {stepError && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{stepError}</p>}
       </div>
     </div>
   );

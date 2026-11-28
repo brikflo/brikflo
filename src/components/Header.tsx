@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSaved } from '@/lib/saved';
+import { store, type AuthState } from '@/lib/store';
 
 const NAV = [
   { href: '/properties', label: 'Properties' },
@@ -16,6 +17,9 @@ export default function Header() {
   const pathname = usePathname();
   const { count } = useSaved();
   const [open, setOpen] = useState(false);
+  const [auth, setAuth] = useState<AuthState | null>(null);
+  useEffect(() => { setAuth(store.getAuth()); }, [pathname]);
+  const dash = auth ? (auth.role === 'Admin' ? 'admin' : auth.role === 'Seller / Owner' || auth.role === 'Agent / Broker' ? 'seller' : auth.role === 'Hotel Host' ? 'host' : auth.role === 'Builder' ? 'builder' : 'user') : 'user';
   return (
     <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
@@ -33,7 +37,11 @@ export default function Header() {
             ♥ Saved {count > 0 && <span className="ml-1 rounded-full bg-brand px-1.5 py-0.5 text-xs text-white">{count}</span>}
           </Link>
           <Link href="/marketplace/post" className="hidden rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 sm:block">Post FREE Ad</Link>
-          <Link href="/auth" className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark">Sign In</Link>
+          {auth ? (
+            <Link href={`/dashboard/${dash}`} className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark">My Dashboard</Link>
+          ) : (
+            <Link href="/auth" className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark">Sign In</Link>
+          )}
           <button className="rounded-lg border border-gray-200 px-3 py-2 text-sm md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">☰</button>
         </div>
       </div>

@@ -1,15 +1,25 @@
 'use client';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { PROPERTIES, PRODUCTS, STAYS, CITIES } from '@/lib/data';
 import { PropertyCard, ProductCard, StayCard } from '@/components/Cards';
 
 type Segment = 'properties' | 'marketplace' | 'stays';
 
 export default function HomePage() {
+  const router = useRouter();
   const [segment, setSegment] = useState<Segment>('properties');
   const [query, setQuery] = useState('');
   const [city, setCity] = useState('');
+
+  const goSearch = () => {
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (city) params.set('city', city);
+    const qs = params.toString();
+    router.push(`/${segment}${qs ? `?${qs}` : ''}`);
+  };
 
   const results = useMemo(() => {
     const q = query.toLowerCase();
@@ -33,7 +43,7 @@ export default function HomePage() {
           <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Search segment">
             {segBtn('properties', 'Properties')}{segBtn('marketplace', 'Marketplace')}{segBtn('stays', 'Stays')}
           </div>
-          <form className="mt-4 flex flex-col gap-2 rounded-2xl bg-white p-2 sm:flex-row" onSubmit={(e) => e.preventDefault()}>
+          <form className="mt-4 flex flex-col gap-2 rounded-2xl bg-white p-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); goSearch(); }}>
             <label className="sr-only" htmlFor="home-q">Search</label>
             <input id="home-q" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={segment === 'properties' ? 'Search locality, city or project…' : segment === 'marketplace' ? 'Search products, brands…' : 'Search destination or hotel…'} className="flex-1 rounded-xl px-4 py-3 text-gray-900 outline-none" />
             <select value={city} onChange={(e) => setCity(e.target.value)} className="rounded-xl border border-gray-200 px-3 py-3 text-gray-900" aria-label="City">

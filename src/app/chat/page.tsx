@@ -1,18 +1,32 @@
 'use client';
 import { useState } from 'react';
 import { CHATS } from '@/lib/data';
+import { store } from '@/lib/store';
+
+const SEED: Record<string, { from: string; text: string }[]> = {
+  c1: [{ from: 'them', text: 'Yes, bill and box both available.' }, { from: 'me', text: 'Great — can I see it tomorrow evening?' }],
+  c2: [{ from: 'them', text: 'Visit possible this Saturday at 11 AM.' }, { from: 'me', text: 'Saturday 11 AM works for me.' }],
+  c3: [{ from: 'them', text: 'Early check-in is confirmed.' }],
+};
 
 export default function ChatPage() {
   const [active, setActive] = useState(CHATS[0]);
-  const [msgs, setMsgs] = useState<Record<string, { from: string; text: string }[]>>({
-    c1: [{ from: 'them', text: 'Yes, bill and box both available.' }, { from: 'me', text: 'Great — can I see it tomorrow evening?' }],
-    c2: [{ from: 'them', text: 'Visit possible this Saturday at 11 AM.' }, { from: 'me', text: 'Saturday 11 AM works for me.' }],
-    c3: [{ from: 'them', text: 'Early check-in is confirmed.' }],
+  const [msgs, setMsgs] = useState<Record<string, { from: string; text: string }[]>>(() => {
+    const out: Record<string, { from: string; text: string }[]> = {};
+    for (const c of CHATS) {
+      const saved = store.getChat(c.id);
+      out[c.id] = saved.length > 0 ? saved : SEED[c.id];
+    }
+    return out;
   });
   const [draft, setDraft] = useState('');
   const send = () => {
     if (!draft.trim()) return;
-    setMsgs((m) => ({ ...m, [active.id]: [...(m[active.id] || []), { from: 'me', text: draft.trim() }] }));
+    setMsgs((m) => {
+      const next = { ...m, [active.id]: [...(m[active.id] || []), { from: 'me', text: draft.trim() }] };
+      store.setChat(active.id, next[active.id]);
+      return next;
+    });
     setDraft('');
   };
   return (
@@ -40,7 +54,7 @@ export default function ChatPage() {
             <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a message…" className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm" aria-label="Message" />
             <button className="rounded-lg bg-brand px-5 py-2 font-semibold text-white">Send</button>
           </form>
-          <p className="mt-2 text-xs text-gray-500">Demo chat — messages are kept only while this page is open.</p>
+          <p className="mt-2 text-xs text-gray-500">Demo chat — messages are saved on this device.</p>
         </div>
       </div>
     </div>

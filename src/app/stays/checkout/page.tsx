@@ -3,6 +3,7 @@ import { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { STAYS, inr } from '@/lib/data';
+import { store } from '@/lib/store';
 
 function CheckoutInner() {
   const sp = useSearchParams();
@@ -16,6 +17,20 @@ function CheckoutInner() {
   const [payMethod, setPayMethod] = useState('UPI');
   const [done, setDone] = useState(false);
   const [code] = useState(() => 'BF-ST-' + Math.floor(1000 + Math.random() * 9000));
+  const [guestName, setGuestName] = useState('');
+  const [guestEmail, setGuestEmail] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
+  const [gstin, setGstin] = useState('');
+  const [couponError, setCouponError] = useState('');
+  const [formError, setFormError] = useState('');
+
+  const confirmBooking = () => {
+    if (!guestName.trim() || !guestEmail.trim() || !guestPhone.trim()) { setFormError('Please fill in your name, email and phone to confirm.'); return; }
+    if (!/^\S+@\S+\.\S+$/.test(guestEmail.trim())) { setFormError('Please enter a valid email address.'); return; }
+    setFormError('');
+    store.addBooking({ code, stay: stay.name, city: stay.city, room: roomName, nights, guests, total, method: payMethod, date: new Date().toISOString().slice(0, 10) });
+    setDone(true);
+  };
 
   const subtotal = roomPrice * nights;
   const discount = applied ? Math.round(subtotal * 0.1) : 0;
@@ -54,12 +69,13 @@ function CheckoutInner() {
           </div>
           <div className="rounded-2xl border border-gray-100 p-5 shadow-sm">
             <h2 className="font-semibold">Guest details</h2>
-            <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(e) => e.preventDefault()}>
-              <input required placeholder="Full name" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-              <input required type="email" placeholder="Email" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-              <input required type="tel" placeholder="Phone" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-              <input placeholder="GSTIN (optional, for business stays)" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-            </form>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <input required value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Full name" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" aria-label="Full name" />
+              <input required type="email" value={guestEmail} onChange={(e) => setGuestEmail(e.target.value)} placeholder="Email" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" aria-label="Email" />
+              <input required type="tel" value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} placeholder="Phone" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" aria-label="Phone" />
+              <input value={gstin} onChange={(e) => setGstin(e.target.value)} placeholder="GSTIN (optional, for business stays)" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" aria-label="GSTIN" />
+            </div>
+            {formError && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{formError}</p>}
           </div>
           <div className="rounded-2xl border border-gray-100 p-5 shadow-sm">
             <h2 className="font-semibold">Payment method (demo — no real charge)</h2>
@@ -80,12 +96,13 @@ function CheckoutInner() {
               <div className="flex justify-between"><dt>Taxes &amp; fees (12%)</dt><dd>{inr(taxes)}</dd></div>
               <div className="flex justify-between border-t pt-2 text-base font-bold"><dt>Total</dt><dd>{inr(total)}</dd></div>
             </dl>
-            <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (coupon.trim().toUpperCase() === 'BRIK10') setApplied(true); else alert('Invalid coupon. Try BRIK10.'); }}>
+            <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (coupon.trim().toUpperCase() === 'BRIK10') { setApplied(true); setCouponError(''); } else setCouponError('Invalid coupon. Try BRIK10.'); }}>
               <input value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="Coupon code — try BRIK10" className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm" aria-label="Coupon code" />
               <button className="rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-white">Apply</button>
             </form>
+            {couponError && <p className="mt-2 text-sm text-red-700">{couponError}</p>}
             {applied && <p className="mt-2 text-sm text-green-700">✓ BRIK10 applied — 10% off.</p>}
-            <button onClick={() => setDone(true)} className="mt-5 w-full rounded-lg bg-brand py-3 font-semibold text-white hover:bg-brand-dark">Pay {inr(total)} &amp; confirm</button>
+            <button onClick={confirmBooking} className="mt-5 w-full rounded-lg bg-brand py-3 font-semibold text-white hover:bg-brand-dark">Pay {inr(total)} &amp; confirm</button>
             <p className="mt-2 text-center text-xs text-gray-500">Demo checkout — no payment is processed.</p>
           </div>
         </div>

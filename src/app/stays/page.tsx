@@ -1,18 +1,25 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { STAYS } from '@/lib/data';
 import { StayCard } from '@/components/Cards';
 
 export default function StaysPage() {
   const [q, setQ] = useState('');
+  const [homeCity, setHomeCity] = useState('');
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('q')) setQ(sp.get('q') || '');
+    if (sp.get('city')) setHomeCity(sp.get('city') || '');
+  }, []);
   const [type, setType] = useState('All');
   const [maxPrice, setMaxPrice] = useState(20000);
   const list = useMemo(() => STAYS.filter((s) => {
     if (q && !`${s.name} ${s.city} ${s.area}`.toLowerCase().includes(q.toLowerCase())) return false;
+    if (homeCity && s.city !== homeCity) return false;
     if (type !== 'All' && s.type !== type) return false;
     if (s.price > maxPrice) return false;
     return true;
-  }), [q, type, maxPrice]);
+  }), [q, homeCity, type, maxPrice]);
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
       <h1 className="text-3xl font-bold">Stays</h1>
@@ -32,3 +39,5 @@ export default function StaysPage() {
     </div>
   );
 }
+
+

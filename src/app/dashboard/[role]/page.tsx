@@ -1,7 +1,10 @@
 'use client';
+import { useState } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import { LEADS, PROPERTIES, PRODUCTS, STAYS } from '@/lib/data';
+import { LEADS, PROPERTIES, PRODUCTS, STAYS, inr } from '@/lib/data';
+import { store } from '@/lib/store';
+import { useSaved } from '@/lib/saved';
 
 const ROLE_META: Record<string, { title: string; kpis: [string, string][]; rows: [string, string, string][] }> = {
   user: { title: 'My Dashboard', kpis: [['Saved items', '12'], ['Enquiries sent', '8'], ['Bookings', '4'], ['Offers made', '3']], rows: [['Casa Palmera, Goa', 'Booking · BF-ST-8842', 'Confirmed'], ['Lakeview 2 BHK', 'Enquiry', 'Owner replied'], ['iPhone 13', 'Offer ₹31,000', 'Accepted']] },
@@ -28,7 +31,38 @@ function BarChart({ data }: { data: [string, number][] }) {
 
 export default function DashboardPage({ params }: { params: { role: string } }) {
   const meta = ROLE_META[params.role];
+  const { count: savedCount } = useSaved();
+  const [bookings] = useState(() => store.getBookings());
+  const [offers] = useState(() => store.getOffers());
+  const [enquiries] = useState(() => store.getEnquiries());
+  const [myListings, setMyListings] = useState(() => store.getListings());
+  const [adminMsg, setAdminMsg] = useState('');
   if (!meta) notFound();
+
+  const kpis: [string, string][] = [...meta.kpis];
+  if (params.role === 'user') {
+    kpis[0] = ['Saved items', String(savedCount)];
+    kpis[1] = ['Enquiries sent', String(enquiries.length)];
+    kpis[2] = ['Bookings', String(bookings.length || 4)];
+    kpis[3] = ['Offers made', String(offers.length || 3)];
+  }
+  if (params.role === 'seller') {
+    kpis[0] = ['Active listings', String(24 + myListings.length)];
+  }
+
+  const userRows: [string, string, string][] = params.role === 'user'
+    ? [
+        ...bookings.map((b): [string, string, string] => [`${b.stay}, ${b.city}`, `Booking · ${b.code}`, 'Confirmed']),
+        ...offers.map((o): [string, string, string] => [o.title, `Offer ${inr(o.amount)}`, 'Sent']),
+        ...enquiries.map((e): [string, string, string] => [e.item, `Visit enquiry · ${e.date}`, 'Requested']),
+        ...meta.rows,
+      ].slice(0, 6)
+    : params.role === 'seller'
+      ? [
+          ...myListings.map((l): [string, string, string] => [l.title, `${l.category} · ${inr(l.price)}`, 'Your ad — Live']),
+          ...meta.rows,
+        ]
+      : meta.rows;
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -42,7 +76,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
         </div>
       </div>
       <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {meta.kpis.map(([label, value]) => (
+        {kpis.map(([label, value]) => (
           <div key={label} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"><p className="text-sm text-gray-500">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p></div>
         ))}
       </div>
@@ -55,7 +89,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
           <h2 className="font-semibold">Recent activity</h2>
           <table className="mt-4 w-full text-sm">
             <tbody>
-              {meta.rows.map((r) => (
+              {userRows.map((r) => (
                 <tr key={r[0]} className="border-t border-gray-100">
                   <td className="py-3 pr-2 font-medium">{r[0]}</td>
                   <td className="py-3 pr-2 text-gray-600">{r[1]}</td>
@@ -69,12 +103,26 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
               <h3 className="font-semibold">Leads pipeline</h3>
               <div className="mt-2 flex flex-wrap gap-2">{['New (18)', 'Contacted (16)', 'Visit Scheduled (12)', 'Negotiation (7)', 'Closed (6)'].map((s) => <span key={s} className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium">{s}</span>)}</div>
               <Link href="/marketplace/post" className="mt-4 inline-block rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">+ New listing</Link>
+              {myListings.length > 0 && (
+                <div className="mt-4">
+                  <h3 className="font-semibold">My ads</h3>
+                  <ul className="mt-2 space-y-2 text-sm">
+                    {myListings.map((l) => (
+                      <li key={l.id} className="flex items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2">
+                        <span><Link href={`/marketplace/${l.id}`} className="font-medium text-brand hover:underline">{l.title}</Link> · {inr(l.price)}</span>
+                        <button onClick={() => { store.removeListing(l.id); setMyListings(store.getListings()); }} className="rounded-full border border-gray-200 px-3 py-1 text-xs font-semibold hover:border-brand hover:text-brand">Remove</button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
           {params.role === 'admin' && (
-            <div className="mt-4 flex gap-2">
-              <button onClick={() => alert('KYC approved (demo).')} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">Approve KYC</button>
-              <button onClick={() => alert('Ticket assigned (demo).')} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-semibold">Assign ticket</button>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button onClick={() => setAdminMsg('KYC approved (demo) — Rajesh Kumar is now verified.')} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">Approve KYC</button>
+              <button onClick={() => setAdminMsg('Ticket #4821 assigned to the support team (demo).')} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-semibold">Assign ticket</button>
+              {adminMsg && <p className="w-full rounded-lg bg-green-50 p-3 text-sm text-green-800">{adminMsg}</p>}
             </div>
           )}
         </div>
