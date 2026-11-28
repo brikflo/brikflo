@@ -1,0 +1,103 @@
+'use client';
+import { Suspense, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { STAYS, inr } from '@/lib/data';
+
+function CheckoutInner() {
+  const sp = useSearchParams();
+  const stay = STAYS.find((s) => s.id === sp.get('stay')) || STAYS[0];
+  const roomName = sp.get('room') || stay.rooms[0].name;
+  const roomPrice = +(sp.get('price') || stay.rooms[0].price);
+  const [nights, setNights] = useState(3);
+  const [guests, setGuests] = useState(2);
+  const [coupon, setCoupon] = useState('');
+  const [applied, setApplied] = useState(false);
+  const [payMethod, setPayMethod] = useState('UPI');
+  const [done, setDone] = useState(false);
+  const [code] = useState(() => 'BF-ST-' + Math.floor(1000 + Math.random() * 9000));
+
+  const subtotal = roomPrice * nights;
+  const discount = applied ? Math.round(subtotal * 0.1) : 0;
+  const taxes = Math.round((subtotal - discount) * 0.12);
+  const total = subtotal - discount + taxes;
+
+  if (done) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+        <p className="text-5xl">✅</p>
+        <h1 className="mt-4 text-3xl font-bold">Booking confirmed</h1>
+        <p className="mt-2 text-gray-600">Your stay at <strong>{stay.name}</strong>, {stay.city} is confirmed for {nights} nights, {guests} guests.</p>
+        <p className="mt-4 inline-block rounded-xl bg-brand-light px-5 py-3 font-bold text-brand">Booking code: {code}</p>
+        <p className="mt-3 text-sm text-gray-500">Total paid (demo): {inr(total)} via {payMethod}. A confirmation has been added to your dashboard.</p>
+        <div className="mt-6 flex justify-center gap-3">
+          <Link href="/dashboard/user" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">View my bookings</Link>
+          <Link href="/stays" className="rounded-full border border-gray-200 px-5 py-2.5 font-semibold">Book another stay</Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8">
+      <h1 className="text-3xl font-bold">Checkout</h1>
+      <div className="mt-6 grid gap-8 lg:grid-cols-3">
+        <div className="space-y-5 lg:col-span-2">
+          <div className="rounded-2xl border border-gray-100 p-5 shadow-sm">
+            <h2 className="font-semibold">Your stay</h2>
+            <p className="mt-2"><strong>{stay.name}</strong> — {roomName}</p>
+            <p className="text-sm text-gray-600">{stay.area}, {stay.city}</p>
+            <div className="mt-4 flex gap-4">
+              <label className="text-sm">Nights <input type="number" min={1} max={30} value={nights} onChange={(e) => setNights(+e.target.value || 1)} className="ml-1 w-16 rounded border border-gray-200 px-2 py-1" /></label>
+              <label className="text-sm">Guests <input type="number" min={1} max={8} value={guests} onChange={(e) => setGuests(+e.target.value || 1)} className="ml-1 w-16 rounded border border-gray-200 px-2 py-1" /></label>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-gray-100 p-5 shadow-sm">
+            <h2 className="font-semibold">Guest details</h2>
+            <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(e) => e.preventDefault()}>
+              <input required placeholder="Full name" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+              <input required type="email" placeholder="Email" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+              <input required type="tel" placeholder="Phone" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+              <input placeholder="GSTIN (optional, for business stays)" className="rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+            </form>
+          </div>
+          <div className="rounded-2xl border border-gray-100 p-5 shadow-sm">
+            <h2 className="font-semibold">Payment method (demo — no real charge)</h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {['UPI', 'Card', 'Net Banking', 'Pay at Hotel'].map((m) => (
+                <button key={m} onClick={() => setPayMethod(m)} className={`rounded-full px-4 py-2 text-sm font-medium ${payMethod === m ? 'bg-brand text-white' : 'bg-gray-100'}`}>{m}</button>
+              ))}
+            </div>
+            {payMethod === 'UPI' && <p className="mt-3 text-sm text-gray-600">Pay via any UPI app — demo only, no money is collected.</p>}
+          </div>
+        </div>
+        <div>
+          <div className="rounded-2xl border border-gray-100 p-5 shadow-sm">
+            <h2 className="font-semibold">Price breakdown</h2>
+            <dl className="mt-3 space-y-2 text-sm">
+              <div className="flex justify-between"><dt>{inr(roomPrice)} × {nights} nights</dt><dd>{inr(subtotal)}</dd></div>
+              {applied && <div className="flex justify-between text-green-700"><dt>Coupon BRIK10 (−10%)</dt><dd>−{inr(discount)}</dd></div>}
+              <div className="flex justify-between"><dt>Taxes &amp; fees (12%)</dt><dd>{inr(taxes)}</dd></div>
+              <div className="flex justify-between border-t pt-2 text-base font-bold"><dt>Total</dt><dd>{inr(total)}</dd></div>
+            </dl>
+            <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (coupon.trim().toUpperCase() === 'BRIK10') setApplied(true); else alert('Invalid coupon. Try BRIK10.'); }}>
+              <input value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="Coupon code — try BRIK10" className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm" aria-label="Coupon code" />
+              <button className="rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-white">Apply</button>
+            </form>
+            {applied && <p className="mt-2 text-sm text-green-700">✓ BRIK10 applied — 10% off.</p>}
+            <button onClick={() => setDone(true)} className="mt-5 w-full rounded-lg bg-brand py-3 font-semibold text-white hover:bg-brand-dark">Pay {inr(total)} &amp; confirm</button>
+            <p className="mt-2 text-center text-xs text-gray-500">Demo checkout — no payment is processed.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function CheckoutPage() {
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-7xl px-4 py-8">Loading checkout…</div>}>
+      <CheckoutInner />
+    </Suspense>
+  );
+}
