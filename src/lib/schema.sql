@@ -1,0 +1,227 @@
+-- Brikflo — Neon Postgres schema (Phase 1, 30 Nov 2026)
+-- Idempotent: every statement is safe to run more than once.
+-- Ids are TEXT so the seed ids (p1, m1, s1, b1, ...) keep working in
+-- frontend links. Arrays (amenities, blog body) are JSONB.
+-- Listing status: pending | approved | rejected | hidden.
+--   Seed rows are 'approved'. New user posts are 'pending' but still
+--   listed publicly in Phase 1 (see docs/DECISIONS.md); the admin
+--   phase will gate visibility on approval.
+
+CREATE TABLE IF NOT EXISTS properties (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  city TEXT NOT NULL,
+  locality TEXT NOT NULL DEFAULT '',
+  price BIGINT NOT NULL CHECK (price > 0),
+  price_label TEXT NOT NULL DEFAULT '',
+  bhk INTEGER NOT NULL DEFAULT 0 CHECK (bhk >= 0),
+  baths INTEGER NOT NULL DEFAULT 0 CHECK (baths >= 0),
+  area INTEGER NOT NULL DEFAULT 0 CHECK (area >= 0),
+  type TEXT NOT NULL DEFAULT 'Apartment',
+  furnishing TEXT NOT NULL DEFAULT 'Unfurnished',
+  posted_by TEXT NOT NULL DEFAULT 'Owner',
+  rera BOOLEAN NOT NULL DEFAULT FALSE,
+  img TEXT NOT NULL DEFAULT '',
+  amenities JSONB NOT NULL DEFAULT '[]'::jsonb,
+  description TEXT NOT NULL DEFAULT '',
+  rating NUMERIC(3,1) NOT NULL DEFAULT 0 CHECK (rating >= 0 AND rating <= 5),
+  views INTEGER NOT NULL DEFAULT 0 CHECK (views >= 0),
+  listing_type TEXT NOT NULL DEFAULT 'Buy',
+  status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending','approved','rejected','hidden')),
+  source TEXT NOT NULL DEFAULT 'seed' CHECK (source IN ('seed','user')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_properties_city ON properties (city);
+CREATE INDEX IF NOT EXISTS idx_properties_listing_type ON properties (listing_type);
+CREATE INDEX IF NOT EXISTS idx_properties_status ON properties (status);
+
+CREATE TABLE IF NOT EXISTS products (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL,
+  price BIGINT NOT NULL CHECK (price > 0),
+  mrp BIGINT NOT NULL CHECK (mrp >= 0),
+  condition TEXT NOT NULL DEFAULT 'Used — Like New',
+  city TEXT NOT NULL,
+  seller TEXT NOT NULL DEFAULT 'You',
+  verified BOOLEAN NOT NULL DEFAULT FALSE,
+  img TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  rating NUMERIC(3,1) NOT NULL DEFAULT 0 CHECK (rating >= 0 AND rating <= 5),
+  status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending','approved','rejected','hidden')),
+  source TEXT NOT NULL DEFAULT 'seed' CHECK (source IN ('seed','user')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_products_category ON products (category);
+CREATE INDEX IF NOT EXISTS idx_products_city ON products (city);
+CREATE INDEX IF NOT EXISTS idx_products_status ON products (status);
+
+CREATE TABLE IF NOT EXISTS stays (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  city TEXT NOT NULL,
+  area TEXT NOT NULL DEFAULT '',
+  price BIGINT NOT NULL CHECK (price > 0),
+  rating NUMERIC(3,1) NOT NULL DEFAULT 0 CHECK (rating >= 0 AND rating <= 5),
+  reviews INTEGER NOT NULL DEFAULT 0 CHECK (reviews >= 0),
+  type TEXT NOT NULL DEFAULT 'Homestay',
+  img TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  amenities JSONB NOT NULL DEFAULT '[]'::jsonb,
+  available BOOLEAN NOT NULL DEFAULT TRUE,
+  status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending','approved','rejected','hidden')),
+  source TEXT NOT NULL DEFAULT 'seed' CHECK (source IN ('seed','user')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_stays_city ON stays (city);
+CREATE INDEX IF NOT EXISTS idx_stays_type ON stays (type);
+CREATE INDEX IF NOT EXISTS idx_stays_status ON stays (status);
+
+CREATE TABLE IF NOT EXISTS rooms (
+  id TEXT PRIMARY KEY,
+  stay_id TEXT NOT NULL REFERENCES stays (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  price BIGINT NOT NULL CHECK (price > 0),
+  sleeps INTEGER NOT NULL DEFAULT 2 CHECK (sleeps >= 1)
+);
+CREATE INDEX IF NOT EXISTS idx_rooms_stay_id ON rooms (stay_id);
+
+CREATE TABLE IF NOT EXISTS bookings (
+  id TEXT PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  stay_id TEXT REFERENCES stays (id) ON DELETE SET NULL,
+  stay_name TEXT NOT NULL,
+  city TEXT NOT NULL DEFAULT '',
+  room TEXT NOT NULL DEFAULT '',
+  nights INTEGER NOT NULL CHECK (nights >= 1 AND nights <= 30),
+  guests INTEGER NOT NULL CHECK (guests >= 1 AND guests <= 8),
+  total BIGINT NOT NULL CHECK (total >= 0),
+  method TEXT NOT NULL DEFAULT 'UPI',
+  guest_name TEXT NOT NULL DEFAULT '',
+  guest_email TEXT NOT NULL DEFAULT '',
+  guest_phone TEXT NOT NULL DEFAULT '',
+  check_in DATE,
+  check_out DATE,
+  status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed','cancelled')),
+  booking_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_bookings_stay_id ON bookings (stay_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings (status);
+
+CREATE TABLE IF NOT EXISTS offers (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  amount BIGINT NOT NULL CHECK (amount > 0),
+  seller TEXT NOT NULL DEFAULT '',
+  buyer_name TEXT,
+  status TEXT NOT NULL DEFAULT 'Sent' CHECK (status IN ('Sent','Accepted','Declined','Countered')),
+  counter_amount BIGINT CHECK (counter_amount IS NULL OR counter_amount > 0),
+  offer_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_offers_product_id ON offers (product_id);
+CREATE INDEX IF NOT EXISTS idx_offers_status ON offers (status);
+
+CREATE TABLE IF NOT EXISTS enquiries (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('visit','contact')),
+  item TEXT NOT NULL,
+  item_id TEXT,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  enquiry_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_enquiries_item ON enquiries (item);
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL,
+  item_type TEXT NOT NULL CHECK (item_type IN ('stay','property','product')),
+  name TEXT NOT NULL,
+  rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  text_content TEXT NOT NULL,
+  review_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_item ON reviews (item_id, item_type);
+
+CREATE TABLE IF NOT EXISTS reports (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  report_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','dismissed','actioned')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_reports_product_id ON reports (product_id);
+CREATE INDEX IF NOT EXISTS idx_reports_status ON reports (status);
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT,
+  role TEXT NOT NULL DEFAULT 'Buyer / Tenant',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','blocked')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_users_status ON users (status);
+
+CREATE TABLE IF NOT EXISTS coupons (
+  code TEXT PRIMARY KEY,
+  percent_off INTEGER NOT NULL CHECK (percent_off > 0 AND percent_off <= 100),
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  description TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  id TEXT PRIMARY KEY,
+  site_name TEXT NOT NULL DEFAULT 'Brikflo',
+  support_email TEXT,
+  maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE,
+  allow_new_listings BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id TEXT PRIMARY KEY,
+  actor TEXT NOT NULL DEFAULT 'admin',
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL DEFAULT '',
+  detail TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  time_label TEXT NOT NULL DEFAULT '',
+  unread BOOLEAN NOT NULL DEFAULT TRUE,
+  user_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications (unread);
+
+CREATE TABLE IF NOT EXISTS blog_posts (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  post_date TEXT NOT NULL DEFAULT '',
+  tag TEXT NOT NULL DEFAULT '',
+  excerpt TEXT NOT NULL DEFAULT '',
+  body JSONB NOT NULL DEFAULT '[]'::jsonb,
+  img TEXT,
+  status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending','approved','rejected','hidden')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_blog_posts_status ON blog_posts (status);

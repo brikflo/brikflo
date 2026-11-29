@@ -4,16 +4,30 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { BLOG_POSTS } from '@/lib/data';
 import { store } from '@/lib/store';
+import { getBlogPost, getBlogPosts, ApiError, type ApiBlogPost } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
 
 
 export default function BlogArticle({ params }: { params: { id: string } }) {
-  const post = BLOG_POSTS.find((b) => b.id === params.id);
+  const [apiPost, setApiPost] = useState<ApiBlogPost | null>(null);
+  const [apiPosts, setApiPosts] = useState<ApiBlogPost[] | null>(null);
+  const [notFoundApi, setNotFoundApi] = useState(false);
+  // API is the source of truth; seed data is the offline fallback.
+  useEffect(() => {
+    let cancelled = false;
+    getBlogPost(params.id)
+      .then((item) => { if (!cancelled) setApiPost(item); })
+      .catch((e) => { if (!cancelled && e instanceof ApiError && e.status === 404) setNotFoundApi(true); });
+    getBlogPosts().then((items) => { if (!cancelled) setApiPosts(items); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [params.id]);
+  const post = apiPost ?? BLOG_POSTS.find((b) => b.id === params.id);
   const mounted = useMounted();
   const [hidden, setHidden] = useState(false);
   useEffect(() => { setHidden(store.isHidden('blog', params.id)); }, [params.id]);
-  if (!post || hidden) notFound();
-  const related = BLOG_POSTS.filter((b) => b.id !== post.id && (!mounted || !store.isHidden('blog', b.id))).slice(0, 3);
+  if (!post || hidden || notFoundApi) notFound();
+  const allPosts = apiPosts ?? BLOG_POSTS;
+  const related = allPosts.filter((b) => b.id !== post.id && (!mounted || !store.isHidden('blog', b.id))).slice(0, 3);
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <Link href="/blog" className="text-sm font-medium text-brand hover:underline">← All articles</Link>

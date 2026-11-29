@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { BLOG_POSTS } from '@/lib/data';
 import { store } from '@/lib/store';
+import { getBlogPosts, type ApiBlogPost } from '@/lib/api';
 
 const BLOG_IMG: Record<string, string> = {
   b1: 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=800&q=80',
@@ -13,8 +14,15 @@ const BLOG_IMG: Record<string, string> = {
 
 export default function BlogPage() {
   const [hidden, setHidden] = useState<string[]>([]);
+  const [apiPosts, setApiPosts] = useState<ApiBlogPost[] | null>(null);
   useEffect(() => { setHidden(store.getHidden('blog')); }, []);
-  const posts = BLOG_POSTS.filter((b) => !hidden.includes(b.id));
+  // API is the source of truth; seed data is the offline fallback.
+  useEffect(() => {
+    let cancelled = false;
+    getBlogPosts().then((items) => { if (!cancelled) setApiPosts(items); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  const posts = (apiPosts ?? BLOG_POSTS).filter((b) => !hidden.includes(b.id));
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
@@ -25,7 +33,7 @@ export default function BlogPage() {
           <Link key={b.id} href={`/blog/${b.id}`} className="bf-card group block overflow-hidden transition hover:-translate-y-1 hover:shadow-lift">
             <div className="h-44 overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={BLOG_IMG[b.id]} alt={b.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+              <img src={(b as ApiBlogPost).img || BLOG_IMG[b.id] || BLOG_IMG.b1} alt={b.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
             </div>
             <div className="p-5">
               <div className="flex items-center gap-2">

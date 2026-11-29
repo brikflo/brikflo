@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { PRODUCTS, CATEGORIES } from '@/lib/data';
 import { ProductCard } from '@/components/Cards';
 import { store } from '@/lib/store';
+import { getProducts, mergeLocal, markMine, type ApiProduct } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
 
 export default function MarketplacePage() {
@@ -23,9 +24,16 @@ export default function MarketplacePage() {
   const [sort, setSort] = useState('popular');
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [mine, setMine] = useState<ReturnType<typeof store.getListings>>([]);
+  const [apiProds, setApiProds] = useState<ApiProduct[] | null>(null);
   const mounted = useMounted();
   useEffect(() => { setMine(store.getListings()); }, [mounted]);
-  const all = useMemo(() => [...mine, ...PRODUCTS], [mine]);
+  // API is the source of truth; seed data is the offline fallback.
+  useEffect(() => {
+    let cancelled = false;
+    getProducts().then((items) => { if (!cancelled) setApiProds(items); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  const all = useMemo(() => mergeLocal(markMine(apiProds ?? PRODUCTS), mine), [mine, apiProds]);
   const list = useMemo(() => {
     let out = all.filter((m) => {
       if (mounted && store.isHidden('product', m.id)) return false;
@@ -59,7 +67,7 @@ export default function MarketplacePage() {
         </select>
         <select className={sel} value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort"><option value="popular">Most popular</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option></select>
       </div>
-      <p className="mt-4 text-sm text-dim">{list.length} results{mine.length > 0 ? ` — including ${mine.length} ad${mine.length !== 1 ? 's' : ''} you posted (saved on this device)` : ''}</p>
+      <p className="mt-4 text-sm text-dim">{list.length} results{mine.length > 0 ? ` — including ${mine.length} ad${mine.length !== 1 ? 's' : ''} you posted` : ''}</p>
       <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{list.map((m) => <ProductCard key={m.id} m={m} className="w-full" />)}</div>
       {list.length === 0 && <p className="mt-8 rounded-2xl bg-bgsoft p-8 text-center text-dim">No products match. Try another search.</p>}
     </div>

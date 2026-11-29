@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { store } from '@/lib/store';
+import { submitEnquiry } from '@/lib/api';
 
 export default function ContactForm({ postedBy, itemTitle }: { postedBy: string; itemTitle?: string }) {
   const [name, setName] = useState('');
@@ -9,9 +10,9 @@ export default function ContactForm({ postedBy, itemTitle }: { postedBy: string;
   const [sent, setSent] = useState(false);
   const [showPhone, setShowPhone] = useState(false);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    store.addEnquiry({ kind: 'visit', item: itemTitle || 'Property', name, phone, date: date || new Date().toISOString().slice(0, 10) });
+    await submitEnquiry({ kind: 'visit', item: itemTitle || 'Property', name, phone, date: date || new Date().toISOString().slice(0, 10) });
     setSent(true);
   };
 
@@ -21,7 +22,7 @@ export default function ContactForm({ postedBy, itemTitle }: { postedBy: string;
       <p className="mt-1 text-sm text-dim">Response usually within 2 hours.</p>
       {sent ? (
         <div className="mt-4 rounded-xl bg-green-50 p-4 text-sm text-green-800">
-          <p className="font-semibold">✓ Visit request sent (demo)</p>
+          <p className="font-semibold">✓ Visit request sent</p>
           <p className="mt-1">{name}, the {postedBy.toLowerCase()} will call you back on {phone}{date ? ` to confirm ${date}` : ''}. Your request is saved in your dashboard enquiries.</p>
           <button onClick={() => setSent(false)} className="mt-3 font-semibold text-brand hover:underline">Send another request</button>
         </div>

@@ -1,5 +1,7 @@
-// Client-side persistence for the demo build: everything lives in localStorage.
-// No backend, no paid service — this matches the existing saved-items pattern.
+// Client-side persistence: the OFFLINE FALLBACK for the API (Phase 1).
+// Reads go to /api/* first; when the API is unreachable the pages fall back
+// to the seed data plus what is stored here, and writes land here only.
+// Chat threads and saved items stay local-only (no API for them yet).
 import type { Product, Property, Stay } from './data';
 
 export type UserListing = Product & { mine: true };
@@ -60,13 +62,14 @@ export const store = {
   getTrip: (): { checkIn: string; checkOut: string; guests: number } | null => read<{ checkIn: string; checkOut: string; guests: number } | null>('brikflo-trip', null),
   setTrip: (t: { checkIn: string; checkOut: string; guests: number }) => write('brikflo-trip', t),
 
-  // Admin: hidden listings — hidden items disappear from every public page in this browser.
+  // Admin: hidden listings (offline fallback — the API stores status now).
+  // Hidden items disappear from every public page in this browser.
   getHidden: (kind: string): string[] => read<string[]>(`brikflo-hidden-${kind}`, []),
   isHidden: (kind: string, id: string) => store.getHidden(kind).includes(id),
   hideItem: (kind: string, id: string) => { const all = store.getHidden(kind); if (!all.includes(id)) write(`brikflo-hidden-${kind}`, [...all, id]); },
   unhideItem: (kind: string, id: string) => write(`brikflo-hidden-${kind}`, store.getHidden(kind).filter((x) => x !== id)),
 
-  // Admin session (demo gate — no backend, so this only guards the panel in this browser).
+  // Admin session (demo passcode gate — this only guards the panel in this browser).
   isAdmin: (): boolean => read<boolean>('brikflo-admin', false),
   setAdmin: (v: boolean) => write('brikflo-admin', v),
 
@@ -74,6 +77,8 @@ export const store = {
   setAuth: (a: AuthState) => write('brikflo-auth', a),
   clearAuth: () => { try { localStorage.removeItem('brikflo-auth'); } catch {} },
 
+  // Chat threads stay local-only for now (Phase 1): there is no chat API
+  // yet, so messages live only in this browser's localStorage.
   getChat: (id: string): { from: string; text: string }[] => read(`brikflo-chat-${id}`, [] as { from: string; text: string }[]),
   setChat: (id: string, msgs: { from: string; text: string }[]) => write(`brikflo-chat-${id}`, msgs),
 

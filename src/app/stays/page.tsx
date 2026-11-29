@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { STAYS } from '@/lib/data';
 import { StayCard } from '@/components/Cards';
 import { store } from '@/lib/store';
+import { getStays, mergeLocal, markMine, type ApiStay } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
 
 export default function StaysPage() {
@@ -29,9 +30,16 @@ export default function StaysPage() {
   const [type, setType] = useState('All');
   const [maxPrice, setMaxPrice] = useState(20000);
   const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
+  const [apiStays, setApiStays] = useState<ApiStay[] | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { setMyStays(store.getMyStays()); }, [mounted]);
-  const list = useMemo(() => [...myStays, ...STAYS].filter((s) => {
+  // API is the source of truth; seed data is the offline fallback.
+  useEffect(() => {
+    let cancelled = false;
+    getStays().then((items) => { if (!cancelled) setApiStays(items); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  const list = useMemo(() => mergeLocal(markMine(apiStays ?? STAYS), myStays).filter((s) => {
     if (mounted && store.isHidden('stay', s.id)) return false;
     if ('available' in s && !s.available) return false;
     if (q && !`${s.name} ${s.city} ${s.area}`.toLowerCase().includes(q.toLowerCase())) return false;
@@ -39,7 +47,7 @@ export default function StaysPage() {
     if (type !== 'All' && s.type !== type) return false;
     if (s.price > maxPrice) return false;
     return true;
-  }), [q, homeCity, type, maxPrice, mounted, myStays]);
+  }), [q, homeCity, type, maxPrice, mounted, myStays, apiStays]);
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>

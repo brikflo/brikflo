@@ -4,16 +4,34 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { STAYS, inr } from '@/lib/data';
 import { store } from '@/lib/store';
+import { getStay, type ApiStay } from '@/lib/api';
 import ReviewsSection from '@/components/Reviews';
 
 
 export default function StayDetail({ params }: { params: { id: string } }) {
   const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
-  const s = STAYS.find((x) => x.id === params.id) || myStays.find((x) => x.id === params.id);
+  const [apiItem, setApiItem] = useState<ApiStay | null>(null);
+  const [apiChecked, setApiChecked] = useState(false);
+  const [storeLoaded, setStoreLoaded] = useState(false);
+  // API is the source of truth; seed data + local store are the offline fallback.
+  useEffect(() => {
+    setMyStays(store.getMyStays());
+    setStoreLoaded(true);
+    let cancelled = false;
+    getStay(params.id)
+      .then((item) => { if (!cancelled) { setApiItem({ ...item, mine: item.source === 'user' }); setApiChecked(true); } })
+      .catch(() => { if (!cancelled) setApiChecked(true); });
+    return () => { cancelled = true; };
+  }, [params.id]);
+  const s = apiItem ?? STAYS.find((x) => x.id === params.id) ?? myStays.find((x) => x.id === params.id);
   const [hidden, setHidden] = useState(false);
   const [trip, setTrip] = useState<{ checkIn: string; checkOut: string; guests: number } | null>(null);
-  useEffect(() => { setHidden(store.isHidden('stay', params.id)); setTrip(store.getTrip()); setMyStays(store.getMyStays()); }, [params.id]);
-  if (!s || hidden) notFound();
+  useEffect(() => { setHidden(store.isHidden('stay', params.id)); setTrip(store.getTrip()); }, [params.id]);
+  if (!s && apiChecked && storeLoaded) notFound();
+  if (!s || hidden) {
+    if (hidden) notFound();
+    return <div className="mx-auto max-w-7xl px-4 py-16 text-dim">Loading stay…</div>;
+  }
   const tripParams = trip ? `&checkIn=${trip.checkIn}&checkOut=${trip.checkOut}&guests=${trip.guests}` : '';
   const unavailable = 'available' in s && !s.available;
   return (

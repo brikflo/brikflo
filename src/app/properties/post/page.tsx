@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { CITIES, type ListingType } from '@/lib/data';
-import { store, type MyProperty } from '@/lib/store';
+import type { MyProperty } from '@/lib/store';
+import { publishProperty } from '@/lib/api';
 
 const TYPE_IMG: Record<string, string> = {
   Apartment: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800&q=80',
@@ -48,7 +49,7 @@ export default function PostPropertyPage() {
     reader.readAsDataURL(f);
   };
 
-  const publish = () => {
+  const publish = async () => {
     if (!title.trim()) { setError('Please add a title.'); return; }
     if (!locality.trim()) { setError('Please add a locality.'); return; }
     if (!(+price > 0)) { setError('Please add a price above ₹0.'); return; }
@@ -61,7 +62,7 @@ export default function PostPropertyPage() {
       amenities: ['Power Backup', 'Parking'], desc: desc.trim() || 'Posted on Brikflo.',
       rating: 5, views: 1, listingType, mine: true,
     };
-    store.addMyProperty(p);
+    await publishProperty(p);
     setDone(true);
   };
 
@@ -72,8 +73,8 @@ export default function PostPropertyPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <p className="text-5xl">🎉</p>
-        <h1 className="mt-4 text-3xl font-bold">Your property is live (demo)</h1>
-        <p className="mt-2 text-dim">{title} — {locality}, {city} for {priceLabel(+price, listingType)}. It is now listed in Properties on this device — open Properties to see it.</p>
+        <h1 className="mt-4 text-3xl font-bold">Your property is live</h1>
+        <p className="mt-2 text-dim">{title} — {locality}, {city} for {priceLabel(+price, listingType)}. It is now listed in Properties — open Properties to see it.</p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/properties" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse properties</Link>
           <Link href="/dashboard/user" className="rounded-full border border-line px-5 py-2.5 font-semibold">My dashboard</Link>
@@ -85,7 +86,7 @@ export default function PostPropertyPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       <h1 className="text-3xl font-bold">Post a Property — it&apos;s FREE</h1>
-      <p className="mt-1 text-dim">List a home, PG, plot or office for sale or rent. It appears in Properties on this device (demo — no backend yet).</p>
+      <p className="mt-1 text-dim">List a home, PG, plot or office for sale or rent. It appears in Properties once published.</p>
       <div className="mt-6 space-y-4">
         <div><label className={label} htmlFor="pp-title">Title</label><input id="pp-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Sunny 2 BHK near the metro" className={input} /></div>
         <div className="grid grid-cols-2 gap-4">
@@ -128,11 +129,10 @@ export default function PostPropertyPage() {
             </div>
           )}
           {photoError && <p className="mt-2 text-sm text-amber-700">{photoError}</p>}
-          <p className="mt-1 text-xs text-faint">Your photo is stored on this device (under 1 MB). Nothing is uploaded to a server.</p>
+          <p className="mt-1 text-xs text-faint">Your photo is stored with your listing (under 1 MB).</p>
         </div>
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
         <button onClick={publish} className="bf-btn-3d w-full rounded-xl px-5 py-3 font-bold text-white">Publish property — FREE</button>
-        <p className="text-center text-xs text-faint">Demo: your listing lives only in this browser until a backend exists.</p>
       </div>
     </div>
   );

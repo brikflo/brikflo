@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { PROPERTIES, type ListingType } from '@/lib/data';
 import { PropertyCard } from '@/components/Cards';
 import { store } from '@/lib/store';
+import { getProperties, mergeLocal, markMine, type ApiProperty } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
 
 const TYPES: ('All' | ListingType)[] = ['All', 'Buy', 'Rent', 'PG', 'Plot', 'Commercial'];
@@ -35,9 +36,16 @@ export default function PropertiesPage() {
   const [savedMsg, setSavedMsg] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
+  const [apiProps, setApiProps] = useState<ApiProperty[] | null>(null);
   const mounted = useMounted();
   useEffect(() => { setMyProps(store.getMyProperties()); }, [mounted]);
-  const ALL = useMemo(() => [...myProps, ...PROPERTIES], [myProps]);
+  // API is the source of truth; seed data is the offline fallback.
+  useEffect(() => {
+    let cancelled = false;
+    getProperties().then((items) => { if (!cancelled) setApiProps(items); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  const ALL = useMemo(() => mergeLocal(markMine(apiProps ?? PROPERTIES), myProps), [myProps, apiProps]);
 
   const list = useMemo(() => {
     let out = ALL.filter((p) => {

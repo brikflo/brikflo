@@ -1,11 +1,13 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { store, type Review } from '@/lib/store';
+import { getReviews, submitReview } from '@/lib/api';
 
 export type SeedReview = { n: string; t: string; r: number };
 
 /** Reviews for a stay / property / product: seed reviews (if any) plus
- * reviews visitors leave here, stored on this device. */
+ * reviews visitors leave here, stored in the database via the API
+ * (localStorage is the offline fallback). */
 export default function ReviewsSection({ itemId, itemType, seed = [], seedCount }: {
   itemId: string;
   itemType: Review['itemType'];
@@ -18,7 +20,15 @@ export default function ReviewsSection({ itemId, itemType, seed = [], seedCount 
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
-  useEffect(() => { setReviews(store.getReviews(itemId)); }, [itemId]);
+  const [offlineNote, setOfflineNote] = useState(false);
+  // API is the source of truth; reviews saved on this device are the fallback.
+  useEffect(() => {
+    let cancelled = false;
+    getReviews(itemId)
+      .then((items) => { if (!cancelled) setReviews(items); })
+      .catch(() => { if (!cancelled) setReviews(store.getReviews(itemId)); });
+    return () => { cancelled = true; };
+  }, [itemId]);
 
   const all = [
     ...seed.map((s) => ({ name: s.n, rating: s.r, text: s.t, date: '' })),
@@ -27,12 +37,14 @@ export default function ReviewsSection({ itemId, itemType, seed = [], seedCount 
   const total = (seedCount ?? seed.length) + reviews.length;
   const avg = all.length > 0 ? (all.reduce((a, r) => a + r.rating, 0) / all.length).toFixed(1) : null;
 
-  const submit = () => {
+  const submit = async () => {
     if (!name.trim()) { setError('Please add your name.'); return; }
     if (!text.trim()) { setError('Please write a few words about your experience.'); return; }
     const r: Review = { itemId, itemType, name: name.trim(), rating, text: text.trim(), date: new Date().toISOString().slice(0, 10) };
-    store.addReview(r);
-    setReviews(store.getReviews(itemId));
+    const res = await submitReview(r);
+    setOfflineNote(res.offline);
+    const fresh = await getReviews(itemId).catch(() => null);
+    setReviews(fresh ?? store.getReviews(itemId));
     setText('');
     setError('');
     setDone(true);
@@ -65,9 +77,8 @@ export default function ReviewsSection({ itemId, itemType, seed = [], seedCount 
         </div>
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="How was your stay / this place / this item?" aria-label="Your review" className="mt-3 w-full rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" />
         {error && <p className="mt-2 text-sm font-semibold text-red-600">{error}</p>}
-        {done && <p className="bf-fade-up mt-2 rounded-xl bg-green-50 p-3 text-sm text-green-800">Thanks — your review is live on this device.</p>}
+        {done && <p className="bf-fade-up mt-2 rounded-xl bg-green-50 p-3 text-sm text-green-800">Thanks — your review is live{offlineNote ? ' on this device (saved offline — it will sync when the connection returns)' : ''}.</p>}
         <button onClick={submit} className="bf-btn-3d mt-3 rounded-xl px-5 py-2.5 text-sm font-bold text-white">Submit review</button>
-        <p className="mt-2 text-xs text-faint">Demo: reviews are stored only in this browser until a backend exists.</p>
       </div>
     </div>
   );

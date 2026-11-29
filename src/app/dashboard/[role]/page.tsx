@@ -5,6 +5,11 @@ import Link from 'next/link';
 import { LEADS, PROPERTIES, PRODUCTS, STAYS, inr } from '@/lib/data';
 import { store } from '@/lib/store';
 import { useSaved } from '@/lib/saved';
+import {
+  getBookings, getOffers, getEnquiries, getProducts, getStays,
+  cancelBooking, patchOffer, patchStay, deleteListing,
+  type ApiBooking, type ApiOffer, type ApiProduct, type ApiStay,
+} from '@/lib/api';
 
 const ROLE_META: Record<string, { title: string; kpis: [string, string][]; rows: [string, string, string][] }> = {
   user: { title: 'My Dashboard', kpis: [['Saved items', '12'], ['Enquiries sent', '8'], ['Bookings', '4'], ['Offers made', '3']], rows: [['Casa Palmera, Goa', 'Booking · BF-ST-8842', 'Confirmed'], ['Lakeview 2 BHK', 'Enquiry', 'Owner replied'], ['iPhone 13', 'Offer ₹31,000', 'Accepted']] },
@@ -78,13 +83,47 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
   const [stayPrices, setStayPrices] = useState<Record<string, string>>({});
   const [dashSearch, setDashSearch] = useState('');
   const [cancelMsg, setCancelMsg] = useState('');
-  useEffect(() => {
-    setBookings(store.getBookings());
-    setOffers(store.getOffers());
-    setEnquiries(store.getEnquiries());
-    setMyListings(store.getListings());
-    setMyStays(store.getMyStays());
-  }, []);
+  // API ids for rows shown, so actions can hit the API (store rows have none).
+  const [apiOfferByKey, setApiOfferByKey] = useState<Record<string, ApiOffer>>({});
+  const [apiBookingIdByCode, setApiBookingIdByCode] = useState<Record<string, string>>({});
+  // API is the source of truth; the local store is the offline fallback.
+  const loadData = async () => {
+    const [b, o, e, prods, stays] = await Promise.allSettled([
+      getBookings(), getOffers(), getEnquiries(), getProducts(), getStays(),
+    ]);
+    if (b.status === 'fulfilled') {
+      const map: Record<string, string> = {};
+      setBookings(b.value.map((x: ApiBooking) => {
+        map[x.code] = x.id;
+        return { code: x.code, stay: x.stay, city: x.city, room: x.room, nights: x.nights, guests: x.guests, total: x.total, method: x.method, date: x.date };
+      }));
+      setApiBookingIdByCode(map);
+    } else setBookings(store.getBookings());
+    if (o.status === 'fulfilled') {
+      const map: Record<string, ApiOffer> = {};
+      setOffers(o.value.map((x: ApiOffer) => {
+        map[x.productId + x.date] = x;
+        return { productId: x.productId, title: x.title, amount: x.amount, seller: x.seller, date: x.date, status: x.status, counter: x.counter ?? undefined };
+      }));
+      setApiOfferByKey(map);
+    } else setOffers(store.getOffers());
+    if (e.status === 'fulfilled') {
+      setEnquiries(e.value.map((x) => ({ kind: x.kind, item: x.item, name: x.name, phone: x.phone, date: x.date })));
+    } else setEnquiries(store.getEnquiries());
+    if (prods.status === 'fulfilled') {
+      setMyListings(prods.value.filter((x: ApiProduct) => x.source === 'user').map((x: ApiProduct) => ({
+        id: x.id, title: x.title, category: x.category, price: x.price, mrp: x.mrp,
+        condition: x.condition as 'New' | 'Used — Like New' | 'Used — Good', city: x.city,
+        seller: x.seller, verified: x.verified, img: x.img, desc: x.desc, rating: x.rating, mine: true as const,
+      })));
+    } else setMyListings(store.getListings());
+    if (stays.status === 'fulfilled') {
+      setMyStays(stays.value.filter((x: ApiStay) => x.source === 'user').map((x: ApiStay) => ({
+        ...x, mine: true as const, available: x.available,
+      })));
+    } else setMyStays(store.getMyStays());
+  };
+  useEffect(() => { loadData(); }, []);
   const [adminMsg, setAdminMsg] = useState('');
   if (!meta) notFound();
 
@@ -92,8 +131,8 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
   if (params.role === 'user') {
     kpis[0] = ['Saved items', String(savedCount)];
     kpis[1] = ['Enquiries sent', String(enquiries.length)];
-    kpis[2] = ['Bookings', String(bookings.length || 4)];
-    kpis[3] = ['Offers made', String(offers.length || 3)];
+    kpis[2] = ['Bookings', String(bookings.length)];
+    kpis[3] = ['Offers made', String(offers.length)];
   }
   if (params.role === 'seller') {
     kpis[0] = ['Active listings', String(24 + myListings.length)];
@@ -199,7 +238,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                 {bookings.map((b) => (
                   <li key={b.code} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
                     <span><strong>{b.stay}</strong> · {b.city} · {b.room} · {b.nights} night{b.nights > 1 ? 's' : ''} · {b.code} · {inr(b.total)}</span>
-                    <button onClick={() => { store.removeBooking(b.code); setBookings(store.getBookings()); setCancelMsg(`Booking ${b.code} cancelled.`); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Cancel booking</button>
+                    <button onClick={async () => { await cancelBooking(apiBookingIdByCode[b.code] ?? b.code, b.code); await loadData(); setCancelMsg(`Booking ${b.code} cancelled.`); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Cancel booking</button>
                   </li>
                 ))}
               </ul>
@@ -220,7 +259,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                 <Link href="/stays/host" className="bf-btn-3d rounded-xl px-4 py-2 text-sm font-bold text-white">+ List a stay — FREE</Link>
               </div>
               {myStays.length === 0 ? (
-                <p className="mt-3 text-sm text-dim">No stays listed yet in this browser. List your first stay — it appears in Stays, on the homepage and in search.</p>
+                <p className="mt-3 text-sm text-dim">No stays listed yet. List your first stay — it appears in Stays, on the homepage and in search.</p>
               ) : (
                 <ul className="mt-3 space-y-3 text-sm">
                   {myStays.map((s) => (
@@ -233,9 +272,9 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                         <label className="text-xs text-faint">Price / night ₹
                           <input type="number" min={1} value={stayPrices[s.id] ?? String(s.price)} onChange={(e) => setStayPrices((m) => ({ ...m, [s.id]: e.target.value }))} className="ml-1 w-24 rounded border border-line bg-white px-2 py-1 text-sm text-text" />
                         </label>
-                        <button onClick={() => { const v = +(stayPrices[s.id] ?? s.price); if (v > 0) { store.updateMyStay(s.id, { price: v, rooms: s.rooms.map((r, i) => (i === 0 ? { ...r, price: v } : r)) }); setMyStays(store.getMyStays()); } }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Save price</button>
-                        <button onClick={() => { store.updateMyStay(s.id, { available: !s.available }); setMyStays(store.getMyStays()); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">{s.available ? 'Pause bookings' : 'Resume bookings'}</button>
-                        <button onClick={() => { store.removeMyStay(s.id); setMyStays(store.getMyStays()); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100">Remove</button>
+                        <button onClick={async () => { const v = +(stayPrices[s.id] ?? s.price); if (v > 0) { await patchStay(s.id, { price: v }); await loadData(); } }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Save price</button>
+                        <button onClick={async () => { await patchStay(s.id, { available: !s.available }); await loadData(); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">{s.available ? 'Pause bookings' : 'Resume bookings'}</button>
+                        <button onClick={async () => { await deleteListing('stay', s.id); await loadData(); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100">Remove</button>
                       </div>
                     </li>
                   ))}
@@ -248,7 +287,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
           {params.role === 'seller' && (
             <div className="bf-card mt-4 rounded-2xl p-4">
               <h2 className="font-semibold text-text">Offers received</h2>
-              <p className="mt-1 text-[13px] text-dim">Offers buyers sent on marketplace items in this browser. Accept, decline, or counter with your price.</p>
+              <p className="mt-1 text-[13px] text-dim">Offers buyers sent on marketplace items. Accept, decline, or counter with your price.</p>
               {offers.length === 0 ? (
                 <p className="mt-3 text-sm text-dim">No offers yet. When a buyer makes an offer on any item, it appears here.</p>
               ) : (
@@ -263,11 +302,11 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                         </div>
                         {status === 'Sent' && (
                           <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <button onClick={() => { store.updateOffer(o.productId, o.date, { status: 'Accepted' }); setOffers(store.getOffers()); }} className="rounded-full bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700">Accept {inr(o.amount)}</button>
-                            <button onClick={() => { store.updateOffer(o.productId, o.date, { status: 'Declined' }); setOffers(store.getOffers()); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Decline</button>
+                            <button onClick={async () => { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Accepted' }); else store.updateOffer(o.productId, o.date, { status: 'Accepted' }); await loadData(); }} className="rounded-full bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700">Accept {inr(o.amount)}</button>
+                            <button onClick={async () => { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Declined' }); else store.updateOffer(o.productId, o.date, { status: 'Declined' }); await loadData(); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Decline</button>
                             <span className="flex items-center gap-1 text-xs text-faint">Counter ₹
                               <input type="number" min={1} id={`counter-${o.productId}-${o.date}`} placeholder={String(o.amount)} className="w-24 rounded border border-line bg-white px-2 py-1 text-sm text-text" />
-                              <button onClick={() => { const el = document.getElementById(`counter-${o.productId}-${o.date}`) as HTMLInputElement | null; const v = +(el?.value || 0); if (v > 0) { store.updateOffer(o.productId, o.date, { status: 'Countered', counter: v }); setOffers(store.getOffers()); } }} className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral">Send counter</button>
+                              <button onClick={async () => { const el = document.getElementById(`counter-${o.productId}-${o.date}`) as HTMLInputElement | null; const v = +(el?.value || 0); if (v > 0) { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Countered', counter: v }); else store.updateOffer(o.productId, o.date, { status: 'Countered', counter: v }); await loadData(); } }} className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral">Send counter</button>
                             </span>
                           </div>
                         )}
@@ -293,7 +332,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                     {myListings.map((l) => (
                       <li key={l.id} className="flex items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
                         <span><Link href={`/marketplace/${l.id}`} className="font-medium text-coral hover:underline">{l.title}</Link> · {inr(l.price)}</span>
-                        <button onClick={() => { store.removeListing(l.id); setMyListings(store.getListings()); }} className="rounded-full border border-line px-3 py-1 text-xs font-semibold text-text hover:border-coral hover:text-coral">Remove</button>
+                        <button onClick={async () => { await deleteListing('product', l.id); await loadData(); }} className="rounded-full border border-line px-3 py-1 text-xs font-semibold text-text hover:border-coral hover:text-coral">Remove</button>
                       </li>
                     ))}
                   </ul>
@@ -311,9 +350,9 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
           )}
 
           <div className="mt-4 grid gap-4 md:grid-cols-3">
-            <Link href="/properties" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse properties</p><p className="text-sm text-dim">{PROPERTIES.length} demo listings</p></Link>
-            <Link href="/marketplace" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse marketplace</p><p className="text-sm text-dim">{PRODUCTS.length} demo products</p></Link>
-            <Link href="/stays" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse stays</p><p className="text-sm text-dim">{STAYS.length} demo stays</p></Link>
+            <Link href="/properties" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse properties</p><p className="text-sm text-dim">{PROPERTIES.length} listings</p></Link>
+            <Link href="/marketplace" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse marketplace</p><p className="text-sm text-dim">{PRODUCTS.length} products</p></Link>
+            <Link href="/stays" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse stays</p><p className="text-sm text-dim">{STAYS.length} stays</p></Link>
           </div>
         </div>
       </div>

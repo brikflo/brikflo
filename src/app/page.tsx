@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PROPERTIES, PRODUCTS, STAYS, CITIES, BLOG_POSTS } from '@/lib/data';
 import { store } from '@/lib/store';
+import { getProperties, getProducts, getStays, getBlogPosts, mergeLocal, markMine, type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
 import { PropertyCard, ProductCard, StayCard } from '@/components/Cards';
 import { Rail, SectionHead } from '@/components/Rail';
@@ -148,6 +149,25 @@ export default function HomePage() {
   const [hiddenBlog, setHiddenBlog] = useState<string[]>([]);
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
   const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
+  // API is the source of truth; seed data is the offline fallback.
+  const [apiProps, setApiProps] = useState<ApiProperty[] | null>(null);
+  const [apiProds, setApiProds] = useState<ApiProduct[] | null>(null);
+  const [apiStays, setApiStays] = useState<ApiStay[] | null>(null);
+  const [apiBlog, setApiBlog] = useState<ApiBlogPost[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [props, prods, stays, blog] = await Promise.allSettled([
+        getProperties(), getProducts(), getStays(), getBlogPosts(),
+      ]);
+      if (cancelled) return;
+      if (props.status === 'fulfilled') setApiProps(props.value);
+      if (prods.status === 'fulfilled') setApiProds(prods.value);
+      if (stays.status === 'fulfilled') setApiStays(stays.value);
+      if (blog.status === 'fulfilled') setApiBlog(blog.value);
+    })();
+    return () => { cancelled = true; };
+  }, []);
   useEffect(() => {
     setHiddenProps(store.getHidden('property'));
     setHiddenProds(store.getHidden('product'));
@@ -156,10 +176,10 @@ export default function HomePage() {
     setMyProps(store.getMyProperties());
     setMyStays(store.getMyStays());
   }, [mounted]);
-  const visibleProps = [...myProps, ...PROPERTIES].filter((p) => !hiddenProps.includes(p.id));
-  const visibleProds = PRODUCTS.filter((m) => !hiddenProds.includes(m.id));
-  const visibleStays = [...myStays.filter((s) => s.available), ...STAYS].filter((s) => !hiddenStays.includes(s.id));
-  const visibleBlog = BLOG_POSTS.filter((b) => !hiddenBlog.includes(b.id));
+  const visibleProps = mergeLocal(markMine(apiProps ?? PROPERTIES), myProps).filter((p) => !hiddenProps.includes(p.id));
+  const visibleProds = (apiProds ?? PRODUCTS).filter((m) => !hiddenProds.includes(m.id));
+  const visibleStays = mergeLocal(markMine(apiStays ?? STAYS), myStays.filter((s) => s.available)).filter((s) => !hiddenStays.includes(s.id) && (s as { available?: boolean }).available !== false);
+  const visibleBlog = (apiBlog ?? BLOG_POSTS).filter((b) => !hiddenBlog.includes(b.id));
 
   const copy = HERO_COPY[segment];
 
@@ -469,7 +489,7 @@ export default function HomePage() {
               <Link key={b.id} href={`/blog/${b.id}`} className="bf-card bf-lift group block overflow-hidden">
                 <div className="h-44 overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={BLOG_IMG[b.id]} alt={b.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                  <img src={(b as ApiBlogPost).img || BLOG_IMG[b.id] || BLOG_IMG.b1} alt={b.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
                 </div>
                 <div className="p-5">
                   <div className="flex items-center gap-2">

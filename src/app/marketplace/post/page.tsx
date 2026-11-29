@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { CATEGORIES, inr } from '@/lib/data';
-import { store, type UserListing } from '@/lib/store';
+import type { UserListing } from '@/lib/store';
+import { publishProduct } from '@/lib/api';
 
 const STEPS = ['Category', 'Details', 'Photos & Price', 'Review'];
 const CATEGORY_IMG: Record<string, string> = {
@@ -41,7 +42,7 @@ export default function PostAdPage() {
     reader.readAsDataURL(f);
   };
 
-  const publish = () => {
+  const publish = async () => {
     if (!(+price > 0)) { setStepError('Please add a price above ₹0.'); return; }
     const listing: UserListing = {
       id: `u-${Date.now()}`, title: title.trim(), category, price: +price, mrp: Math.round(+price * 1.15),
@@ -49,7 +50,7 @@ export default function PostAdPage() {
       img: photoData || CATEGORY_IMG[category] || CATEGORY_IMG.Electronics,
       desc: desc.trim() || 'Posted on Brikflo.', rating: 5, mine: true,
     };
-    store.addListing(listing);
+    await publishProduct(listing);
     setDone(true);
   };
 
@@ -57,8 +58,8 @@ export default function PostAdPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <p className="text-5xl">🎉</p>
-        <h1 className="mt-4 text-3xl font-bold">Your ad is live (demo)</h1>
-        <p className="mt-2 text-dim">{title} — {category} in {city} for {inr(+price || 0)}. It is now listed in the marketplace on this device — open Marketplace to see it.</p>
+        <h1 className="mt-4 text-3xl font-bold">Your ad is live</h1>
+        <p className="mt-2 text-dim">{title} — {category} in {city} for {inr(+price || 0)}. It is now listed in the marketplace — open Marketplace to see it.</p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/marketplace" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse marketplace</Link>
           <Link href="/dashboard/seller" className="rounded-full border border-line px-5 py-2.5 font-semibold">My listings</Link>
@@ -115,7 +116,7 @@ export default function PostAdPage() {
                 </div>
               )}
               {photoError && <p className="mt-2 text-sm text-amber-700">{photoError}</p>}
-              <p className="mt-1 text-xs text-faint">Your first photo is stored on this device and shown on the ad (under 1 MB). Nothing is uploaded to a server.</p>
+              <p className="mt-1 text-xs text-faint">Your first photo is stored with your ad (under 1 MB).</p>
             </div>
           </div>
         )}

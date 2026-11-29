@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { PROPERTIES, CITY_COORDS } from '@/lib/data';
 import { store } from '@/lib/store';
+import { getProperty, getProperties, ApiError, type ApiProperty } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
 import EmiCalculator from '@/components/EmiCalculator';
 import ContactForm from '@/components/ContactForm';
@@ -13,13 +14,32 @@ import ReviewsSection from '@/components/Reviews';
 
 export default function PropertyDetail({ params }: { params: { id: string } }) {
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
-  useEffect(() => { setMyProps(store.getMyProperties()); }, []);
-  const p = PROPERTIES.find((x) => x.id === params.id) || myProps.find((x) => x.id === params.id);
+  const [apiItem, setApiItem] = useState<ApiProperty | null>(null);
+  const [apiList, setApiList] = useState<ApiProperty[] | null>(null);
+  const [apiChecked, setApiChecked] = useState(false);
+  const [storeLoaded, setStoreLoaded] = useState(false);
+  // API is the source of truth; seed data + local store are the offline fallback.
+  useEffect(() => {
+    setMyProps(store.getMyProperties());
+    setStoreLoaded(true);
+    let cancelled = false;
+    getProperty(params.id)
+      .then((item) => { if (!cancelled) { setApiItem({ ...item, mine: item.source === 'user' }); setApiChecked(true); } })
+      .catch(() => { if (!cancelled) setApiChecked(true); });
+    getProperties().then((items) => { if (!cancelled) setApiList(items); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [params.id]);
+  const p = apiItem ?? PROPERTIES.find((x) => x.id === params.id) ?? myProps.find((x) => x.id === params.id);
   const mounted = useMounted();
   const [hidden, setHidden] = useState(false);
   useEffect(() => { setHidden(store.isHidden('property', params.id)); }, [params.id]);
-  if (!p || hidden) notFound();
-  const similar = [...myProps, ...PROPERTIES].filter((x) => x.id !== p.id && (!mounted || !store.isHidden('property', x.id)) && (x.city === p.city || x.bhk === p.bhk)).slice(0, 3);
+  if (!p && apiChecked && storeLoaded) notFound();
+  if (!p || hidden) {
+    if (hidden) notFound();
+    return <div className="mx-auto max-w-7xl px-4 py-16 text-dim">Loading property…</div>;
+  }
+  const allForSimilar = apiList ?? [...myProps, ...PROPERTIES];
+  const similar = allForSimilar.filter((x) => x.id !== p.id && (!mounted || !store.isHidden('property', x.id)) && (x.city === p.city || x.bhk === p.bhk)).slice(0, 3);
   const coords = CITY_COORDS[p.city] || [20.5937, 78.9629];
   const mapSrc = `https://www.openstreetmap.org/export/embed.html?bbox=${coords[1] - 0.06}%2C${coords[0] - 0.04}%2C${coords[1] + 0.06}%2C${coords[0] + 0.04}&layer=mapnik&marker=${coords[0]}%2C${coords[1]}`;
   const isRental = p.listingType === 'Rent' || p.listingType === 'PG';

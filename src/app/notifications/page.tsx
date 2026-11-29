@@ -2,13 +2,22 @@
 import { useEffect, useState } from 'react';
 import { NOTIFICATIONS } from '@/lib/data';
 import { store } from '@/lib/store';
+import { getNotifications, type ApiNotification } from '@/lib/api';
 
 export default function NotificationsPage() {
   const [readIds, setReadIds] = useState<string[]>([]);
+  const [apiNotifs, setApiNotifs] = useState<ApiNotification[] | null>(null);
   useEffect(() => { setReadIds(store.getReadNotifications()); }, []);
-  const unreadCount = NOTIFICATIONS.filter((n) => n.unread && !readIds.includes(n.id)).length;
+  // API is the source of truth; seed notifications are the offline fallback.
+  useEffect(() => {
+    let cancelled = false;
+    getNotifications().then((items) => { if (!cancelled) setApiNotifs(items); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  const list = apiNotifs ?? NOTIFICATIONS;
+  const unreadCount = list.filter((n) => n.unread && !readIds.includes(n.id)).length;
   const markAllRead = () => {
-    const ids = NOTIFICATIONS.map((n) => n.id);
+    const ids = list.map((n) => n.id);
     store.markAllNotificationsRead(ids);
     setReadIds(ids);
   };
@@ -21,7 +30,7 @@ export default function NotificationsPage() {
         </button>
       </div>
       <div className="mt-6 space-y-3">
-        {NOTIFICATIONS.map((n) => {
+        {list.map((n) => {
           const isUnread = n.unread && !readIds.includes(n.id);
           return (
             <div key={n.id} className={`rounded-2xl border p-5 ${isUnread ? 'border-brand bg-coral/10' : 'border-line bg-white'}`}>

@@ -1,13 +1,22 @@
 'use client';
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { STAYS, inr } from '@/lib/data';
 import { store } from '@/lib/store';
+import { getStay, submitBooking, validateCoupon, type ApiStay } from '@/lib/api';
 
 function CheckoutInner() {
   const sp = useSearchParams();
-  const stay = STAYS.find((s) => s.id === sp.get('stay')) || STAYS[0];
+  const stayId = sp.get('stay') || STAYS[0].id;
+  const [apiStay, setApiStay] = useState<ApiStay | null>(null);
+  // API is the source of truth; seed data is the offline fallback.
+  useEffect(() => {
+    let cancelled = false;
+    getStay(stayId).then((item) => { if (!cancelled) setApiStay(item); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [stayId]);
+  const stay = apiStay ?? STAYS.find((s) => s.id === stayId) ?? STAYS[0];
   const roomName = sp.get('room') || stay.rooms[0].name;
   const roomPrice = +(sp.get('price') || stay.rooms[0].price);
   const tripNights = (() => {
@@ -22,9 +31,11 @@ function CheckoutInner() {
   const [guests, setGuests] = useState(clamp(+(sp.get('guests') || 2), 1, 8));
   const [coupon, setCoupon] = useState('');
   const [applied, setApplied] = useState(false);
+  const [appliedCode, setAppliedCode] = useState('');
+  const [discountPct, setDiscountPct] = useState(0);
   const [payMethod, setPayMethod] = useState('UPI');
   const [done, setDone] = useState(false);
-  const [code] = useState(() => 'BF-ST-' + Math.floor(1000 + Math.random() * 9000));
+  const [code, setCode] = useState(() => 'BF-ST-' + Math.floor(1000 + Math.random() * 9000));
   const [guestName, setGuestName] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
@@ -32,16 +43,23 @@ function CheckoutInner() {
   const [couponError, setCouponError] = useState('');
   const [formError, setFormError] = useState('');
 
-  const confirmBooking = () => {
+  const confirmBooking = async () => {
     if (!guestName.trim() || !guestEmail.trim() || !guestPhone.trim()) { setFormError('Please fill in your name, email and phone to confirm.'); return; }
     if (!/^\S+@\S+\.\S+$/.test(guestEmail.trim())) { setFormError('Please enter a valid email address.'); return; }
     setFormError('');
-    store.addBooking({ code, stay: stay.name, city: stay.city, room: roomName, nights, guests, total, method: payMethod, date: new Date().toISOString().slice(0, 10) });
+    const res = await submitBooking({
+      code, stay: stay.name, city: stay.city, room: roomName, nights, guests, total,
+      method: payMethod, date: new Date().toISOString().slice(0, 10),
+      stayId: stay.id, guestName: guestName.trim(), guestEmail: guestEmail.trim(),
+      guestPhone: guestPhone.trim(),
+      checkIn: sp.get('checkIn') || null, checkOut: sp.get('checkOut') || null,
+    });
+    if (res.code !== code) setCode(res.code);
     setDone(true);
   };
 
   const subtotal = roomPrice * nights;
-  const discount = applied ? Math.round(subtotal * 0.1) : 0;
+  const discount = applied ? Math.round(subtotal * (discountPct / 100)) : 0;
   const taxes = Math.round((subtotal - discount) * 0.12);
   const total = subtotal - discount + taxes;
 
@@ -100,16 +118,16 @@ function CheckoutInner() {
             <h2 className="font-semibold">Price breakdown</h2>
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between"><dt>{inr(roomPrice)} × {nights} nights</dt><dd>{inr(subtotal)}</dd></div>
-              {applied && <div className="flex justify-between text-green-700"><dt>Coupon BRIK10 (−10%)</dt><dd>−{inr(discount)}</dd></div>}
+              {applied && <div className="flex justify-between text-green-700"><dt>Coupon {appliedCode} (−{discountPct}%)</dt><dd>−{inr(discount)}</dd></div>}
               <div className="flex justify-between"><dt>Taxes &amp; fees (12%)</dt><dd>{inr(taxes)}</dd></div>
               <div className="flex justify-between border-t pt-2 text-base font-bold"><dt>Total</dt><dd>{inr(total)}</dd></div>
             </dl>
-            <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (coupon.trim().toUpperCase() === 'BRIK10') { setApplied(true); setCouponError(''); } else setCouponError('Invalid coupon. Try BRIK10.'); }}>
+            <form className="mt-4 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const res = await validateCoupon(coupon); if (res.valid) { setApplied(true); setAppliedCode(coupon.trim().toUpperCase()); setDiscountPct(res.percentOff); setCouponError(''); } else setCouponError('Invalid coupon. Try BRIK10.'); }}>
               <input value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="Coupon code — try BRIK10" className="flex-1 rounded-lg border border-line px-3 py-2 text-sm" aria-label="Coupon code" />
               <button className="rounded-xl bg-navy px-4 py-2 text-sm font-semibold text-white">Apply</button>
             </form>
             {couponError && <p className="mt-2 text-sm text-red-700">{couponError}</p>}
-            {applied && <p className="mt-2 text-sm text-green-700">✓ BRIK10 applied — 10% off.</p>}
+            {applied && <p className="mt-2 text-sm text-green-700">✓ {appliedCode} applied — {discountPct}% off.</p>}
             <button onClick={confirmBooking} className="mt-5 w-full rounded-xl bg-coral py-3 font-semibold text-white hover:bg-coral-dark">Pay {inr(total)} &amp; confirm</button>
             <p className="mt-2 text-center text-xs text-faint">Demo checkout — no payment is processed.</p>
           </div>
