@@ -54,7 +54,7 @@ export function PropertyCard({ p, className = '' }: { p: Property; className?: s
   const isRental = p.listingType === 'Rent' || p.listingType === 'PG';
   const priceNote = isRental ? 'per month' : `₹${Math.round(p.price / p.area).toLocaleString('en-IN')} / sq.ft.`;
   return (
-    <Link href={`/properties/${p.id}`} className={`bf-card group block overflow-hidden transition duration-300 hover:-translate-y-1.5 hover:shadow-lift ${className}`}>
+    <Link href={`/properties/${p.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
       <div className="relative h-44 overflow-hidden sm:h-48">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={p.img} alt={p.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
@@ -75,11 +75,11 @@ export function PropertyCard({ p, className = '' }: { p: Property; className?: s
         <h3 className="mt-0.5 truncate text-[15px] font-semibold text-text">{p.title}</h3>
         <p className="mt-0.5 flex items-center gap-1 text-[13px] text-dim"><PinIcon />{p.locality}, {p.city}</p>
         <div className="mt-3 flex items-center gap-4 border-t border-line pt-3 text-[12.5px] text-dim">
-          {p.bhk ? <span className="flex items-center gap-1.5"><BedIcon />{p.bhk} BHK</span> : null}
-          <span className="flex items-center gap-1.5"><AreaIcon />{p.area.toLocaleString('en-IN')} sq.ft.</span>
-          <span className="flex items-center gap-1.5"><SofaIcon />{p.furnishing}</span>
+          {p.bhk ? <span className="flex items-center gap-1.5 whitespace-nowrap"><BedIcon />{p.bhk} BHK</span> : null}
+          <span className="flex items-center gap-1.5 whitespace-nowrap"><AreaIcon />{p.area.toLocaleString('en-IN')} sq.ft.</span>
+          <span className="flex items-center gap-1.5 whitespace-nowrap"><SofaIcon />{p.furnishing}</span>
         </div>
-        <p className="mt-2 text-[11.5px] text-faint">{priceNote} · Posted by {p.postedBy}</p>
+        <p className="mt-2 truncate text-[11.5px] text-faint">{priceNote} · Posted by {p.postedBy}</p>
       </div>
     </Link>
   );
@@ -88,7 +88,7 @@ export function PropertyCard({ p, className = '' }: { p: Property; className?: s
 export function ProductCard({ m, className = '' }: { m: Product; className?: string }) {
   const used = m.condition !== 'New';
   return (
-    <Link href={`/marketplace/${m.id}`} className={`bf-card group block overflow-hidden transition duration-300 hover:-translate-y-1.5 hover:shadow-lift ${className}`}>
+    <Link href={`/marketplace/${m.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
       <div className="relative h-44 overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={m.img} alt={m.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
@@ -115,7 +115,7 @@ export function ProductCard({ m, className = '' }: { m: Product; className?: str
 export function StayCard({ s, className = '' }: { s: Stay; className?: string }) {
   const taxes = Math.round(s.price * 0.12);
   return (
-    <Link href={`/stays/${s.id}`} className={`bf-card group block overflow-hidden transition duration-300 hover:-translate-y-1.5 hover:shadow-lift ${className}`}>
+    <Link href={`/stays/${s.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
       <div className="relative h-44 overflow-hidden sm:h-48">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={s.img} alt={s.name} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
@@ -127,11 +127,11 @@ export function StayCard({ s, className = '' }: { s: Stay; className?: string })
         <h3 className="truncate text-[15.5px] font-semibold text-text">{s.name}</h3>
         <p className="mt-0.5 text-[13px] text-dim">{s.area}, {s.city}</p>
         <div className="mt-2"><Stars rating={s.rating} /></div>
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-2 flex flex-nowrap gap-1.5 overflow-hidden">
           {s.amenities.slice(0, 2).map((a) => (
-            <span key={a} className="rounded-full bg-surface2 px-2.5 py-1 text-[11px] font-medium text-dim">{a}</span>
+            <span key={a} className="shrink-0 whitespace-nowrap rounded-full bg-surface2 px-2.5 py-1 text-[11px] font-medium text-dim">{a}</span>
           ))}
-          <span className="rounded-full bg-[#171717]/10 px-2.5 py-1 text-[11px] font-semibold text-[#171717]">Free cancellation</span>
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-[#171717]/10 px-2.5 py-1 text-[11px] font-semibold text-[#171717]">Free cancellation</span>
         </div>
         <div className="mt-3 border-t border-line pt-3">
           <p className="font-display text-lg font-extrabold text-text">{inr(s.price)} <span className="font-sans text-xs font-normal text-faint">per night + {inr(taxes)} taxes</span></p>

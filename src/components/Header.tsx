@@ -57,7 +57,7 @@ export default function Header() {
   const activeSeg = pathname?.startsWith('/marketplace') ? 'marketplace' : pathname?.startsWith('/stays') ? 'stays' : pathname?.startsWith('/properties') ? 'properties' : null;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-[rgba(255,255,255,0.86)] backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-line bg-white shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)]">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4">
         <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="Brikflo home">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-coral text-white"><BuildingIcon /></span>

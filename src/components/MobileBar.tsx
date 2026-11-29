@@ -25,7 +25,7 @@ export default function MobileBar() {
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
   );
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-4 border-t border-line bg-[rgba(255,255,255,0.86)] backdrop-blur-md md:hidden" aria-label="Mobile bottom">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-4 border-t border-line bg-white shadow-[0_-12px_28px_-12px_rgba(0,0,0,0.35)] md:hidden" aria-label="Mobile bottom">
       {item('/', 'Home', home, pathname === '/')}
       {item('/wishlist', 'Saved', heart, pathname === '/wishlist')}
       {item('/marketplace/post', 'Post FREE', plus, pathname === '/marketplace/post')}

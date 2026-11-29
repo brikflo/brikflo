@@ -35,7 +35,7 @@ export default function Footer() {
         ))}
       </div>
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-6 text-[12.5px] text-white/45">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 pb-24 pt-6 text-[12.5px] text-white/45 md:pb-6">
           <p>© 2026 Brikflo Technologies Pvt. Ltd. All rights reserved.</p>
           <p>Properties · Marketplace · Stays — one app.</p>
         </div>

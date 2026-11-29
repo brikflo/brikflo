@@ -207,7 +207,7 @@ export default function HomePage() {
           </div>
 
           {/* Frosted-glass search card */}
-          <div className="bf-glass mt-3 rounded-3xl p-4 shadow-2xl sm:p-5">
+          <div className="bf-glass bf-hero-card mt-3 rounded-3xl p-4 sm:p-5">
             {segment === 'properties' && (
               <form onSubmit={(e) => { e.preventDefault(); goSearch(); }}>
                 <div className="flex flex-wrap gap-2">
@@ -225,7 +225,7 @@ export default function HomePage() {
                     <select id="hero-budget" value={budget} onChange={(e) => setBudget(e.target.value)} className={fieldInput}>
                       {['Any budget', 'Under ₹50L', '₹50L – ₹1Cr', '₹1Cr – ₹2Cr', 'Above ₹2Cr'].map((b) => <option key={b}>{b}</option>)}
                     </select></div>
-                  <div className="flex items-end"><button type="submit" className="flex w-full items-center justify-center gap-2 rounded-xl bg-coral px-6 py-3 font-display text-[15px] font-bold text-white hover:bg-coral-dark sm:w-auto">
+                  <div className="flex items-end"><button type="submit" className="bf-btn-3d flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3 font-display text-[15px] font-bold text-white sm:w-auto">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
                     Search</button></div>
                 </div>
@@ -294,7 +294,7 @@ export default function HomePage() {
       </section>
 
       {/* Trust marquee */}
-      <div className="overflow-hidden border-y border-line bg-white py-3">
+      <div className="bf-marquee-mask overflow-hidden border-y border-line bg-white py-3">
         <div className="bf-marquee-track flex w-max items-center gap-8">
           {[...MARQUEE, ...MARQUEE].map((t, i) => (
             <span key={i} className="flex shrink-0 items-center gap-2 text-[13px] font-semibold text-dim">
@@ -318,7 +318,7 @@ export default function HomePage() {
         <SectionHead kicker="Browse" title="Everything, under one roof" sub="Twelve launch categories across homes, pre-loved finds and getaways." />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
           {CATEGORIES.map((c, i) => (
-            <Link key={c.label} href={c.href} className={`bf-card block rounded-2xl p-4 transition hover:-translate-y-1 hover:shadow-lift ${i >= 6 && !allCats ? 'hidden sm:block' : ''}`}>
+            <Link key={c.label} href={c.href} className={`bf-card bf-lift block rounded-2xl p-4 ${i >= 6 && !allCats ? 'hidden sm:block' : ''}`}>
               <span className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: `${SEG_COLORS[c.seg]}1A`, color: SEG_COLORS[c.seg] }}>
                 <CatIcon name={c.icon} />
               </span>
@@ -348,15 +348,18 @@ export default function HomePage() {
           <MobileFold label="How it works">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { n: '1', t: 'Search & shortlist', d: 'Search across homes, finds and stays, then shortlist what fits your life and budget.' },
-              { n: '2', t: 'Verify & connect', d: 'RERA-checked projects, KYC-verified owners and sellers — chat directly, no middlemen.' },
-              { n: '3', t: 'Book & pay safely', d: 'Transparent pricing, escrow-style stay bookings and secure payments, every time.' },
-              { n: '4', t: 'Move in & relax', d: 'Keys, handover and support — all in one place, long after you move in.' },
+              { n: '1', t: 'Search & shortlist', d: 'Search across homes, finds and stays, then shortlist what fits your life and budget.', icon: 'search' },
+              { n: '2', t: 'Verify & connect', d: 'RERA-checked projects, KYC-verified owners and sellers — chat directly, no middlemen.', icon: 'shield' },
+              { n: '3', t: 'Book & pay safely', d: 'Transparent pricing, escrow-style stay bookings and secure payments, every time.', icon: 'card' },
+              { n: '4', t: 'Move in & relax', d: 'Keys, handover and support — all in one place, long after you move in.', icon: 'key' },
             ].map((s) => (
-              <div key={s.n} className="bf-card relative rounded-2xl p-5">
+              <div key={s.n} className="bf-card bf-lift relative rounded-2xl p-5">
                 <span className="absolute right-4 top-3 font-display text-4xl font-extrabold text-line">{s.n}</span>
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy text-white">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>
+                  {s.icon === 'search' && <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>}
+                  {s.icon === 'shield' && <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>}
+                  {s.icon === 'card' && <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /><path d="M6 15h4" /></svg>}
+                  {s.icon === 'key' && <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="7.5" cy="15.5" r="5.5" /><path d="m21 2-9.6 9.6" /><path d="m15.5 7.5 3 3L22 7l-3-3" /></svg>}
                 </span>
                 <h3 className="mt-4 text-base font-bold text-text">{s.t}</h3>
                 <p className="mt-1.5 text-[13.5px] leading-relaxed text-dim">{s.d}</p>
@@ -381,7 +384,7 @@ export default function HomePage() {
         <MobileFold label="Trending cities">
         <Rail label="Trending cities">
           {CITIES_SHOWCASE.map((c) => (
-            <Link key={c.name} href={c.href} className="group relative block h-44 w-[210px] shrink-0 snap-start overflow-hidden rounded-2xl sm:h-52 sm:w-[240px]">
+            <Link key={c.name} href={c.href} className="bf-tilt group relative block h-44 w-[210px] shrink-0 snap-start overflow-hidden rounded-2xl sm:h-52 sm:w-[240px]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={c.img} alt={c.name} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
               <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
@@ -421,7 +424,7 @@ export default function HomePage() {
         <MobileFold label="Testimonials">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {TESTIMONIALS.map((t) => (
-            <div key={t.name} className="bf-card flex flex-col rounded-2xl p-5">
+            <div key={t.name} className="bf-card bf-lift flex flex-col rounded-2xl p-5">
               <p className="text-sm leading-none tracking-wide" aria-label="5 out of 5 stars">
                 {[1, 2, 3, 4, 5].map((i) => <span key={i} style={{ color: '#D92323' }}>★</span>)}
               </p>
@@ -471,13 +474,44 @@ export default function HomePage() {
         <div className="relative overflow-hidden rounded-3xl bg-navy px-6 py-8 sm:px-10 sm:py-12">
           <span className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-coral/25 blur-3xl" />
           <span className="pointer-events-none absolute -bottom-24 -left-10 h-64 w-64 rounded-full bg-coral/15 blur-3xl" />
-          <div className="relative">
-            <p className="w-fit rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white">One app for home, finds &amp; holidays</p>
-            <h2 className="mt-4 max-w-xl font-display text-3xl font-extrabold text-white sm:text-4xl">Carry Brikflo in your pocket</h2>
-            <p className="mt-2 max-w-lg text-[15px] text-white/70">Properties, marketplace and stays — verified, transparent, and all in one app.</p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/auth" className="rounded-xl bg-coral px-6 py-3.5 text-[15px] font-bold text-white hover:bg-coral-dark">Get the Android app</Link>
-              <Link href="/auth" className="rounded-xl bg-white/10 px-6 py-3.5 text-[15px] font-bold text-white ring-1 ring-white/25 hover:bg-white/15">Get the iOS app</Link>
+          <div className="relative grid items-center gap-8 lg:grid-cols-[1fr_auto]">
+            <div>
+              <p className="w-fit rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white">One app for home, finds &amp; holidays</p>
+              <h2 className="mt-4 max-w-xl font-display text-3xl font-extrabold text-white sm:text-4xl">Carry Brikflo in your pocket</h2>
+              <p className="mt-2 max-w-lg text-[15px] text-white/70">Properties, marketplace and stays — verified, transparent, and all in one app.</p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Link href="/auth" className="bf-btn-3d rounded-xl px-6 py-3.5 text-[15px] font-bold text-white">Get the Android app</Link>
+                <Link href="/auth" className="rounded-xl bg-white/10 px-6 py-3.5 text-[15px] font-bold text-white ring-1 ring-white/25 hover:bg-white/15">Get the iOS app</Link>
+              </div>
+            </div>
+            {/* 3D phone mockup */}
+            <div className="bf-float mx-auto hidden w-[230px] sm:block" aria-hidden>
+              <div className="bf-tilt rounded-[2.2rem] border border-white/25 bg-gradient-to-b from-[#1c1c1e] to-black p-2.5 shadow-[0_40px_80px_-24px_rgba(0,0,0,0.8)]">
+                <div className="overflow-hidden rounded-[1.7rem] bg-white">
+                  <div className="bg-coral px-4 pb-3 pt-2.5">
+                    <div className="mx-auto h-1.5 w-16 rounded-full bg-black/25" />
+                    <p className="mt-2 font-display text-[15px] font-extrabold text-white">Brikflo</p>
+                    <p className="text-[10.5px] text-white/80">Find a home that fits your life</p>
+                  </div>
+                  <div className="space-y-2.5 p-3">
+                    <div className="rounded-xl bg-surface2 px-3 py-2 text-[11px] font-semibold text-dim">Search homes, finds &amp; stays…</div>
+                    {[
+                      { img: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=200&q=70', t: 'Sunrise Heights 3 BHK', p: '₹2.85 Cr' },
+                      { img: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=200&q=70', t: 'Casa Palmera Resort', p: '₹6,499/night' },
+                    ].map((r) => (
+                      <div key={r.t} className="flex items-center gap-2.5 rounded-xl border border-line p-2">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={r.img} alt="" className="h-11 w-11 rounded-lg object-cover" />
+                        <span>
+                          <span className="block text-[11.5px] font-bold text-text">{r.t}</span>
+                          <span className="block text-[11px] font-semibold text-coral">{r.p}</span>
+                        </span>
+                      </div>
+                    ))}
+                    <div className="rounded-xl bg-navy px-3 py-2 text-center text-[11px] font-bold text-white">View 36 properties →</div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

@@ -127,7 +127,7 @@ export default function AdminPortal() {
             <>
               <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 {kpis.map(([label, value]) => (
-                  <div key={label} className="bf-card rounded-2xl p-4">
+                  <div key={label} className="bf-card bf-lift rounded-2xl p-4">
                     <p className="font-display text-2xl font-extrabold text-text">{value}</p>
                     <p className="text-[13px] text-dim">{label}</p>
                   </div>
@@ -146,6 +146,27 @@ export default function AdminPortal() {
                     {offers.slice(0, 3).map((o) => <li key={o.productId + o.date} className="rounded-xl bg-bgsoft px-3 py-2"><strong>Offer {inr(o.amount)}</strong> on {o.title} · {o.date}</li>)}
                     {enquiries.slice(0, 3).map((e) => <li key={e.item + e.date} className="rounded-xl bg-bgsoft px-3 py-2"><strong>{e.kind === 'visit' ? 'Visit' : 'Contact'} enquiry</strong> · {e.item} · {e.name} · {e.date}</li>)}
                   </ul>
+                </div>
+              </div>
+              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                <div className="bf-card bf-lift rounded-2xl p-4">
+                  <h2 className="font-semibold text-text">Platform health</h2>
+                  <ul className="mt-3 space-y-2 text-sm text-dim">
+                    <li className="flex items-center justify-between rounded-xl bg-bgsoft px-3 py-2"><span>Catalogue</span><strong className="text-text">{PROPERTIES.length + PRODUCTS.length + myListings.length + STAYS.length} live listings</strong></li>
+                    <li className="flex items-center justify-between rounded-xl bg-bgsoft px-3 py-2"><span>Blog</span><strong className="text-text">{BLOG_POSTS.length - hiddenBlog.length} live posts</strong></li>
+                    <li className="flex items-center justify-between rounded-xl bg-bgsoft px-3 py-2"><span>Hidden by admin</span><strong className="text-text">{hiddenProps.length + hiddenProds.length + hiddenStays.length + hiddenBlog.length} items</strong></li>
+                    <li className="flex items-center justify-between rounded-xl bg-bgsoft px-3 py-2"><span>Data mode</span><strong className="text-text">Demo — browser only</strong></li>
+                  </ul>
+                </div>
+                <div className="bf-card bf-lift rounded-2xl p-4">
+                  <h2 className="font-semibold text-text">Quick actions</h2>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Link href="/marketplace/post" className="bf-btn-3d rounded-xl px-4 py-2.5 text-sm font-bold text-white">+ Post an ad</Link>
+                    <button onClick={() => setTab('Bookings')} className="rounded-xl border border-line px-4 py-2.5 text-sm font-bold text-text hover:border-coral">Review bookings</button>
+                    <button onClick={() => setTab('Offers & Enquiries')} className="rounded-xl border border-line px-4 py-2.5 text-sm font-bold text-text hover:border-coral">Review offers</button>
+                    <Link href="/" className="rounded-xl border border-line px-4 py-2.5 text-sm font-bold text-text hover:border-coral">View live site →</Link>
+                  </div>
+                  <p className="mt-3 text-[13px] leading-relaxed text-dim">Tip: hiding a listing removes it from search, the homepage rails and its category page at once. Use the tabs on the left to manage each section.</p>
                 </div>
               </div>
             </>
