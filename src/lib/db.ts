@@ -22,7 +22,15 @@ export function getSql(): NeonQueryFunction<false, false> {
   if (_sql) return _sql;
   const url = getConnectionString();
   if (!url) throw new Error('Database is not configured');
-  _sql = neon(url);
+  // fetchOptions.cache 'no-store': Next.js patches global fetch and caches
+  // responses on disk (.next/cache/fetch-cache) by default. The Neon driver
+  // issues its queries through fetch, so without this every identical query
+  // (stats, audit log, settings…) returns the first response it ever got —
+  // stale forever across restarts. Found 30 Nov 2026: /api/admin/stats
+  // returned bookings_total 0 and /api/admin/audit?limit=100 returned []
+  // while the live table held rows; .next/cache/fetch-cache held Neon
+  // responses dated hours earlier. 'no-store' keeps every query live.
+  _sql = neon(url, { fetchOptions: { cache: 'no-store' } });
   return _sql;
 }
 
@@ -74,7 +82,7 @@ export interface ApiBooking {
   id: string; code: string; stayId: string | null; stay: string; city: string;
   room: string; nights: number; guests: number; total: number; method: string;
   guestName: string; guestEmail: string; guestPhone: string;
-  checkIn: string | null; checkOut: string | null;
+  checkIn: string | null; checkOut: string | null; couponCode: string | null;
   status: 'confirmed' | 'cancelled'; date: string; createdAt: string;
 }
 
@@ -106,11 +114,14 @@ export interface ApiUser {
 
 export interface ApiCoupon {
   code: string; percentOff: number; active: boolean; description: string | null;
+  usageCount?: number;
 }
 
 export interface ApiSettings {
   id: string; siteName: string; supportEmail: string | null;
-  maintenanceMode: boolean; allowNewListings: boolean; updatedAt: string;
+  maintenanceMode: boolean; allowNewListings: boolean;
+  platformFeePercent: number; featuredListingIds: string[];
+  maintenanceBanner: string | null; updatedAt: string;
 }
 
 export interface ApiAuditEntry {
@@ -197,6 +208,7 @@ export function mapBooking(r: Row): ApiBooking {
     guestPhone: str(r.guest_phone),
     checkIn: r.check_in ? dateStr(r.check_in) : null,
     checkOut: r.check_out ? dateStr(r.check_out) : null,
+    couponCode: (r.coupon_code as string | null) ?? null,
     status: (str(r.status, 'confirmed') as 'confirmed' | 'cancelled'),
     date: dateStr(r.booking_date), createdAt: isoStr(r.created_at),
   };
@@ -252,6 +264,7 @@ export function mapCoupon(r: Row): ApiCoupon {
   return {
     code: str(r.code), percentOff: num(r.percent_off), active: bool(r.active),
     description: (r.description as string | null) ?? null,
+    usageCount: r.usage_count == null ? undefined : num(r.usage_count),
   };
 }
 
@@ -259,6 +272,9 @@ export function mapSettings(r: Row): ApiSettings {
   return {
     id: str(r.id), siteName: str(r.site_name), supportEmail: (r.support_email as string | null) ?? null,
     maintenanceMode: bool(r.maintenance_mode), allowNewListings: bool(r.allow_new_listings),
+    platformFeePercent: num(r.platform_fee_percent),
+    featuredListingIds: arr(r.featured_listing_ids),
+    maintenanceBanner: (r.maintenance_banner as string | null) ?? null,
     updatedAt: isoStr(r.updated_at),
   };
 }

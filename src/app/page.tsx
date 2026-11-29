@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PROPERTIES, PRODUCTS, STAYS, CITIES, BLOG_POSTS } from '@/lib/data';
 import { store } from '@/lib/store';
-import { getProperties, getProducts, getStays, getBlogPosts, mergeLocal, markMine, type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost } from '@/lib/api';
+import { getProperties, getProducts, getStays, getBlogPosts, getSettings, mergeLocal, markMine, type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost, type ApiSettings } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
 import { PropertyCard, ProductCard, StayCard } from '@/components/Cards';
 import { Rail, SectionHead } from '@/components/Rail';
@@ -154,17 +154,19 @@ export default function HomePage() {
   const [apiProds, setApiProds] = useState<ApiProduct[] | null>(null);
   const [apiStays, setApiStays] = useState<ApiStay[] | null>(null);
   const [apiBlog, setApiBlog] = useState<ApiBlogPost[] | null>(null);
+  const [siteSettings, setSiteSettings] = useState<ApiSettings | null>(null);
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [props, prods, stays, blog] = await Promise.allSettled([
-        getProperties(), getProducts(), getStays(), getBlogPosts(),
+      const [props, prods, stays, blog, settings] = await Promise.allSettled([
+        getProperties(), getProducts(), getStays(), getBlogPosts(), getSettings(),
       ]);
       if (cancelled) return;
       if (props.status === 'fulfilled') setApiProps(props.value);
       if (prods.status === 'fulfilled') setApiProds(prods.value);
       if (stays.status === 'fulfilled') setApiStays(stays.value);
       if (blog.status === 'fulfilled') setApiBlog(blog.value);
+      if (settings.status === 'fulfilled') setSiteSettings(settings.value);
     })();
     return () => { cancelled = true; };
   }, []);
@@ -180,6 +182,18 @@ export default function HomePage() {
   const visibleProds = (apiProds ?? PRODUCTS).filter((m) => !hiddenProds.includes(m.id));
   const visibleStays = mergeLocal(markMine(apiStays ?? STAYS), myStays.filter((s) => s.available)).filter((s) => !hiddenStays.includes(s.id) && (s as { available?: boolean }).available !== false);
   const visibleBlog = (apiBlog ?? BLOG_POSTS).filter((b) => !hiddenBlog.includes(b.id));
+  // Admin-featured listings (settings.featuredListingIds), resolved against
+  // the visible (approved) catalogue only.
+  const featuredIds = siteSettings?.featuredListingIds ?? [];
+  const featuredItems: { key: string; node: React.ReactNode }[] = featuredIds.flatMap((id) => {
+    const p = visibleProps.find((x) => x.id === id);
+    if (p) return [{ key: id, node: <PropertyCard p={p} className="w-[272px] shrink-0 snap-start sm:w-[320px]" /> }];
+    const m = visibleProds.find((x) => x.id === id);
+    if (m) return [{ key: id, node: <ProductCard m={m} className="w-[240px] shrink-0 snap-start sm:w-[264px]" /> }];
+    const s = visibleStays.find((x) => x.id === id);
+    if (s) return [{ key: id, node: <StayCard s={s} className="w-[272px] shrink-0 snap-start sm:w-[320px]" /> }];
+    return [];
+  });
 
   const copy = HERO_COPY[segment];
 
@@ -221,6 +235,12 @@ export default function HomePage() {
 
   return (
     <div>
+      {/* Maintenance banner set by the admin (settings.maintenanceBanner). */}
+      {siteSettings?.maintenanceBanner && (
+        <div className="bg-coral px-4 py-2.5 text-center text-[13.5px] font-bold text-white">
+          {siteSettings.maintenanceBanner}
+        </div>
+      )}
       {/* HERO — full-bleed Mumbai dusk photo + black gradient (artifact spec) */}
       <section className="relative overflow-hidden bg-navy">
         <div className="absolute inset-0" style={{ transform: `translateY(${scrollY * 0.22}px) scale(1.18)`, transformOrigin: 'center top' }}>
@@ -341,6 +361,21 @@ export default function HomePage() {
           ))}
         </div>
       </div>
+
+      {/* Featured listings — picked by the admin in Settings. */}
+      {featuredItems.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12">
+          <SectionHead kicker="Handpicked" title="Featured on Brikflo" sub="Listings the Brikflo team picked out for you." />
+          <Rail label="Featured on Brikflo">
+            {featuredItems.map((f) => (
+              <div key={f.key} className="relative shrink-0 snap-start">
+                <span className="absolute left-3 top-3 z-10 rounded-full bg-coral px-2.5 py-1 text-[11px] font-bold text-white shadow">★ Featured</span>
+                {f.node}
+              </div>
+            ))}
+          </Rail>
+        </section>
+      )}
 
       {/* Featured homes rail */}
       <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12">

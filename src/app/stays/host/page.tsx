@@ -65,8 +65,8 @@ export default function HostStayPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <p className="text-5xl">🎉</p>
-        <h1 className="mt-4 text-3xl font-bold">Your stay is live</h1>
-        <p className="mt-2 text-dim">{name} — {area}, {city} at ₹{Number(price).toLocaleString('en-IN')}/night. It is now listed in Stays. Manage price and availability from the Hotel Host dashboard.</p>
+        <h1 className="mt-4 text-3xl font-bold">Your stay is submitted for review</h1>
+        <p className="mt-2 text-dim">{name} — {area}, {city} at ₹{Number(price).toLocaleString('en-IN')}/night. Our team reviews new stays before they go live — it will appear in Stays once approved. Manage price and availability from the Hotel Host dashboard.</p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/stays" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse stays</Link>
           <Link href="/dashboard/host" className="rounded-full border border-line px-5 py-2.5 font-semibold">Host dashboard</Link>
@@ -78,7 +78,7 @@ export default function HostStayPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       <h1 className="text-3xl font-bold">List your stay — it&apos;s FREE</h1>
-      <p className="mt-1 text-dim">Hotels, homestays, resorts, houseboats and camps. Your listing appears in Stays. Manage it from the Hotel Host dashboard.</p>
+      <p className="mt-1 text-dim">Hotels, homestays, resorts, houseboats and camps. Your listing appears in Stays once reviewed and approved. Manage it from the Hotel Host dashboard.</p>
       <div className="mt-6 space-y-4">
         <div><label className={label} htmlFor="hs-name">Stay name</label><input id="hs-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Riverside Homestay" className={input} /></div>
         <div className="grid grid-cols-2 gap-4">

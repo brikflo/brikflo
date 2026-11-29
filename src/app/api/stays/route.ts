@@ -27,7 +27,7 @@ export async function GET(req: Request) {
         AND (${city}::text IS NULL OR city = ${city})
         AND (${type}::text IS NULL OR type = ${type})
         AND (${max}::bigint IS NULL OR price <= ${max})
-        AND (${includeAll}::boolean OR status NOT IN ('hidden', 'rejected'))
+        AND (${includeAll}::boolean OR status = 'approved')
       ORDER BY created_at ASC
       LIMIT ${limit}`;
     const roomRows = await sql`SELECT * FROM rooms ORDER BY id ASC`;

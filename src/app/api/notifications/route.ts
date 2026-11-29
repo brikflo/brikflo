@@ -1,6 +1,6 @@
 // GET /api/notifications — list (?unread=true).
 // POST /api/notifications — broadcast a notification (userId null = everyone).
-import { getSql, isDbConfigured, mapNotification, newId } from '@/lib/db';
+import { getSql, isDbConfigured, logAudit, mapNotification, newId } from '@/lib/db';
 import { fail, ok, optStr, parseBody, parseLimit, reqStr, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +36,7 @@ export async function POST(req: Request) {
     const rows = await sql`INSERT INTO notifications (id, title, body, time_label, unread, user_id)
       VALUES (${newId('n')}, ${title}, ${notifBody}, ${timeLabel}, true, ${userId})
       RETURNING *`;
+    await logAudit('notification.broadcast', 'notification', String(rows[0].id), title);
     return ok({ item: mapNotification(rows[0]) }, 201);
   } catch (err) {
     return serverError(err);

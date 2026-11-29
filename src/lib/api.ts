@@ -13,13 +13,31 @@ export type ApiProperty = Property & { status: string; source: 'seed' | 'user'; 
 export type ApiProduct = Product & { status: string; source: 'seed' | 'user'; mine?: boolean };
 export type ApiStay = Stay & { status: string; source: 'seed' | 'user'; available: boolean; mine?: boolean };
 export type ApiBlogPost = { id: string; title: string; date: string; tag: string; excerpt: string; body: string[]; img: string | null; status: string };
-export type ApiBooking = Booking & { id: string; stayId: string | null; status: string; guestName: string; guestEmail: string; guestPhone: string; checkIn: string | null; checkOut: string | null };
+export type ApiBooking = Booking & { id: string; stayId: string | null; status: string; guestName: string; guestEmail: string; guestPhone: string; checkIn: string | null; checkOut: string | null; couponCode: string | null };
 export type ApiOffer = Offer & { id: string; buyerName: string | null };
 export type ApiEnquiry = Enquiry & { id: string; itemId: string | null };
 export type ApiReport = Report & { id: string; status: string };
 export type ApiReview = Review;
-export type ApiUser = { id: string; name: string; email: string | null; role: string; status: 'active' | 'blocked' };
+export type ApiUser = { id: string; name: string; email: string | null; role: string; status: 'active' | 'blocked'; createdAt: string };
 export type ApiNotification = { id: string; title: string; body: string; time: string; unread: boolean };
+export type ApiCoupon = { code: string; percentOff: number; active: boolean; description: string | null; usageCount?: number };
+export type ApiSettings = { id: string; siteName: string; supportEmail: string | null; maintenanceMode: boolean; allowNewListings: boolean; platformFeePercent: number; featuredListingIds: string[]; maintenanceBanner: string | null };
+export type ApiAuditEntry = { id: string; actor: string; action: string; entityType: string; entityId: string; detail: string | null; createdAt: string };
+export type AdminStats = {
+  counts: Record<string, number>;
+  revenue: { bookingRevenue: number; acceptedOfferValue: number };
+  topCities: { city: string; count: number }[];
+  topCategories: { category: string; count: number }[];
+  topStayCities: { city: string; count: number }[];
+  trend: { date: string; bookings: number; revenue: number }[];
+  viewsTotal: number;
+  conversionPct: number;
+};
+export type AdminSearchResult = {
+  query: string;
+  properties: ApiProperty[]; products: ApiProduct[]; stays: ApiStay[];
+  bookings: ApiBooking[]; users: ApiUser[]; offers: ApiOffer[];
+};
 
 export class ApiError extends Error {
   status: number;
@@ -59,14 +77,10 @@ export const getReviews = (itemId: string) => list<ApiReview>(`/api/reviews?item
 export const getUsers = () => list<ApiUser>('/api/users');
 export const getNotifications = () => list<ApiNotification>('/api/notifications');
 export const getAudit = () => list<{ id: string; actor: string; action: string; entityType: string; entityId: string; detail: string | null; createdAt: string }>('/api/admin/audit?limit=100');
-export const getStats = () => api<{
-  counts: Record<string, number>;
-  revenue: { bookingRevenue: number; acceptedOfferValue: number };
-  topCities: { city: string; count: number }[];
-  topCategories: { category: string; count: number }[];
-  topStayCities: { city: string; count: number }[];
-}>('/api/admin/stats');
-export const getSettings = () => one<{ id: string; siteName: string; supportEmail: string | null; maintenanceMode: boolean; allowNewListings: boolean }>('/api/admin/settings');
+export const getStats = () => api<AdminStats>('/api/admin/stats');
+export const getSettings = () => one<ApiSettings>('/api/admin/settings');
+export const getCoupons = () => list<ApiCoupon>('/api/coupons');
+export const adminSearch = (q: string) => api<AdminSearchResult>(`/api/admin/search?q=${encodeURIComponent(q)}`);
 
 export async function validateCoupon(code: string): Promise<{ valid: boolean; percentOff: number }> {
   try {
@@ -160,7 +174,7 @@ export async function submitReview(r: Review): Promise<{ offline: boolean }> {
   }
 }
 
-export async function submitBooking(b: Booking & { stayId?: string | null; guestName?: string; guestEmail?: string; guestPhone?: string; checkIn?: string | null; checkOut?: string | null }): Promise<{ code: string; offline: boolean }> {
+export async function submitBooking(b: Booking & { stayId?: string | null; guestName?: string; guestEmail?: string; guestPhone?: string; checkIn?: string | null; checkOut?: string | null; couponCode?: string | null }): Promise<{ code: string; offline: boolean }> {
   try {
     const { item } = await api<{ item: ApiBooking }>('/api/bookings', {
       method: 'POST',
@@ -169,7 +183,7 @@ export async function submitBooking(b: Booking & { stayId?: string | null; guest
         room: b.room, nights: b.nights, guests: b.guests, total: b.total,
         method: b.method, guestName: b.guestName ?? '', guestEmail: b.guestEmail ?? '',
         guestPhone: b.guestPhone ?? '', checkIn: b.checkIn ?? null, checkOut: b.checkOut ?? null,
-        date: b.date,
+        date: b.date, couponCode: b.couponCode ?? null,
       }),
     });
     store.addBooking({ ...b, code: item.code });
@@ -301,10 +315,33 @@ export async function patchUserStatus(id: string, status: 'active' | 'blocked'):
   await api(`/api/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) });
 }
 
-export async function patchSettings(patch: { siteName?: string; supportEmail?: string; maintenanceMode?: boolean; allowNewListings?: boolean }): Promise<void> {
+export async function patchSettings(patch: { siteName?: string; supportEmail?: string; maintenanceMode?: boolean; allowNewListings?: boolean; platformFeePercent?: number; featuredListingIds?: string[]; maintenanceBanner?: string }): Promise<void> {
   await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify(patch) });
 }
 
 export async function broadcastNotification(title: string, body: string): Promise<void> {
   await api('/api/notifications', { method: 'POST', body: JSON.stringify({ title, body }) });
+}
+
+export async function createCoupon(code: string, percentOff: number, description?: string): Promise<void> {
+  await api('/api/coupons', { method: 'POST', body: JSON.stringify({ code, percentOff, description: description || undefined }) });
+}
+
+export async function patchCoupon(code: string, patch: { active?: boolean; percentOff?: number; description?: string }): Promise<void> {
+  await api(`/api/coupons/${encodeURIComponent(code)}`, { method: 'PATCH', body: JSON.stringify(patch) });
+}
+
+export async function patchReport(id: string, status: 'open' | 'dismissed' | 'actioned'): Promise<void> {
+  await api(`/api/reports/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+}
+
+export async function bulkAdmin(
+  kind: 'property' | 'product' | 'stay',
+  ids: string[],
+  action: 'hide' | 'show' | 'approve' | 'reject' | 'delete',
+): Promise<{ affected: number }> {
+  return api<{ ok: boolean; affected: number }>('/api/admin/bulk', {
+    method: 'POST',
+    body: JSON.stringify({ kind, ids, action }),
+  });
 }

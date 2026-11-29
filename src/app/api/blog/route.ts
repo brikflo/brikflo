@@ -12,7 +12,7 @@ export async function GET(req: Request) {
     const sql = getSql();
     const rows = await sql`
       SELECT * FROM blog_posts
-      WHERE (${includeAll}::boolean OR status NOT IN ('hidden', 'rejected'))
+      WHERE (${includeAll}::boolean OR status = 'approved')
       ORDER BY created_at ASC
       LIMIT ${parseLimit(sp)}`;
     return ok({ items: rows.map(mapBlogPost), count: rows.length });

@@ -27,7 +27,7 @@ export async function GET(req: Request) {
         AND (${city}::text IS NULL OR city = ${city})
         AND (${cat}::text IS NULL OR category = ${cat})
         AND (${max}::bigint IS NULL OR price <= ${max})
-        AND (${includeAll}::boolean OR status NOT IN ('hidden', 'rejected'))
+        AND (${includeAll}::boolean OR status = 'approved')
       ORDER BY created_at ASC
       LIMIT ${limit}`;
     return ok({ items: rows.map(mapProduct), count: rows.length });

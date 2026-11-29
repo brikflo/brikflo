@@ -225,3 +225,14 @@ CREATE TABLE IF NOT EXISTS blog_posts (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_blog_posts_status ON blog_posts (status);
+
+-- Phase 2 (30 Nov 2026): approval workflow + admin features.
+-- Public list/detail endpoints only show status='approved' now, so pending
+-- user posts stay invisible until an admin approves them.
+-- bookings.coupon_code records which coupon a booking used (usage counts).
+-- settings gains platform fee %, featured listing ids, maintenance banner.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS coupon_code TEXT;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS platform_fee_percent INTEGER NOT NULL DEFAULT 0 CHECK (platform_fee_percent >= 0 AND platform_fee_percent <= 30);
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS featured_listing_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS maintenance_banner TEXT;
+CREATE INDEX IF NOT EXISTS idx_bookings_coupon_code ON bookings (coupon_code);

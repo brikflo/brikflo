@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { STAYS, inr } from '@/lib/data';
 import { store } from '@/lib/store';
-import { getStay, submitBooking, validateCoupon, type ApiStay } from '@/lib/api';
+import { getStay, getSettings, submitBooking, validateCoupon, type ApiStay } from '@/lib/api';
 
 function CheckoutInner() {
   const sp = useSearchParams();
@@ -42,6 +42,11 @@ function CheckoutInner() {
   const [gstin, setGstin] = useState('');
   const [couponError, setCouponError] = useState('');
   const [formError, setFormError] = useState('');
+  const [feePct, setFeePct] = useState(0);
+  // Platform fee % comes from admin settings (0 by default).
+  useEffect(() => {
+    getSettings().then((s) => setFeePct(s.platformFeePercent || 0)).catch(() => {});
+  }, []);
 
   const confirmBooking = async () => {
     if (!guestName.trim() || !guestEmail.trim() || !guestPhone.trim()) { setFormError('Please fill in your name, email and phone to confirm.'); return; }
@@ -53,6 +58,7 @@ function CheckoutInner() {
       stayId: stay.id, guestName: guestName.trim(), guestEmail: guestEmail.trim(),
       guestPhone: guestPhone.trim(),
       checkIn: sp.get('checkIn') || null, checkOut: sp.get('checkOut') || null,
+      couponCode: applied ? appliedCode : null,
     });
     if (res.code !== code) setCode(res.code);
     setDone(true);
@@ -61,7 +67,8 @@ function CheckoutInner() {
   const subtotal = roomPrice * nights;
   const discount = applied ? Math.round(subtotal * (discountPct / 100)) : 0;
   const taxes = Math.round((subtotal - discount) * 0.12);
-  const total = subtotal - discount + taxes;
+  const platformFee = feePct > 0 ? Math.round((subtotal - discount) * (feePct / 100)) : 0;
+  const total = subtotal - discount + taxes + platformFee;
 
   if (done) {
     return (
@@ -120,6 +127,7 @@ function CheckoutInner() {
               <div className="flex justify-between"><dt>{inr(roomPrice)} × {nights} nights</dt><dd>{inr(subtotal)}</dd></div>
               {applied && <div className="flex justify-between text-green-700"><dt>Coupon {appliedCode} (−{discountPct}%)</dt><dd>−{inr(discount)}</dd></div>}
               <div className="flex justify-between"><dt>Taxes &amp; fees (12%)</dt><dd>{inr(taxes)}</dd></div>
+              {feePct > 0 && <div className="flex justify-between"><dt>Platform fee ({feePct}%)</dt><dd>{inr(platformFee)}</dd></div>}
               <div className="flex justify-between border-t pt-2 text-base font-bold"><dt>Total</dt><dd>{inr(total)}</dd></div>
             </dl>
             <form className="mt-4 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const res = await validateCoupon(coupon); if (res.valid) { setApplied(true); setAppliedCode(coupon.trim().toUpperCase()); setDiscountPct(res.percentOff); setCouponError(''); } else setCouponError('Invalid coupon. Try BRIK10.'); }}>

@@ -1,4 +1,4 @@
-// GET /api/properties/[id] — one property (404 when missing/hidden/rejected
+// GET /api/properties/[id] — one property (404 when missing or not approved
 // for public callers; ?status=all bypasses the visibility filter).
 // PATCH — admin: change status (pending/approved/rejected/hidden) and/or price.
 // DELETE — remove the listing permanently.
@@ -17,7 +17,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     const rows = await sql`SELECT * FROM properties WHERE id = ${params.id}`;
     if (rows.length === 0) return fail('Property not found', 404);
     const item = mapProperty(rows[0]);
-    if (!includeAll && (item.status === 'hidden' || item.status === 'rejected')) {
+    if (!includeAll && item.status !== 'approved') {
       return fail('Property not found', 404);
     }
     return ok({ item });

@@ -73,8 +73,8 @@ export default function PostPropertyPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <p className="text-5xl">🎉</p>
-        <h1 className="mt-4 text-3xl font-bold">Your property is live</h1>
-        <p className="mt-2 text-dim">{title} — {locality}, {city} for {priceLabel(+price, listingType)}. It is now listed in Properties — open Properties to see it.</p>
+        <h1 className="mt-4 text-3xl font-bold">Your property is submitted for review</h1>
+        <p className="mt-2 text-dim">{title} — {locality}, {city} for {priceLabel(+price, listingType)}. Our team reviews new listings before they go live — it will appear in Properties once approved.</p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/properties" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse properties</Link>
           <Link href="/dashboard/user" className="rounded-full border border-line px-5 py-2.5 font-semibold">My dashboard</Link>
@@ -86,7 +86,7 @@ export default function PostPropertyPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       <h1 className="text-3xl font-bold">Post a Property — it&apos;s FREE</h1>
-      <p className="mt-1 text-dim">List a home, PG, plot or office for sale or rent. It appears in Properties once published.</p>
+      <p className="mt-1 text-dim">List a home, PG, plot or office for sale or rent. It appears in Properties once reviewed and approved.</p>
       <div className="mt-6 space-y-4">
         <div><label className={label} htmlFor="pp-title">Title</label><input id="pp-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Sunny 2 BHK near the metro" className={input} /></div>
         <div className="grid grid-cols-2 gap-4">

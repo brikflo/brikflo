@@ -58,8 +58,8 @@ export default function PostAdPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <p className="text-5xl">🎉</p>
-        <h1 className="mt-4 text-3xl font-bold">Your ad is live</h1>
-        <p className="mt-2 text-dim">{title} — {category} in {city} for {inr(+price || 0)}. It is now listed in the marketplace — open Marketplace to see it.</p>
+        <h1 className="mt-4 text-3xl font-bold">Your ad is submitted for review</h1>
+        <p className="mt-2 text-dim">{title} — {category} in {city} for {inr(+price || 0)}. Our team reviews new ads before they go live — it will appear in the marketplace once approved.</p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/marketplace" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse marketplace</Link>
           <Link href="/dashboard/seller" className="rounded-full border border-line px-5 py-2.5 font-semibold">My listings</Link>

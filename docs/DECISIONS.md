@@ -2,6 +2,20 @@
 
 Routine decisions, newest first. (Phase 1 backend: 30 Nov 2026.)
 
+## 2026-11-30 — Phase 2 admin dashboard (Neon Postgres + admin expansion)
+
+- **Approval workflow is now enforced (resolves Phase 1 caveat a).** Public list/detail endpoints only return `status='approved'` (properties, marketplace, stays, blog); new user posts are `pending` and invisible until an admin approves them (Approvals tab or inline Approve on the listing tables); Reject keeps them hidden. Seed listings are all `approved`, so nothing visible changed. Post-flow success screens now say "submitted for review" instead of "is live".
+- **Next.js was caching Neon query responses — fixed in `src/lib/db.ts`.** Next patches global `fetch` and caches responses on disk (`.next/cache/fetch-cache`); the Neon HTTP driver issues queries through `fetch`, so identical queries (stats, audit log) returned the first response ever cached — `/api/admin/stats` showed `bookings_total: 0` and `/api/admin/audit?limit=100` returned `[]` while the live tables held rows, and different `?limit=` values returned different stale snapshots. Fix: `neon(url, { fetchOptions: { cache: 'no-store' } })`. Verified after the fix: all limits agree with the live table and stats reflect new bookings immediately. Any future DB client must keep this option.
+- **Coupons: usage = bookings with that code.** `bookings.coupon_code` column added (only stored when the code exists and is active, so invalid codes never inflate usage). Coupon list returns `usageCount` from the DB; checkout passes the applied code through on booking. Coupon edit = percent/description via PATCH; disable/enable audited.
+- **Settings: platform fee % (0–30), featured listing ids, maintenance banner.** Fee is charged in checkout totals (line "Platform fee (X%)", 0 by default so totals are unchanged); banner renders at the top of the homepage when set; featured ids render a ★ Featured rail on the homepage (approved listings only).
+- **Admin tabs grew 9 → 15:** Approvals, Analytics, Coupons, Notifications, Settings, Audit added; existing 9 tabs kept. Analytics (14-day bookings/revenue trend, top cities/categories, views→bookings conversion) is computed only from real DB rows — conversion is confirmed bookings ÷ recorded property views, labelled as such.
+- **Bulk actions via `POST /api/admin/bulk`** (hide/show/approve/reject/delete, max 100 ids, each item audited) instead of N client requests. **Global search via `GET /api/admin/search?q=`** (listings, bookings, users, offers, 10 per group, min 2 chars).
+- **Moderation queue:** Reports tab now has Approve (dismiss, listing stays live), Hide listing (hidden + report actioned), Remove listing (deleted + report actioned); only open reports are shown.
+- **CSV export is generated in the browser** from API data (bookings incl. coupon code + guest fields, users, properties/marketplace/stays). Destructive actions (delete/remove/block/reject) ask `window.confirm`; async admin actions show a loading state on their button (`busy` key).
+- **Notifications:** broadcast is audited; the header bell now counts unread from the API (seed data is the offline fallback), so broadcasts light up the bell; the notifications page already read the API.
+- **Admin auth unchanged:** demo passcode `admin123` only; no login system built. Chat stays local-only (unchanged).
+- **Test rows cleaned up after Phase 2 verification:** test bookings/coupons/notifications deleted; DB back to seed counts (36/30/16/0 bookings/1 coupon/4 notifications/5 users). Audit-log entries from the test run itself were left in place (append-only history).
+
 ## 2026-11-30 — Phase 1 backend (Neon Postgres + REST API + frontend migration)
 
 - **Database: Neon Postgres, resource `brikflo-db` (Free plan), already provisioned — not recreated.** Tables in `src/lib/schema.sql`, seeded by `scripts/seed.ts` (`npm run seed`, via `tsx`). Seed verified: 36 properties, 30 products, 16 stays, 32 rooms, 6 blog posts, 1 coupon (BRIK10, 10%), 1 settings row, 4 notifications, 5 users.

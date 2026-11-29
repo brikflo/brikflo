@@ -16,7 +16,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     const rows = await sql`SELECT * FROM stays WHERE id = ${params.id}`;
     if (rows.length === 0) return fail('Stay not found', 404);
     const item = mapStay(rows[0], []);
-    if (!includeAll && (item.status === 'hidden' || item.status === 'rejected')) {
+    if (!includeAll && item.status !== 'approved') {
       return fail('Stay not found', 404);
     }
     const roomRows = await sql`SELECT * FROM rooms WHERE stay_id = ${params.id} ORDER BY id ASC`;

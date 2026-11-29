@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useSaved } from '@/lib/saved';
 import { store, type AuthState } from '@/lib/store';
+import { getNotifications } from '@/lib/api';
 import { NOTIFICATIONS } from '@/lib/data';
 
 const SEGMENTS = [
@@ -54,7 +55,17 @@ export default function Header() {
   const [open, setOpen] = useState(false);
   const [auth, setAuth] = useState<AuthState | null>(null);
   const [unread, setUnread] = useState(0);
-  useEffect(() => { setAuth(store.getAuth()); setUnread(NOTIFICATIONS.filter((n) => n.unread && !store.getReadNotifications().includes(n.id)).length); }, [pathname]);
+  useEffect(() => {
+    setAuth(store.getAuth());
+    const read = store.getReadNotifications();
+    // API notifications are the source of truth (admin broadcasts land
+    // here); seed data is the offline fallback.
+    getNotifications().then((items) => {
+      setUnread(items.filter((n) => n.unread && !read.includes(n.id)).length);
+    }).catch(() => {
+      setUnread(NOTIFICATIONS.filter((n) => n.unread && !read.includes(n.id)).length);
+    });
+  }, [pathname]);
   const dash = auth ? (auth.role === 'Admin' ? 'admin' : auth.role === 'Seller / Owner' || auth.role === 'Agent / Broker' ? 'seller' : auth.role === 'Hotel Host' ? 'host' : auth.role === 'Builder' ? 'builder' : 'user') : 'user';
   const activeSeg = pathname?.startsWith('/marketplace') ? 'marketplace' : pathname?.startsWith('/stays') ? 'stays' : pathname?.startsWith('/properties') ? 'properties' : null;
 

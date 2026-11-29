@@ -57,6 +57,15 @@ export async function POST(req: Request) {
     const checkIn = optStr(body, 'checkIn', 20);
     const checkOut = optStr(body, 'checkOut', 20);
     const sql = getSql();
+    // Coupon: only store it when the code exists and is active, so usage
+    // counts (bookings.coupon_code) never count an invalid code.
+    const couponRaw = optStr(body, 'couponCode', 50);
+    let couponCode: string | null = null;
+    if (couponRaw) {
+      const couponRows = await sql`SELECT code FROM coupons
+        WHERE code = ${couponRaw.trim().toUpperCase()} AND active = true`;
+      if (couponRows.length > 0) couponCode = String(couponRows[0].code);
+    }
     if (stayId) {
       const exists = await sql`SELECT id FROM stays WHERE id = ${stayId}`;
       if (exists.length === 0) return fail('Stay not found', 404);
@@ -69,10 +78,11 @@ export async function POST(req: Request) {
       try {
         inserted = await sql`INSERT INTO bookings
           (id, code, stay_id, stay_name, city, room, nights, guests, total, method,
-           guest_name, guest_email, guest_phone, check_in, check_out, status, booking_date)
+           guest_name, guest_email, guest_phone, check_in, check_out, status, booking_date,
+           coupon_code)
           VALUES (${newId('bk')}, ${code}, ${stayId}, ${stay}, ${city}, ${room},
             ${nights}, ${guests}, ${total}, ${method}, ${guestName}, ${guestEmail},
-            ${guestPhone}, ${checkIn}, ${checkOut}, 'confirmed', ${today()})
+            ${guestPhone}, ${checkIn}, ${checkOut}, 'confirmed', ${today()}, ${couponCode})
           RETURNING *`;
       } catch (e) {
         if (attempt < 2) code = makeCode();

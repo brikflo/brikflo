@@ -1,7 +1,7 @@
 // GET /api/coupons — validate a code (?code=BRIK10) or list all coupons.
 //   Validation answer is always 200: { valid, code, percentOff, description }.
-// POST /api/coupons — create a coupon (admin).
-import { getSql, isDbConfigured, mapCoupon } from '@/lib/db';
+// POST /api/coupons — create a coupon (admin). Creation is audited.
+import { getSql, isDbConfigured, logAudit, mapCoupon } from '@/lib/db';
 import { fail, firstError, ok, optStr, parseBody, parseLimit, reqNum, reqStr, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +20,9 @@ export async function GET(req: Request) {
       const c = mapCoupon(rows[0]);
       return ok({ valid: true, code: c.code, percentOff: c.percentOff, description: c.description });
     }
-    const rows = await sql`SELECT * FROM coupons ORDER BY code ASC LIMIT ${parseLimit(sp)}`;
+    const rows = await sql`SELECT c.*,
+        (SELECT count(*)::int FROM bookings b WHERE b.coupon_code = c.code) AS usage_count
+      FROM coupons c ORDER BY c.code ASC LIMIT ${parseLimit(sp)}`;
     return ok({ items: rows.map(mapCoupon), count: rows.length });
   } catch (err) {
     return serverError(err);
@@ -46,6 +48,7 @@ export async function POST(req: Request) {
     if (existing.length > 0) return fail('Coupon code already exists', 409);
     const rows = await sql`INSERT INTO coupons (code, percent_off, active, description)
       VALUES (${code}, ${percentOff}, true, ${description}) RETURNING *`;
+    await logAudit('coupon.created', 'coupon', code as string, `${percentOff}% off`);
     return ok({ item: mapCoupon(rows[0]) }, 201);
   } catch (err) {
     return serverError(err);

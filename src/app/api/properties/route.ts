@@ -1,5 +1,5 @@
 // GET /api/properties — list with filters q / city / type / budget.
-//   Public callers see everything except hidden/rejected listings;
+//   Public callers see approved listings only (pending/rejected/hidden are admin-only);
 //   ?status=all returns every row (admin use).
 // POST /api/properties — create a user listing (status 'pending', source 'user').
 import { getSql, isDbConfigured, mapProperty, newId } from '@/lib/db';
@@ -46,7 +46,7 @@ export async function GET(req: Request) {
         AND (${type}::text IS NULL OR listing_type = ${type})
         AND (${minPrice}::bigint IS NULL OR price >= ${minPrice})
         AND (${maxPrice}::bigint IS NULL OR price < ${maxPrice})
-        AND (${includeAll}::boolean OR status NOT IN ('hidden', 'rejected'))
+        AND (${includeAll}::boolean OR status = 'approved')
       ORDER BY created_at ASC
       LIMIT ${limit}`;
     return ok({ items: rows.map(mapProperty), count: rows.length });

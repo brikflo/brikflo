@@ -16,7 +16,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     const rows = await sql`SELECT * FROM products WHERE id = ${params.id}`;
     if (rows.length === 0) return fail('Product not found', 404);
     const item = mapProduct(rows[0]);
-    if (!includeAll && (item.status === 'hidden' || item.status === 'rejected')) {
+    if (!includeAll && item.status !== 'approved') {
       return fail('Product not found', 404);
     }
     return ok({ item });

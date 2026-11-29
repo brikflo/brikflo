@@ -5,22 +5,29 @@ import { PROPERTIES, PRODUCTS, STAYS, BLOG_POSTS, LEADS, inr } from '@/lib/data'
 import { store } from '@/lib/store';
 import {
   getProperties, getProducts, getStays, getBlogPosts, getBookings, getOffers,
-  getEnquiries, getReports, getUsers, getStats, getAudit,
+  getEnquiries, getReports, getUsers, getStats, getAudit, getCoupons, getSettings,
+  getNotifications, adminSearch,
   patchListingStatus, deleteListing, cancelBooking, deleteOfferApi,
-  deleteEnquiryApi, deleteReportApi, patchUserStatus,
+  deleteEnquiryApi, deleteReportApi, patchUserStatus, patchReport,
+  createCoupon, patchCoupon, patchSettings, broadcastNotification, bulkAdmin,
   type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost,
   type ApiBooking, type ApiOffer, type ApiEnquiry, type ApiReport, type ApiUser,
+  type ApiCoupon, type ApiSettings, type ApiNotification, type AdminStats,
+  type AdminSearchResult,
 } from '@/lib/api';
 
 const ADMIN_PASSCODE = 'admin123';
 
-const TABS = ['Overview', 'Properties', 'Marketplace', 'Stays', 'Bookings', 'Offers & Enquiries', 'Reports', 'Blog', 'Users'] as const;
+const TABS = ['Overview', 'Approvals', 'Analytics', 'Properties', 'Marketplace', 'Stays', 'Bookings', 'Offers & Enquiries', 'Reports', 'Blog', 'Users', 'Coupons', 'Notifications', 'Settings', 'Audit'] as const;
 type Tab = (typeof TABS)[number];
 
-const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral';
-const btnDanger = 'rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100';
+const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral disabled:opacity-40';
+const btnDanger = 'rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-40';
+const btnPrimary = 'bf-btn-3d rounded-xl px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50';
 const th = 'px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-faint';
 const td = 'px-3 py-3 align-top text-sm text-text';
+const inputCls = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25';
+const labelCls = 'mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim';
 
 function BarChart({ data }: { data: [string, number][] }) {
   const max = Math.max(1, ...data.map((d) => d[1]));
@@ -37,13 +44,19 @@ function BarChart({ data }: { data: [string, number][] }) {
   );
 }
 
-type Stats = {
-  counts: Record<string, number>;
-  revenue: { bookingRevenue: number; acceptedOfferValue: number };
-  topCities: { city: string; count: number }[];
-  topCategories: { category: string; count: number }[];
-  topStayCities: { city: string; count: number }[];
-};
+/** Download a CSV file built from API data, entirely in the browser. */
+function downloadCsv(filename: string, header: string[], rows: (string | number)[][]) {
+  const esc = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [header, ...rows].map((r) => r.map(esc).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 type AuditEntry = { id: string; actor: string; action: string; entityType: string; entityId: string; detail: string | null; createdAt: string };
 
 export default function AdminPortal() {
@@ -54,20 +67,29 @@ export default function AdminPortal() {
   const [q, setQ] = useState('');
   const [notice, setNotice] = useState('');
   const [apiUp, setApiUp] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  // Global search (across listings, bookings, users, offers).
+  const [gq, setGq] = useState('');
+  const [gResults, setGResults] = useState<AdminSearchResult | null>(null);
+  const [gSearching, setGSearching] = useState(false);
   // API rows (null = API unreachable, fall back to seed + local store).
   const [apiProps, setApiProps] = useState<ApiProperty[] | null>(null);
   const [apiProds, setApiProds] = useState<ApiProduct[] | null>(null);
   const [apiStays, setApiStays] = useState<ApiStay[] | null>(null);
   const [apiBlog, setApiBlog] = useState<ApiBlogPost[] | null>(null);
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [stats, setStats] = useState<AdminStats | null>(null);
   const [apiUsers, setApiUsers] = useState<ApiUser[] | null>(null);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [coupons, setCoupons] = useState<ApiCoupon[] | null>(null);
+  const [settings, setSettings] = useState<ApiSettings | null>(null);
+  const [notifs, setNotifs] = useState<ApiNotification[] | null>(null);
   // Local-store rows (fallback + legacy browser-only items).
   const [hiddenProps, setHiddenProps] = useState<string[]>([]);
   const [hiddenProds, setHiddenProds] = useState<string[]>([]);
   const [hiddenStays, setHiddenStays] = useState<string[]>([]);
   const [hiddenBlog, setHiddenBlog] = useState<string[]>([]);
   const [bookings, setBookings] = useState<ReturnType<typeof store.getBookings>>([]);
+  const [apiBookings, setApiBookings] = useState<ApiBooking[] | null>(null);
   const [apiBookingIds, setApiBookingIds] = useState<Record<string, string>>({});
   const [cancelledCodes, setCancelledCodes] = useState<Set<string>>(new Set());
   const [offers, setOffers] = useState<ReturnType<typeof store.getOffers>>([]);
@@ -80,13 +102,36 @@ export default function AdminPortal() {
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
   const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
   const [auth, setAuth] = useState<ReturnType<typeof store.getAuth>>(null);
+  // Bulk selection per listing table.
+  const [selProps, setSelProps] = useState<Set<string>>(new Set());
+  const [selProds, setSelProds] = useState<Set<string>>(new Set());
+  const [selStays, setSelStays] = useState<Set<string>>(new Set());
+  // Coupon form + inline edit.
+  const [newCode, setNewCode] = useState('');
+  const [newPct, setNewPct] = useState('');
+  const [newDesc, setNewDesc] = useState('');
+  const [editCode, setEditCode] = useState<string | null>(null);
+  const [editPct, setEditPct] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  // Broadcast form.
+  const [bcTitle, setBcTitle] = useState('');
+  const [bcBody, setBcBody] = useState('');
+  // Settings form (local draft, saved to the API).
+  const [feePct, setFeePct] = useState('');
+  const [banner, setBanner] = useState('');
+  const [siteName, setSiteName] = useState('');
+  const [supportEmail, setSupportEmail] = useState('');
+  const [maintMode, setMaintMode] = useState(false);
+  const [allowListings, setAllowListings] = useState(true);
+  const [featPick, setFeatPick] = useState('');
+  const [auditFilter, setAuditFilter] = useState('');
 
   // API is the source of truth; seed data + local store are the offline fallback.
   const loadAll = async () => {
-    const [props, prods, stays, blog, bks, ofs, enq, rep, usr, st, aud] = await Promise.allSettled([
+    const [props, prods, stays, blog, bks, ofs, enq, rep, usr, st, aud, cps, setg, nts] = await Promise.allSettled([
       getProperties('?status=all'), getProducts('?status=all'), getStays('?status=all'),
       getBlogPosts('?status=all'), getBookings(), getOffers(), getEnquiries(), getReports(),
-      getUsers(), getStats(), getAudit(),
+      getUsers(), getStats(), getAudit(), getCoupons(), getSettings(), getNotifications(),
     ]);
     const anyOk = [props, prods, stays, blog, bks, ofs, enq, rep, usr, st].some((r) => r.status === 'fulfilled');
     setApiUp(anyOk);
@@ -108,13 +153,14 @@ export default function AdminPortal() {
     } else setHiddenBlog(store.getHidden('blog'));
     if (bks.status === 'fulfilled') {
       const map: Record<string, string> = {};
+      setApiBookings(bks.value);
       setBookings(bks.value.map((x: ApiBooking) => {
         map[x.code] = x.id;
         return { code: x.code, stay: x.stay, city: x.city, room: x.room, nights: x.nights, guests: x.guests, total: x.total, method: x.method, date: x.date };
       }));
       setApiBookingIds(map);
       setCancelledCodes(new Set(bks.value.filter((x: ApiBooking) => x.status === 'cancelled').map((x: ApiBooking) => x.code)));
-    } else setBookings(store.getBookings());
+    } else { setApiBookings(null); setBookings(store.getBookings()); }
     if (ofs.status === 'fulfilled') {
       setApiOffers(ofs.value);
       setOffers(ofs.value.map((x: ApiOffer) => ({ productId: x.productId, title: x.title, amount: x.amount, seller: x.seller, date: x.date, status: x.status, counter: x.counter ?? undefined })));
@@ -132,6 +178,19 @@ export default function AdminPortal() {
     if (st.status === 'fulfilled') setStats(st.value);
     else setStats(null);
     if (aud.status === 'fulfilled') setAudit(aud.value);
+    if (cps.status === 'fulfilled') setCoupons(cps.value);
+    else setCoupons(null);
+    if (setg.status === 'fulfilled') {
+      setSettings(setg.value);
+      setFeePct(String(setg.value.platformFeePercent ?? 0));
+      setBanner(setg.value.maintenanceBanner ?? '');
+      setSiteName(setg.value.siteName ?? '');
+      setSupportEmail(setg.value.supportEmail ?? '');
+      setMaintMode(setg.value.maintenanceMode);
+      setAllowListings(setg.value.allowNewListings);
+    }
+    if (nts.status === 'fulfilled') setNotifs(nts.value);
+    else setNotifs(null);
     setMyListings(store.getListings());
     setMyProps(store.getMyProperties());
     setMyStays(store.getMyStays());
@@ -139,7 +198,22 @@ export default function AdminPortal() {
   };
   useEffect(() => { setAuthed(store.isAdmin()); loadAll(); }, []);
 
+  // Debounced global search against the API.
+  useEffect(() => {
+    if (gq.trim().length < 2) { setGResults(null); return; }
+    setGSearching(true);
+    const t = setTimeout(() => {
+      adminSearch(gq.trim()).then((r) => { setGResults(r); setGSearching(false); }).catch(() => setGSearching(false));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [gq]);
+
   const refresh = async (msg: string) => { setNotice(msg); await loadAll(); };
+  /** Run an async admin action with a loading state on its button. */
+  const run = async (key: string, fn: () => Promise<void>) => {
+    setBusy(key);
+    try { await fn(); } finally { setBusy(null); }
+  };
 
   const signIn = () => {
     if (code.trim() === ADMIN_PASSCODE) {
@@ -181,6 +255,12 @@ export default function AdminPortal() {
     const x = item as { source?: string; mine?: boolean };
     return x.source === 'user' || x.mine === true;
   };
+  const statusOf = (item: { status?: string }) => item.status ?? 'approved';
+  const pendingProps = propsList.filter((p) => statusOf(p as ApiProperty) === 'pending');
+  const pendingProds = prodsList.filter((p) => statusOf(p as ApiProduct) === 'pending');
+  const pendingStays = staysList.filter((s) => statusOf(s as ApiStay) === 'pending');
+  const pendingTotal = pendingProps.length + pendingProds.length + pendingStays.length;
+  const openReports = apiReports ? apiReports.filter((r) => r.status === 'open') : null;
 
   const c = stats?.counts;
   const kpis: [string, string][] = c ? [
@@ -191,7 +271,7 @@ export default function AdminPortal() {
     ['Offers', String(c.offers_total)],
     ['Enquiries', String(c.enquiries_total)],
     ['Reports', String(c.reports_open)],
-    ['Pending review', String(c.properties_pending + c.products_pending + c.stays_pending)],
+    ['Pending review', String(pendingTotal)],
     ['Hidden items', String(propsList.filter((p) => isHidden('property', p.id, (p as ApiProperty).status)).length + prodsList.filter((p) => isHidden('product', p.id, (p as ApiProduct).status)).length + staysList.filter((s) => isHidden('stay', s.id, (s as ApiStay).status)).length + blogList.filter((b) => isHidden('blog', b.id, (b as ApiBlogPost).status)).length)],
   ] : [
     ['Properties live', `${PROPERTIES.length + myProps.length - hiddenProps.length} / ${PROPERTIES.length + myProps.length}`],
@@ -208,7 +288,6 @@ export default function AdminPortal() {
   const match = (s: string) => !q || s.toLowerCase().includes(q.toLowerCase());
 
   const hideShow = async (kind: 'property' | 'product' | 'stay' | 'blog', id: string, title: string, hidden: boolean) => {
-    // patchListingStatus already mirrors into the local store when offline.
     await patchListingStatus(kind, id, hidden ? 'approved' : 'hidden');
     await refresh(hidden ? `"${title}" is live again.` : `"${title}" is now hidden from the whole site.`);
   };
@@ -216,6 +295,25 @@ export default function AdminPortal() {
     await deleteListing(kind, id);
     await refresh(`"${title}" removed permanently.`);
   };
+  const approveReject = async (kind: 'property' | 'product' | 'stay', id: string, title: string, approve: boolean) => {
+    await patchListingStatus(kind, id, approve ? 'approved' : 'rejected');
+    await refresh(approve ? `"${title}" approved — now live on the site.` : `"${title}" rejected — it stays hidden from the public site.`);
+  };
+  const bulkAction = async (kind: 'property' | 'product' | 'stay', ids: string[], action: 'hide' | 'show' | 'approve' | 'reject' | 'delete') => {
+    const res = await bulkAdmin(kind, ids, action);
+    if (kind === 'property') setSelProps(new Set());
+    if (kind === 'product') setSelProds(new Set());
+    if (kind === 'stay') setSelStays(new Set());
+    await refresh(`Bulk ${action}: ${res.affected} of ${ids.length} ${kind} listings updated.`);
+  };
+  const toggleSel = (set: Set<string>, setter: (s: Set<string>) => void, id: string) => {
+    const next = new Set(set);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setter(next);
+  };
+
+  const searching = gq.trim().length >= 2;
+  const gTotal = gResults ? gResults.properties.length + gResults.products.length + gResults.stays.length + gResults.bookings.length + gResults.users.length + gResults.offers.length : 0;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
@@ -228,10 +326,16 @@ export default function AdminPortal() {
 
       {notice && <p className="bf-fade-up mt-3 rounded-xl bg-green-50 p-3 text-sm font-medium text-green-800">{notice}</p>}
 
+      {/* Global admin search — listings, bookings, users, offers. */}
+      <div className="mt-4">
+        <input value={gq} onChange={(e) => setGq(e.target.value)} placeholder="Search everything — listings, bookings, users, offers… (min 2 characters)" className={inputCls} aria-label="Global admin search" />
+        {searching && gSearching && <p className="mt-2 text-xs text-faint">Searching…</p>}
+      </div>
+
       <div className="mt-5 grid gap-5 lg:grid-cols-[230px_1fr]">
         <aside className="bf-card flex h-fit gap-1 overflow-x-auto rounded-2xl p-2 lg:sticky lg:top-24 lg:block">
           {TABS.map((t) => (
-            <button key={t} onClick={() => { setTab(t); setQ(''); setNotice(''); }} className={`shrink-0 rounded-xl px-3.5 py-2.5 text-left text-[13.5px] font-bold lg:block lg:w-full ${t === tab ? 'bg-coral text-white' : 'text-dim hover:bg-surface2'}`}>{t}{t === 'Reports' && reports.length > 0 ? ` (${reports.length})` : ''}</button>
+            <button key={t} onClick={() => { setTab(t); setQ(''); setNotice(''); setGq(''); }} className={`shrink-0 rounded-xl px-3.5 py-2.5 text-left text-[13.5px] font-bold lg:block lg:w-full ${t === tab ? 'bg-coral text-white' : 'text-dim hover:bg-surface2'}`}>{t}{t === 'Approvals' && pendingTotal > 0 ? ` (${pendingTotal})` : ''}{t === 'Reports' && (openReports ? openReports.length : reports.length) > 0 ? ` (${openReports ? openReports.length : reports.length})` : ''}</button>
           ))}
           <div className="mt-2 hidden shrink-0 border-t border-line px-3.5 py-3 lg:block">
             <p className="text-xs font-bold text-dim">Quick links</p>
@@ -242,7 +346,26 @@ export default function AdminPortal() {
         </aside>
 
         <div className="min-w-0">
-          {tab !== 'Overview' && (
+          {searching ? (
+            <div className="bf-card mt-4 rounded-2xl p-4">
+              <h2 className="font-semibold text-text">Search results for “{gq.trim()}” {gResults ? `(${gTotal})` : ''}</h2>
+              <button className={btn + ' mt-2'} onClick={() => { setGq(''); setGResults(null); }}>Clear search</button>
+              {!gResults ? <p className="mt-3 text-sm text-dim">{gSearching ? 'Searching…' : 'No results — or the API is unreachable.'}</p> : gTotal === 0 ? (
+                <p className="mt-3 text-sm text-dim">Nothing matched.</p>
+              ) : (
+                <div className="mt-3 space-y-4 text-sm">
+                  {gResults.properties.length > 0 && <div><p className="font-bold text-dim">Properties</p>{gResults.properties.map((p) => <p key={p.id} className="mt-1"><Link href={`/properties/${p.id}`} className="font-semibold text-coral hover:underline">{p.title}</Link> · {p.city} · {p.status}</p>)}</div>}
+                  {gResults.products.length > 0 && <div><p className="font-bold text-dim">Marketplace</p>{gResults.products.map((p) => <p key={p.id} className="mt-1"><Link href={`/marketplace/${p.id}`} className="font-semibold text-coral hover:underline">{p.title}</Link> · {p.city} · {p.status}</p>)}</div>}
+                  {gResults.stays.length > 0 && <div><p className="font-bold text-dim">Stays</p>{gResults.stays.map((s) => <p key={s.id} className="mt-1"><Link href={`/stays/${s.id}`} className="font-semibold text-coral hover:underline">{s.name}</Link> · {s.city} · {s.status}</p>)}</div>}
+                  {gResults.bookings.length > 0 && <div><p className="font-bold text-dim">Bookings</p>{gResults.bookings.map((b) => <p key={b.id} className="mt-1"><strong>{b.code}</strong> · {b.stay} · {b.guestName} · {inr(b.total)} · {b.status}</p>)}</div>}
+                  {gResults.users.length > 0 && <div><p className="font-bold text-dim">Users</p>{gResults.users.map((u) => <p key={u.id} className="mt-1"><strong>{u.name}</strong>{u.email ? ` · ${u.email}` : ''} · {u.role} · {u.status}</p>)}</div>}
+                  {gResults.offers.length > 0 && <div><p className="font-bold text-dim">Offers</p>{gResults.offers.map((o) => <p key={o.id} className="mt-1"><strong>{inr(o.amount)}</strong> on {o.title} · {o.status} · {o.date}</p>)}</div>}
+                </div>
+              )}
+            </div>
+          ) : (
+          <>
+          {tab !== 'Overview' && tab !== 'Approvals' && tab !== 'Analytics' && tab !== 'Coupons' && tab !== 'Notifications' && tab !== 'Settings' && tab !== 'Audit' && (
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${tab.toLowerCase()}…`} className="w-full rounded-xl border border-line bg-white px-4 py-2.5 text-sm text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" />
           )}
 
@@ -266,6 +389,7 @@ export default function AdminPortal() {
                       <p className="flex justify-between"><span className="text-dim">Accepted offer value</span><strong>{inr(stats.revenue.acceptedOfferValue)}</strong></p>
                       <p className="flex justify-between"><span className="text-dim">Top property city</span><strong>{stats.topCities[0] ? `${stats.topCities[0].city} (${stats.topCities[0].count})` : '—'}</strong></p>
                       <p className="flex justify-between"><span className="text-dim">Top marketplace category</span><strong>{stats.topCategories[0] ? `${stats.topCategories[0].category} (${stats.topCategories[0].count})` : '—'}</strong></p>
+                      <p className="flex justify-between"><span className="text-dim">Views → bookings conversion</span><strong>{stats.conversionPct}% ({stats.viewsTotal.toLocaleString('en-IN')} views)</strong></p>
                     </div>
                   )}
                 </div>
@@ -277,6 +401,7 @@ export default function AdminPortal() {
                     {offers.slice(0, 3).map((o) => <li key={o.productId + o.date} className="rounded-xl bg-bgsoft px-3 py-2"><strong>Offer {inr(o.amount)}</strong> on {o.title} · {o.date}</li>)}
                     {enquiries.slice(0, 3).map((e) => <li key={e.item + e.date} className="rounded-xl bg-bgsoft px-3 py-2"><strong>{e.kind === 'visit' ? 'Visit' : 'Contact'} enquiry</strong> · {e.item} · {e.name} · {e.date}</li>)}
                   </ul>
+                  {pendingTotal > 0 && <button onClick={() => setTab('Approvals')} className="mt-3 rounded-xl bg-coral px-4 py-2 text-sm font-bold text-white hover:bg-coral-dark">{pendingTotal} listing{pendingTotal === 1 ? '' : 's'} waiting for review →</button>}
                 </div>
               </div>
               <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -311,121 +436,269 @@ export default function AdminPortal() {
                       </li>
                     ))}
                   </ul>
+                  <button onClick={() => setTab('Audit')} className="mt-3 text-sm font-bold text-coral hover:underline">View full audit log →</button>
                 </div>
               )}
             </>
           )}
 
-          {tab === 'Properties' && (
-            <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
-              <table className="w-full min-w-[640px]">
-                <thead><tr className="border-b border-line"><th className={th}>Listing</th><th className={th}>City</th><th className={th}>Type</th><th className={th}>Price</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
-                <tbody>
-                  {propsList.filter((p) => match(`${p.title} ${p.city} ${p.locality}`)).map((p) => {
-                    const hidden = isHidden('property', p.id, (p as ApiProperty).status);
-                    const mine = isMine(p);
+          {tab === 'Analytics' && (
+            <>
+              {!stats ? <p className="bf-card mt-4 rounded-2xl p-5 text-sm text-dim">Analytics need the API — it is unreachable right now, so no figures are shown rather than guessed ones.</p> : (
+                <>
+                  <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                    {([
+                      ['Booking revenue', inr(stats.revenue.bookingRevenue)],
+                      ['Accepted offer value', inr(stats.revenue.acceptedOfferValue)],
+                      ['Confirmed bookings', String(stats.counts.bookings_confirmed ?? 0)],
+                      ['Views → bookings', `${stats.conversionPct}%`],
+                    ] as [string, string][]).map(([label, value]) => (
+                      <div key={label} className="bf-card bf-lift rounded-2xl p-4">
+                        <p className="font-display text-2xl font-extrabold text-text">{value}</p>
+                        <p className="text-[13px] text-dim">{label}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                    <div className="bf-card rounded-2xl p-4">
+                      <h2 className="font-semibold text-text">Bookings — last 14 days</h2>
+                      <p className="text-xs text-faint">Confirmed bookings per day, from real booking rows.</p>
+                      <div className="mt-4"><BarChart data={stats.trend.map((t) => [t.date.slice(5), t.bookings])} /></div>
+                    </div>
+                    <div className="bf-card rounded-2xl p-4">
+                      <h2 className="font-semibold text-text">Revenue — last 14 days</h2>
+                      <p className="text-xs text-faint">Confirmed booking revenue per day.</p>
+                      <ul className="mt-4 space-y-2 text-sm">
+                        {stats.trend.filter((t) => t.bookings > 0).length === 0 && <li className="text-dim">No confirmed bookings in the last 14 days.</li>}
+                        {stats.trend.filter((t) => t.bookings > 0).map((t) => (
+                          <li key={t.date} className="flex justify-between rounded-xl bg-bgsoft px-3 py-2"><span>{t.date} · {t.bookings} booking{t.bookings === 1 ? '' : 's'}</span><strong>{inr(t.revenue)}</strong></li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                    <div className="bf-card rounded-2xl p-4">
+                      <h2 className="font-semibold text-text">Top property cities</h2>
+                      <div className="mt-4"><BarChart data={stats.topCities.map((t) => [t.city, t.count])} /></div>
+                    </div>
+                    <div className="bf-card rounded-2xl p-4">
+                      <h2 className="font-semibold text-text">Top marketplace categories</h2>
+                      <div className="mt-4"><BarChart data={stats.topCategories.map((t) => [t.category, t.count])} /></div>
+                      <h2 className="mt-6 font-semibold text-text">Top stay cities</h2>
+                      <div className="mt-4"><BarChart data={stats.topStayCities.map((t) => [t.city, t.count])} /></div>
+                    </div>
+                  </div>
+                  <p className="mt-3 text-xs text-faint">Conversion = confirmed stay bookings ÷ total recorded property-listing views ({stats.viewsTotal.toLocaleString('en-IN')} views). All figures are computed from database rows — nothing here is estimated or invented.</p>
+                </>
+              )}
+            </>
+          )}
+
+          {tab === 'Approvals' && (
+            <div className="bf-card mt-4 rounded-2xl p-4">
+              <h2 className="font-semibold text-text">Pending review ({pendingTotal})</h2>
+              <p className="mt-1 text-[13px] text-dim">New user posts land here and stay hidden from the public site until approved. Approve puts a listing live; Reject keeps it hidden permanently.</p>
+              {pendingTotal === 0 ? <p className="mt-4 text-sm text-dim">Nothing waiting — every listing is reviewed.</p> : (
+                <div className="mt-4 space-y-3">
+                  {([
+                    ['property', pendingProps],
+                    ['product', pendingProds],
+                    ['stay', pendingStays],
+                  ] as const).flatMap(([kind, items]) => items.map((item) => {
+                    const id = item.id;
+                    const title = 'title' in item ? (item as ApiProperty).title : 'name' in item ? (item as ApiStay).name : (item as ApiProduct).title;
+                    const city = item.city;
+                    const href = kind === 'property' ? `/properties/${id}` : kind === 'product' ? `/marketplace/${id}` : `/stays/${id}`;
+                    const key = `${kind}-${id}`;
                     return (
-                      <tr key={p.id} className="border-t border-line">
-                        <td className={td}><Link href={`/properties/${p.id}`} className="font-semibold text-coral hover:underline">{p.title}</Link><span className="block text-xs text-faint">{p.locality}{mine ? ' · Your listing' : ''}</span></td>
-                        <td className={td}>{p.city}</td>
-                        <td className={td}>{p.listingType}</td>
-                        <td className={td}>{p.priceLabel}</td>
-                        <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : (p as ApiProperty).status === 'pending' ? 'Pending' : 'Live'}</span></td>
-                        <td className={td}><div className="flex gap-2">{hidden
-                          ? <button className={btn} onClick={() => hideShow('property', p.id, p.title, true)}>Show</button>
-                          : <button className={btn} onClick={() => hideShow('property', p.id, p.title, false)}>Hide</button>}
-                          {mine && <button className={btnDanger} onClick={() => removeListing('property', p.id, p.title)}>Remove</button>}
-                        </div></td>
-                      </tr>
+                      <div key={key} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-bgsoft px-3 py-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-text">{title} <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">{kind}</span></p>
+                          <p className="text-xs text-faint">{city} · posted by a user · pending</p>
+                        </div>
+                        <div className="flex gap-2">
+                          <Link href={href} className={btn}>Preview</Link>
+                          <button className={btn} disabled={busy === key + '-a'} onClick={() => run(key + '-a', () => approveReject(kind, id, title, true))}>{busy === key + '-a' ? 'Approving…' : 'Approve'}</button>
+                          <button className={btnDanger} disabled={busy === key + '-r'} onClick={() => { if (window.confirm(`Reject "${title}"? It will stay hidden from the public site.`)) run(key + '-r', () => approveReject(kind, id, title, false)); }}>{busy === key + '-r' ? 'Rejecting…' : 'Reject'}</button>
+                        </div>
+                      </div>
                     );
-                  })}
-                </tbody>
-              </table>
+                  }))}
+                </div>
+              )}
             </div>
+          )}
+
+          {tab === 'Properties' && (
+            <>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button className={btn} onClick={() => downloadCsv('brikflo-properties.csv', ['id', 'title', 'city', 'locality', 'type', 'price', 'status', 'source'], propsList.map((p) => [p.id, p.title, p.city, p.locality, p.listingType, p.price, statusOf(p as ApiProperty), (p as ApiProperty).source ?? '']))}>↓ Export CSV</button>
+                {selProps.size > 0 && (
+                  <span className="flex flex-wrap items-center gap-2 rounded-xl bg-coral/10 px-3 py-2 text-sm font-semibold text-text">
+                    {selProps.size} selected
+                    <button className={btn} disabled={busy === 'bulk-props-hide'} onClick={() => run('bulk-props-hide', () => bulkAction('property', [...selProps], 'hide'))}>{busy === 'bulk-props-hide' ? 'Hiding…' : 'Hide'}</button>
+                    <button className={btn} disabled={busy === 'bulk-props-show'} onClick={() => run('bulk-props-show', () => bulkAction('property', [...selProps], 'show'))}>{busy === 'bulk-props-show' ? 'Showing…' : 'Show'}</button>
+                    <button className={btnDanger} disabled={busy === 'bulk-props-del'} onClick={() => { if (window.confirm(`Permanently delete ${selProps.size} selected propert${selProps.size === 1 ? 'y' : 'ies'}? This cannot be undone.`)) run('bulk-props-del', () => bulkAction('property', [...selProps], 'delete')); }}>{busy === 'bulk-props-del' ? 'Deleting…' : 'Delete'}</button>
+                  </span>
+                )}
+              </div>
+              <div className="bf-card mt-3 overflow-x-auto rounded-2xl">
+                <table className="w-full min-w-[640px]">
+                  <thead><tr className="border-b border-line"><th className={th}><input type="checkbox" aria-label="Select all properties on this page" checked={propsList.filter((p) => match(`${p.title} ${p.city} ${p.locality}`)).length > 0 && propsList.filter((p) => match(`${p.title} ${p.city} ${p.locality}`)).every((p) => selProps.has(p.id))} onChange={(e) => { const rows = propsList.filter((p) => match(`${p.title} ${p.city} ${p.locality}`)); setSelProps(e.target.checked ? new Set(rows.map((p) => p.id)) : new Set()); }} /></th><th className={th}>Listing</th><th className={th}>City</th><th className={th}>Type</th><th className={th}>Price</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
+                  <tbody>
+                    {propsList.filter((p) => match(`${p.title} ${p.city} ${p.locality}`)).map((p) => {
+                      const hidden = isHidden('property', p.id, (p as ApiProperty).status);
+                      const mine = isMine(p);
+                      const status = statusOf(p as ApiProperty);
+                      return (
+                        <tr key={p.id} className="border-t border-line">
+                          <td className={td}><input type="checkbox" aria-label={`Select ${p.title}`} checked={selProps.has(p.id)} onChange={() => toggleSel(selProps, setSelProps, p.id)} /></td>
+                          <td className={td}><Link href={`/properties/${p.id}`} className="font-semibold text-coral hover:underline">{p.title}</Link><span className="block text-xs text-faint">{p.locality}{mine ? ' · Your listing' : ''}</span></td>
+                          <td className={td}>{p.city}</td>
+                          <td className={td}>{p.listingType}</td>
+                          <td className={td}>{p.priceLabel}</td>
+                          <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : status === 'pending' ? 'bg-amber-100 text-amber-800' : status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : status === 'pending' ? 'Pending' : status === 'rejected' ? 'Rejected' : 'Live'}</span></td>
+                          <td className={td}><div className="flex gap-2">
+                            {status === 'pending' && <button className={btn} disabled={busy === `ap-${p.id}`} onClick={() => run(`ap-${p.id}`, () => approveReject('property', p.id, p.title, true))}>{busy === `ap-${p.id}` ? '…' : 'Approve'}</button>}
+                            {hidden
+                              ? <button className={btn} disabled={busy === `hs-${p.id}`} onClick={() => run(`hs-${p.id}`, () => hideShow('property', p.id, p.title, true))}>{busy === `hs-${p.id}` ? '…' : 'Show'}</button>
+                              : <button className={btn} disabled={busy === `hs-${p.id}`} onClick={() => run(`hs-${p.id}`, () => hideShow('property', p.id, p.title, false))}>{busy === `hs-${p.id}` ? '…' : 'Hide'}</button>}
+                            {mine && <button className={btnDanger} disabled={busy === `rm-${p.id}`} onClick={() => { if (window.confirm(`Permanently remove "${p.title}"? This cannot be undone.`)) run(`rm-${p.id}`, () => removeListing('property', p.id, p.title)); }}>{busy === `rm-${p.id}` ? '…' : 'Remove'}</button>}
+                          </div></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           {tab === 'Marketplace' && (
-            <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
-              <table className="w-full min-w-[640px]">
-                <thead><tr className="border-b border-line"><th className={th}>Item</th><th className={th}>Category</th><th className={th}>City</th><th className={th}>Price</th><th className={th}>Seller</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
-                <tbody>
-                  {prodsList.filter((m) => match(`${m.title} ${m.category} ${m.city} ${m.seller}`)).map((m) => {
-                    const hidden = isHidden('product', m.id, (m as ApiProduct).status);
-                    const mine = isMine(m);
-                    return (
-                      <tr key={m.id} className={`border-t border-line ${mine ? 'bg-coral/[0.03]' : ''}`}>
-                        <td className={td}><Link href={`/marketplace/${m.id}`} className="font-semibold text-coral hover:underline">{m.title}</Link>{mine && <span className="block text-xs text-faint">User-posted ad</span>}</td>
-                        <td className={td}>{m.category}</td>
-                        <td className={td}>{m.city}</td>
-                        <td className={td}>{inr(m.price)}</td>
-                        <td className={td}>{m.seller}{m.verified ? ' ✓' : ''}</td>
-                        <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : (m as ApiProduct).status === 'pending' ? 'Pending' : 'Live'}</span></td>
-                        <td className={td}><div className="flex gap-2">{hidden
-                          ? <button className={btn} onClick={() => hideShow('product', m.id, m.title, true)}>Show</button>
-                          : <button className={btn} onClick={() => hideShow('product', m.id, m.title, false)}>Hide</button>}
-                          {mine && <button className={btnDanger} onClick={() => removeListing('product', m.id, m.title)}>Remove</button>}
-                        </div></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button className={btn} onClick={() => downloadCsv('brikflo-marketplace.csv', ['id', 'title', 'category', 'city', 'price', 'seller', 'status', 'source'], prodsList.map((m) => [m.id, m.title, m.category, m.city, m.price, m.seller, statusOf(m as ApiProduct), (m as ApiProduct).source ?? '']))}>↓ Export CSV</button>
+                {selProds.size > 0 && (
+                  <span className="flex flex-wrap items-center gap-2 rounded-xl bg-coral/10 px-3 py-2 text-sm font-semibold text-text">
+                    {selProds.size} selected
+                    <button className={btn} disabled={busy === 'bulk-prods-hide'} onClick={() => run('bulk-prods-hide', () => bulkAction('product', [...selProds], 'hide'))}>{busy === 'bulk-prods-hide' ? 'Hiding…' : 'Hide'}</button>
+                    <button className={btn} disabled={busy === 'bulk-prods-show'} onClick={() => run('bulk-prods-show', () => bulkAction('product', [...selProds], 'show'))}>{busy === 'bulk-prods-show' ? 'Showing…' : 'Show'}</button>
+                    <button className={btnDanger} disabled={busy === 'bulk-prods-del'} onClick={() => { if (window.confirm(`Permanently delete ${selProds.size} selected item${selProds.size === 1 ? '' : 's'}? This cannot be undone.`)) run('bulk-prods-del', () => bulkAction('product', [...selProds], 'delete')); }}>{busy === 'bulk-prods-del' ? 'Deleting…' : 'Delete'}</button>
+                  </span>
+                )}
+              </div>
+              <div className="bf-card mt-3 overflow-x-auto rounded-2xl">
+                <table className="w-full min-w-[640px]">
+                  <thead><tr className="border-b border-line"><th className={th}><input type="checkbox" aria-label="Select all marketplace items on this page" checked={prodsList.filter((m) => match(`${m.title} ${m.category} ${m.city} ${m.seller}`)).length > 0 && prodsList.filter((m) => match(`${m.title} ${m.category} ${m.city} ${m.seller}`)).every((m) => selProds.has(m.id))} onChange={(e) => { const rows = prodsList.filter((m) => match(`${m.title} ${m.category} ${m.city} ${m.seller}`)); setSelProds(e.target.checked ? new Set(rows.map((m) => m.id)) : new Set()); }} /></th><th className={th}>Item</th><th className={th}>Category</th><th className={th}>City</th><th className={th}>Price</th><th className={th}>Seller</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
+                  <tbody>
+                    {prodsList.filter((m) => match(`${m.title} ${m.category} ${m.city} ${m.seller}`)).map((m) => {
+                      const hidden = isHidden('product', m.id, (m as ApiProduct).status);
+                      const mine = isMine(m);
+                      const status = statusOf(m as ApiProduct);
+                      return (
+                        <tr key={m.id} className={`border-t border-line ${mine ? 'bg-coral/[0.03]' : ''}`}>
+                          <td className={td}><input type="checkbox" aria-label={`Select ${m.title}`} checked={selProds.has(m.id)} onChange={() => toggleSel(selProds, setSelProds, m.id)} /></td>
+                          <td className={td}><Link href={`/marketplace/${m.id}`} className="font-semibold text-coral hover:underline">{m.title}</Link>{mine && <span className="block text-xs text-faint">User-posted ad</span>}</td>
+                          <td className={td}>{m.category}</td>
+                          <td className={td}>{m.city}</td>
+                          <td className={td}>{inr(m.price)}</td>
+                          <td className={td}>{m.seller}{m.verified ? ' ✓' : ''}</td>
+                          <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : status === 'pending' ? 'bg-amber-100 text-amber-800' : status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : status === 'pending' ? 'Pending' : status === 'rejected' ? 'Rejected' : 'Live'}</span></td>
+                          <td className={td}><div className="flex gap-2">
+                            {status === 'pending' && <button className={btn} disabled={busy === `ap-${m.id}`} onClick={() => run(`ap-${m.id}`, () => approveReject('product', m.id, m.title, true))}>{busy === `ap-${m.id}` ? '…' : 'Approve'}</button>}
+                            {hidden
+                              ? <button className={btn} disabled={busy === `hs-${m.id}`} onClick={() => run(`hs-${m.id}`, () => hideShow('product', m.id, m.title, true))}>{busy === `hs-${m.id}` ? '…' : 'Show'}</button>
+                              : <button className={btn} disabled={busy === `hs-${m.id}`} onClick={() => run(`hs-${m.id}`, () => hideShow('product', m.id, m.title, false))}>{busy === `hs-${m.id}` ? '…' : 'Hide'}</button>}
+                            {mine && <button className={btnDanger} disabled={busy === `rm-${m.id}`} onClick={() => { if (window.confirm(`Permanently remove "${m.title}"? This cannot be undone.`)) run(`rm-${m.id}`, () => removeListing('product', m.id, m.title)); }}>{busy === `rm-${m.id}` ? '…' : 'Remove'}</button>}
+                          </div></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           {tab === 'Stays' && (
-            <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
-              <table className="w-full min-w-[640px]">
-                <thead><tr className="border-b border-line"><th className={th}>Stay</th><th className={th}>City</th><th className={th}>Type</th><th className={th}>Price / night</th><th className={th}>Rating</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
-                <tbody>
-                  {staysList.filter((s) => match(`${s.name} ${s.city} ${s.area}`)).map((s) => {
-                    const hidden = isHidden('stay', s.id, (s as ApiStay).status);
-                    const mine = isMine(s);
-                    const paused = 'available' in s && !s.available;
-                    return (
-                      <tr key={s.id} className="border-t border-line">
-                        <td className={td}><Link href={`/stays/${s.id}`} className="font-semibold text-coral hover:underline">{s.name}</Link><span className="block text-xs text-faint">{s.area}{mine ? ' · Your listing' : ''}</span></td>
-                        <td className={td}>{s.city}</td>
-                        <td className={td}>{s.type}</td>
-                        <td className={td}>{inr(s.price)}</td>
-                        <td className={td}>{s.rating} ★ ({s.reviews})</td>
-                        <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : paused ? 'bg-amber-100 text-amber-800' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : paused ? 'Paused by host' : (s as ApiStay).status === 'pending' ? 'Pending' : 'Live'}</span></td>
-                        <td className={td}><div className="flex gap-2">{hidden
-                          ? <button className={btn} onClick={() => hideShow('stay', s.id, s.name, true)}>Show</button>
-                          : <button className={btn} onClick={() => hideShow('stay', s.id, s.name, false)}>Hide</button>}
-                          {mine && <button className={btnDanger} onClick={() => removeListing('stay', s.id, s.name)}>Remove</button>}
-                        </div></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button className={btn} onClick={() => downloadCsv('brikflo-stays.csv', ['id', 'name', 'city', 'area', 'type', 'price', 'rating', 'status', 'source'], staysList.map((s) => [s.id, s.name, s.city, s.area, s.type, s.price, s.rating, statusOf(s as ApiStay), (s as ApiStay).source ?? '']))}>↓ Export CSV</button>
+                {selStays.size > 0 && (
+                  <span className="flex flex-wrap items-center gap-2 rounded-xl bg-coral/10 px-3 py-2 text-sm font-semibold text-text">
+                    {selStays.size} selected
+                    <button className={btn} disabled={busy === 'bulk-stays-hide'} onClick={() => run('bulk-stays-hide', () => bulkAction('stay', [...selStays], 'hide'))}>{busy === 'bulk-stays-hide' ? 'Hiding…' : 'Hide'}</button>
+                    <button className={btn} disabled={busy === 'bulk-stays-show'} onClick={() => run('bulk-stays-show', () => bulkAction('stay', [...selStays], 'show'))}>{busy === 'bulk-stays-show' ? 'Showing…' : 'Show'}</button>
+                    <button className={btnDanger} disabled={busy === 'bulk-stays-del'} onClick={() => { if (window.confirm(`Permanently delete ${selStays.size} selected stay${selStays.size === 1 ? '' : 's'}? This cannot be undone.`)) run('bulk-stays-del', () => bulkAction('stay', [...selStays], 'delete')); }}>{busy === 'bulk-stays-del' ? 'Deleting…' : 'Delete'}</button>
+                  </span>
+                )}
+              </div>
+              <div className="bf-card mt-3 overflow-x-auto rounded-2xl">
+                <table className="w-full min-w-[640px]">
+                  <thead><tr className="border-b border-line"><th className={th}><input type="checkbox" aria-label="Select all stays on this page" checked={staysList.filter((s) => match(`${s.name} ${s.city} ${s.area}`)).length > 0 && staysList.filter((s) => match(`${s.name} ${s.city} ${s.area}`)).every((s) => selStays.has(s.id))} onChange={(e) => { const rows = staysList.filter((s) => match(`${s.name} ${s.city} ${s.area}`)); setSelStays(e.target.checked ? new Set(rows.map((s) => s.id)) : new Set()); }} /></th><th className={th}>Stay</th><th className={th}>City</th><th className={th}>Type</th><th className={th}>Price / night</th><th className={th}>Rating</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
+                  <tbody>
+                    {staysList.filter((s) => match(`${s.name} ${s.city} ${s.area}`)).map((s) => {
+                      const hidden = isHidden('stay', s.id, (s as ApiStay).status);
+                      const mine = isMine(s);
+                      const paused = 'available' in s && !s.available;
+                      const status = statusOf(s as ApiStay);
+                      return (
+                        <tr key={s.id} className="border-t border-line">
+                          <td className={td}><input type="checkbox" aria-label={`Select ${s.name}`} checked={selStays.has(s.id)} onChange={() => toggleSel(selStays, setSelStays, s.id)} /></td>
+                          <td className={td}><Link href={`/stays/${s.id}`} className="font-semibold text-coral hover:underline">{s.name}</Link><span className="block text-xs text-faint">{s.area}{mine ? ' · Your listing' : ''}</span></td>
+                          <td className={td}>{s.city}</td>
+                          <td className={td}>{s.type}</td>
+                          <td className={td}>{inr(s.price)}</td>
+                          <td className={td}>{s.rating} ★ ({s.reviews})</td>
+                          <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : paused ? 'bg-amber-100 text-amber-800' : status === 'pending' ? 'bg-amber-100 text-amber-800' : status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : paused ? 'Paused by host' : status === 'pending' ? 'Pending' : status === 'rejected' ? 'Rejected' : 'Live'}</span></td>
+                          <td className={td}><div className="flex gap-2">
+                            {status === 'pending' && <button className={btn} disabled={busy === `ap-${s.id}`} onClick={() => run(`ap-${s.id}`, () => approveReject('stay', s.id, s.name, true))}>{busy === `ap-${s.id}` ? '…' : 'Approve'}</button>}
+                            {hidden
+                              ? <button className={btn} disabled={busy === `hs-${s.id}`} onClick={() => run(`hs-${s.id}`, () => hideShow('stay', s.id, s.name, true))}>{busy === `hs-${s.id}` ? '…' : 'Show'}</button>
+                              : <button className={btn} disabled={busy === `hs-${s.id}`} onClick={() => run(`hs-${s.id}`, () => hideShow('stay', s.id, s.name, false))}>{busy === `hs-${s.id}` ? '…' : 'Hide'}</button>}
+                            {mine && <button className={btnDanger} disabled={busy === `rm-${s.id}`} onClick={() => { if (window.confirm(`Permanently remove "${s.name}"? This cannot be undone.`)) run(`rm-${s.id}`, () => removeListing('stay', s.id, s.name)); }}>{busy === `rm-${s.id}` ? '…' : 'Remove'}</button>}
+                          </div></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           {tab === 'Bookings' && (
-            <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
-              {bookings.length === 0 ? <p className="p-5 text-sm text-dim">No bookings yet. Bookings made on the Stays pages will show up here with a cancel option.</p> : (
-                <table className="w-full min-w-[640px]">
-                  <thead><tr className="border-b border-line"><th className={th}>Code</th><th className={th}>Stay</th><th className={th}>City</th><th className={th}>Nights · Guests</th><th className={th}>Total</th><th className={th}>Date</th><th className={th}>Action</th></tr></thead>
-                  <tbody>
-                    {bookings.filter((b) => match(`${b.stay} ${b.city} ${b.code}`)).map((b) => (
-                      <tr key={b.code} className="border-t border-line">
-                        <td className={td}><strong>{b.code}</strong></td>
-                        <td className={td}>{b.stay}<span className="block text-xs text-faint">{b.room}</span></td>
-                        <td className={td}>{b.city}</td>
-                        <td className={td}>{b.nights} · {b.guests}</td>
-                        <td className={td}>{inr(b.total)}</td>
-                        <td className={td}>{b.date}</td>
-                        <td className={td}>{cancelledCodes.has(b.code)
-                          ? <span className="rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-dim">Cancelled</span>
-                          : <button className={btnDanger} onClick={async () => { await cancelBooking(apiBookingIds[b.code] ?? b.code, b.code); await refresh(`Booking ${b.code} cancelled.`); }}>Cancel</button>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
+            <>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button className={btn} onClick={() => downloadCsv('brikflo-bookings.csv', ['code', 'stay', 'city', 'room', 'nights', 'guests', 'total', 'method', 'guest_name', 'guest_email', 'coupon_code', 'status', 'date'], ((apiBookings ?? bookings.map((b) => ({ ...b, guestName: '', guestEmail: '', couponCode: null as string | null, status: cancelledCodes.has(b.code) ? 'cancelled' as const : 'confirmed' as const })))).map((b) => [b.code, b.stay, b.city, b.room, b.nights, b.guests, b.total, b.method, b.guestName, b.guestEmail, b.couponCode ?? '', b.status, b.date]))}>↓ Export CSV</button>
+              </div>
+              <div className="bf-card mt-3 overflow-x-auto rounded-2xl">
+                {bookings.length === 0 ? <p className="p-5 text-sm text-dim">No bookings yet. Bookings made on the Stays pages will show up here with a cancel option.</p> : (
+                  <table className="w-full min-w-[720px]">
+                    <thead><tr className="border-b border-line"><th className={th}>Code</th><th className={th}>Stay</th><th className={th}>City</th><th className={th}>Nights · Guests</th><th className={th}>Total</th><th className={th}>Coupon</th><th className={th}>Date</th><th className={th}>Action</th></tr></thead>
+                    <tbody>
+                      {bookings.filter((b) => match(`${b.stay} ${b.city} ${b.code}`)).map((b) => {
+                        const apiB = apiBookings?.find((x) => x.code === b.code);
+                        return (
+                          <tr key={b.code} className="border-t border-line">
+                            <td className={td}><strong>{b.code}</strong></td>
+                            <td className={td}>{b.stay}<span className="block text-xs text-faint">{b.room}</span></td>
+                            <td className={td}>{b.city}</td>
+                            <td className={td}>{b.nights} · {b.guests}</td>
+                            <td className={td}>{inr(b.total)}</td>
+                            <td className={td}>{apiB?.couponCode ? <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-800">{apiB.couponCode}</span> : <span className="text-faint">—</span>}</td>
+                            <td className={td}>{b.date}</td>
+                            <td className={td}>{cancelledCodes.has(b.code)
+                              ? <span className="rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-dim">Cancelled</span>
+                              : <button className={btnDanger} disabled={busy === `cx-${b.code}`} onClick={() => { if (window.confirm(`Cancel booking ${b.code} (${b.stay})?`)) run(`cx-${b.code}`, async () => { await cancelBooking(apiBookingIds[b.code] ?? b.code, b.code); await refresh(`Booking ${b.code} cancelled.`); }); }}>{busy === `cx-${b.code}` ? 'Cancelling…' : 'Cancel'}</button>}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </>
           )}
 
           {tab === 'Offers & Enquiries' && (
@@ -445,7 +718,7 @@ export default function AdminPortal() {
                             <td className={td}>{o.seller}</td>
                             <td className={td}>{o.date}</td>
                             <td className={td}>{o.status === 'Countered' ? `Countered ${inr(o.counter || o.amount)}` : (o.status || 'Sent')}</td>
-                            <td className={td}><button className={btnDanger} onClick={async () => { if (api) await deleteOfferApi(api); else store.removeOffer(o.productId, o.date); await refresh('Offer removed.'); }}>Remove</button></td>
+                            <td className={td}><button className={btnDanger} disabled={busy === `of-${o.productId}-${o.date}`} onClick={() => { if (window.confirm(`Remove the offer of ${inr(o.amount)} on "${o.title}"?`)) run(`of-${o.productId}-${o.date}`, async () => { if (api) await deleteOfferApi(api); else store.removeOffer(o.productId, o.date); await refresh('Offer removed.'); }); }}>{busy === `of-${o.productId}-${o.date}` ? 'Removing…' : 'Remove'}</button></td>
                           </tr>
                         );
                       })}
@@ -468,7 +741,7 @@ export default function AdminPortal() {
                             <td className={td}>{e.name}</td>
                             <td className={td}>{e.phone}</td>
                             <td className={td}>{e.date}</td>
-                            <td className={td}><button className={btnDanger} onClick={async () => { if (api) await deleteEnquiryApi(api); else store.removeEnquiry(e.item, e.date); await refresh('Enquiry removed.'); }}>Remove</button></td>
+                            <td className={td}><button className={btnDanger} disabled={busy === `en-${e.item}-${e.date}`} onClick={() => { if (window.confirm(`Remove the enquiry from ${e.name} about "${e.item}"?`)) run(`en-${e.item}-${e.date}`, async () => { if (api) await deleteEnquiryApi(api); else store.removeEnquiry(e.item, e.date); await refresh('Enquiry removed.'); }); }}>{busy === `en-${e.item}-${e.date}` ? 'Removing…' : 'Remove'}</button></td>
                           </tr>
                         );
                       })}
@@ -481,23 +754,25 @@ export default function AdminPortal() {
 
           {tab === 'Reports' && (
             <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
-              <h2 className="px-4 pt-4 font-semibold text-text">Reported ads</h2>
-              <p className="px-4 pt-1 text-[13px] text-dim">Reports from visitors land here. Hide the listing to take it down, or dismiss the report.</p>
-              {reports.length === 0 ? <p className="p-4 text-sm text-dim">No reports yet.</p> : (
-                <table className="w-full min-w-[560px]">
+              <h2 className="px-4 pt-4 font-semibold text-text">Reported ads — moderation queue</h2>
+              <p className="px-4 pt-1 text-[13px] text-dim">Approve keeps the listing live and closes the report. Hide takes the listing down and closes the report. Remove deletes the listing permanently and closes the report.</p>
+              {(openReports ? openReports.length === 0 : reports.length === 0) ? <p className="p-4 text-sm text-dim">No open reports. New reports from visitors land here.</p> : (
+                <table className="w-full min-w-[640px]">
                   <thead><tr className="border-b border-line"><th className={th}>Item</th><th className={th}>Reason</th><th className={th}>Date</th><th className={th}>Actions</th></tr></thead>
                   <tbody>
-                    {reports.filter((r) => match(r.title)).map((r) => {
+                    {(openReports ?? reports.map((r) => ({ ...r, id: '', status: 'open' as const }))).filter((r) => match(r.title)).map((r) => {
                       const api = apiReports?.find((x) => x.productId === r.productId && x.date === r.date);
+                      const key = api?.id ?? r.productId + r.date;
                       return (
-                        <tr key={r.productId + r.date} className="border-t border-line">
+                        <tr key={key} className="border-t border-line">
                           <td className={td}><Link href={`/marketplace/${r.productId}`} className="font-semibold text-coral hover:underline">{r.title}</Link></td>
                           <td className={td}>{r.reason}</td>
                           <td className={td}>{r.date}</td>
                           <td className={td}>
-                            <div className="flex gap-2">
-                              <button className={btnDanger} onClick={async () => { await patchListingStatus('product', r.productId, 'hidden'); if (api) await deleteReportApi(api); else store.removeReport(r.productId, r.date); await refresh(`"${r.title}" hidden from the site.`); }}>Hide listing</button>
-                              <button className={btn} onClick={async () => { if (api) await deleteReportApi(api); else store.removeReport(r.productId, r.date); await refresh('Report dismissed.'); }}>Dismiss</button>
+                            <div className="flex flex-wrap gap-2">
+                              <button className={btn} disabled={busy === `rp-ap-${key}`} onClick={() => run(`rp-ap-${key}`, async () => { if (api) await patchReport(api.id, 'dismissed'); else store.removeReport(r.productId, r.date); await refresh(`Report on "${r.title}" dismissed — listing stays live.`); })}>{busy === `rp-ap-${key}` ? '…' : 'Approve'}</button>
+                              <button className={btnDanger} disabled={busy === `rp-hd-${key}`} onClick={() => run(`rp-hd-${key}`, async () => { await patchListingStatus('product', r.productId, 'hidden'); if (api) await patchReport(api.id, 'actioned'); else store.removeReport(r.productId, r.date); await refresh(`"${r.title}" hidden from the site.`); })}>{busy === `rp-hd-${key}` ? '…' : 'Hide listing'}</button>
+                              <button className={btnDanger} disabled={busy === `rp-rm-${key}`} onClick={() => { if (window.confirm(`Permanently remove "${r.title}" and close this report? This cannot be undone.`)) run(`rp-rm-${key}`, async () => { await deleteListing('product', r.productId); if (api) await patchReport(api.id, 'actioned'); else store.removeReport(r.productId, r.date); await refresh(`"${r.title}" removed permanently.`); }); }}>{busy === `rp-rm-${key}` ? '…' : 'Remove listing'}</button>
                             </div>
                           </td>
                         </tr>
@@ -523,8 +798,8 @@ export default function AdminPortal() {
                         <td className={td}>{b.date}</td>
                         <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : 'Live'}</span></td>
                         <td className={td}>{hidden
-                          ? <button className={btn} onClick={() => hideShow('blog', b.id, b.title, true)}>Show</button>
-                          : <button className={btn} onClick={() => hideShow('blog', b.id, b.title, false)}>Hide</button>}</td>
+                          ? <button className={btn} disabled={busy === `bl-${b.id}`} onClick={() => run(`bl-${b.id}`, () => hideShow('blog', b.id, b.title, true))}>{busy === `bl-${b.id}` ? '…' : 'Show'}</button>
+                          : <button className={btn} disabled={busy === `bl-${b.id}`} onClick={() => run(`bl-${b.id}`, () => hideShow('blog', b.id, b.title, false))}>{busy === `bl-${b.id}` ? '…' : 'Hide'}</button>}</td>
                       </tr>
                     );
                   })}
@@ -537,6 +812,9 @@ export default function AdminPortal() {
             <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
               <h2 className="px-4 pt-4 font-semibold text-text">Users</h2>
               <p className="px-4 pt-1 text-[13px] text-dim">{apiUsers ? 'Registered users from the database. Blocked users cannot post or book.' : 'Demo data — user accounts live in the database when the API is reachable.'} The signed-in account in this browser is shown below when present.</p>
+              <div className="px-4 pt-3">
+                <button className={btn} onClick={() => downloadCsv('brikflo-users.csv', ['id', 'name', 'email', 'role', 'status', 'created_at'], (apiUsers ?? []).map((u) => [u.id, u.name, u.email ?? '', u.role, u.status, u.createdAt]))}>↓ Export CSV</button>
+              </div>
               {apiUsers ? (
                 <table className="w-full min-w-[560px]">
                   <thead><tr className="border-b border-line"><th className={th}>Name</th><th className={th}>Role</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
@@ -545,11 +823,11 @@ export default function AdminPortal() {
                       <tr key={u.id} className="border-t border-line">
                         <td className={td}><strong>{u.name}</strong>{u.email ? <span className="block text-xs text-faint">{u.email}</span> : null}</td>
                         <td className={td}>{u.role}</td>
-                        <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${u.status === 'blocked' ? 'bg-surface2 text-dim' : 'bg-coral/10 text-coral'}`}>{u.status}</span></td>
+                        <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${u.status === 'blocked' ? 'bg-red-100 text-red-700' : 'bg-coral/10 text-coral'}`}>{u.status}</span></td>
                         <td className={td}>
                           {u.status === 'blocked'
-                            ? <button className={btn} onClick={async () => { await patchUserStatus(u.id, 'active'); await refresh(`${u.name} unblocked.`); }}>Unblock</button>
-                            : <button className={btnDanger} onClick={async () => { await patchUserStatus(u.id, 'blocked'); await refresh(`${u.name} blocked.`); }}>Block</button>}
+                            ? <button className={btn} disabled={busy === `usr-${u.id}`} onClick={() => run(`usr-${u.id}`, async () => { await patchUserStatus(u.id, 'active'); await refresh(`${u.name} unblocked.`); })}>{busy === `usr-${u.id}` ? '…' : 'Unblock'}</button>
+                            : <button className={btnDanger} disabled={busy === `usr-${u.id}`} onClick={() => { if (window.confirm(`Block ${u.name}? They will not be able to post or book.`)) run(`usr-${u.id}`, async () => { await patchUserStatus(u.id, 'blocked'); await refresh(`${u.name} blocked.`); }); }}>{busy === `usr-${u.id}` ? '…' : 'Block'}</button>}
                         </td>
                       </tr>
                     ))}
@@ -573,6 +851,170 @@ export default function AdminPortal() {
               )}
               <p className="border-t border-line px-4 py-3 text-[13px] text-dim">Signed in now: {auth ? `${auth.role} · via ${auth.method}${auth.kycFile ? ' · KYC uploaded' : ''}` : 'nobody in this browser'}.</p>
             </div>
+          )}
+
+          {tab === 'Coupons' && (
+            <>
+              <div className="bf-card mt-4 rounded-2xl p-4">
+                <h2 className="font-semibold text-text">Create a coupon</h2>
+                <form className="mt-3 grid gap-3 sm:grid-cols-[1fr_120px_1fr_auto]" onSubmit={(e) => { e.preventDefault(); if (!newCode.trim() || !(+newPct > 0)) return; run('coupon-create', async () => { await createCoupon(newCode.trim().toUpperCase(), Math.round(+newPct), newDesc.trim() || undefined); setNewCode(''); setNewPct(''); setNewDesc(''); await refresh(`Coupon ${newCode.trim().toUpperCase()} created.`); }); }}>
+                  <div><label className={labelCls} htmlFor="cp-code">Code</label><input id="cp-code" value={newCode} onChange={(e) => setNewCode(e.target.value.toUpperCase())} placeholder="e.g. FESTIVE20" className={inputCls} /></div>
+                  <div><label className={labelCls} htmlFor="cp-pct">% off (1–100)</label><input id="cp-pct" type="number" min={1} max={100} value={newPct} onChange={(e) => setNewPct(e.target.value)} placeholder="10" className={inputCls} /></div>
+                  <div><label className={labelCls} htmlFor="cp-desc">Description (optional)</label><input id="cp-desc" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Festive offer" className={inputCls} /></div>
+                  <div className="flex items-end"><button type="submit" className={btnPrimary} disabled={busy === 'coupon-create'}>{busy === 'coupon-create' ? 'Creating…' : 'Create coupon'}</button></div>
+                </form>
+              </div>
+              <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
+                <h2 className="px-4 pt-4 font-semibold text-text">All coupons</h2>
+                <p className="px-4 pt-1 text-[13px] text-dim">Usage = bookings recorded with that code (from the database, not the browser).</p>
+                {!coupons ? <p className="p-4 text-sm text-dim">Coupons need the API — it is unreachable right now.</p> : coupons.length === 0 ? <p className="p-4 text-sm text-dim">No coupons yet.</p> : (
+                  <table className="w-full min-w-[640px]">
+                    <thead><tr className="border-b border-line"><th className={th}>Code</th><th className={th}>% off</th><th className={th}>Description</th><th className={th}>Used</th><th className={th}>Status</th><th className={th}>Actions</th></tr></thead>
+                    <tbody>
+                      {coupons.map((cp) => (
+                        <tr key={cp.code} className="border-t border-line">
+                          <td className={td}><strong>{cp.code}</strong></td>
+                          <td className={td}>
+                            {editCode === cp.code ? (
+                              <input type="number" min={1} max={100} value={editPct} onChange={(e) => setEditPct(e.target.value)} className="w-20 rounded border border-line px-2 py-1 text-sm" aria-label="Percent off" />
+                            ) : `${cp.percentOff}%`}
+                          </td>
+                          <td className={td}>
+                            {editCode === cp.code ? (
+                              <input value={editDesc} onChange={(e) => setEditDesc(e.target.value)} className="w-full min-w-[140px] rounded border border-line px-2 py-1 text-sm" aria-label="Description" />
+                            ) : (cp.description ?? <span className="text-faint">—</span>)}
+                          </td>
+                          <td className={td}><strong>{cp.usageCount ?? 0}</strong> booking{(cp.usageCount ?? 0) === 1 ? '' : 's'}</td>
+                          <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${cp.active ? 'bg-coral/10 text-coral' : 'bg-surface2 text-dim'}`}>{cp.active ? 'Active' : 'Disabled'}</span></td>
+                          <td className={td}>
+                            <div className="flex flex-wrap gap-2">
+                              {editCode === cp.code ? (
+                                <>
+                                  <button className={btn} disabled={busy === `cp-${cp.code}`} onClick={() => run(`cp-${cp.code}`, async () => { await patchCoupon(cp.code, { percentOff: Math.round(+editPct), description: editDesc.trim() }); setEditCode(null); await refresh(`Coupon ${cp.code} updated.`); })}>{busy === `cp-${cp.code}` ? '…' : 'Save'}</button>
+                                  <button className={btn} onClick={() => setEditCode(null)}>Cancel</button>
+                                </>
+                              ) : (
+                                <button className={btn} onClick={() => { setEditCode(cp.code); setEditPct(String(cp.percentOff)); setEditDesc(cp.description ?? ''); }}>Edit</button>
+                              )}
+                              {cp.active
+                                ? <button className={btnDanger} disabled={busy === `cpd-${cp.code}`} onClick={() => { if (window.confirm(`Disable coupon ${cp.code}? It will stop working at checkout.`)) run(`cpd-${cp.code}`, async () => { await patchCoupon(cp.code, { active: false }); await refresh(`Coupon ${cp.code} disabled.`); }); }}>{busy === `cpd-${cp.code}` ? '…' : 'Disable'}</button>
+                                : <button className={btn} disabled={busy === `cpd-${cp.code}`} onClick={() => run(`cpd-${cp.code}`, async () => { await patchCoupon(cp.code, { active: true }); await refresh(`Coupon ${cp.code} enabled.`); })}>{busy === `cpd-${cp.code}` ? '…' : 'Enable'}</button>}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </>
+          )}
+
+          {tab === 'Notifications' && (
+            <>
+              <div className="bf-card mt-4 rounded-2xl p-4">
+                <h2 className="font-semibold text-text">Broadcast a notice</h2>
+                <p className="mt-1 text-[13px] text-dim">Sent to every user — it appears on the notifications page and lights up the header bell.</p>
+                <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); if (!bcTitle.trim()) return; run('bc-send', async () => { await broadcastNotification(bcTitle.trim(), bcBody.trim()); setBcTitle(''); setBcBody(''); await refresh('Notice broadcast to all users.'); }); }}>
+                  <div><label className={labelCls} htmlFor="bc-title">Title</label><input id="bc-title" value={bcTitle} onChange={(e) => setBcTitle(e.target.value)} placeholder="e.g. New: zero brokerage on owner listings" className={inputCls} /></div>
+                  <div><label className={labelCls} htmlFor="bc-body">Message</label><textarea id="bc-body" value={bcBody} onChange={(e) => setBcBody(e.target.value)} placeholder="What should users know?" rows={3} className={inputCls} /></div>
+                  <button type="submit" className={btnPrimary} disabled={busy === 'bc-send'}>{busy === 'bc-send' ? 'Sending…' : 'Broadcast to all users'}</button>
+                </form>
+              </div>
+              <div className="bf-card mt-4 rounded-2xl p-4">
+                <h2 className="font-semibold text-text">Recent notices</h2>
+                {!notifs ? <p className="mt-3 text-sm text-dim">Notifications need the API — it is unreachable right now.</p> : notifs.length === 0 ? <p className="mt-3 text-sm text-dim">No notices yet.</p> : (
+                  <ul className="mt-3 space-y-2 text-sm">
+                    {notifs.slice(0, 20).map((n) => (
+                      <li key={n.id} className="rounded-xl bg-bgsoft px-3 py-2">
+                        <p><strong>{n.title}</strong> <span className="text-xs text-faint">{n.time}</span></p>
+                        {n.body && <p className="text-dim">{n.body}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </>
+          )}
+
+          {tab === 'Settings' && (
+            <>
+              <div className="bf-card mt-4 rounded-2xl p-4">
+                <h2 className="font-semibold text-text">Platform settings</h2>
+                <p className="mt-1 text-[13px] text-dim">Saved to the database and applied across the site — the platform fee shows in checkout totals, the banner shows on the homepage when set.</p>
+                {!settings ? <p className="mt-3 text-sm text-dim">Settings need the API — it is unreachable right now.</p> : (
+                  <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); run('settings-save', async () => { await patchSettings({ siteName: siteName.trim() || undefined, supportEmail: supportEmail.trim() || undefined, maintenanceMode: maintMode, allowNewListings: allowListings, platformFeePercent: Math.max(0, Math.min(30, Math.round(+feePct || 0))), maintenanceBanner: banner.trim() }); await refresh('Settings saved — fee, banner and flags are live on the site.'); }); }}>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div><label className={labelCls} htmlFor="st-fee">Platform fee % on stay bookings (0–30)</label><input id="st-fee" type="number" min={0} max={30} value={feePct} onChange={(e) => setFeePct(e.target.value)} className={inputCls} /></div>
+                      <div><label className={labelCls} htmlFor="st-name">Site name</label><input id="st-name" value={siteName} onChange={(e) => setSiteName(e.target.value)} className={inputCls} /></div>
+                      <div><label className={labelCls} htmlFor="st-email">Support email</label><input id="st-email" type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} className={inputCls} /></div>
+                      <div><label className={labelCls} htmlFor="st-banner">Maintenance banner (empty = no banner)</label><input id="st-banner" value={banner} onChange={(e) => setBanner(e.target.value)} placeholder="e.g. Scheduled maintenance tonight 2–3 AM" className={inputCls} /></div>
+                    </div>
+                    <div className="flex flex-wrap gap-5 text-sm">
+                      <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={maintMode} onChange={(e) => setMaintMode(e.target.checked)} /> Maintenance mode</label>
+                      <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={allowListings} onChange={(e) => setAllowListings(e.target.checked)} /> Allow new listings</label>
+                    </div>
+                    <button type="submit" className={btnPrimary} disabled={busy === 'settings-save'}>{busy === 'settings-save' ? 'Saving…' : 'Save settings'}</button>
+                  </form>
+                )}
+              </div>
+              <div className="bf-card mt-4 rounded-2xl p-4">
+                <h2 className="font-semibold text-text">Featured listings</h2>
+                <p className="mt-1 text-[13px] text-dim">Featured listings get a ★ Featured badge in a rail on the homepage. Only live (approved) listings can be featured.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <select value={featPick} onChange={(e) => setFeatPick(e.target.value)} className="min-w-[260px] flex-1 rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-text outline-none focus:border-coral" aria-label="Pick a live listing to feature">
+                    <option value="">Pick a live listing…</option>
+                    {propsList.filter((p) => statusOf(p as ApiProperty) === 'approved').map((p) => <option key={`property-${p.id}`} value={p.id}>{p.title} — {p.city} (Property)</option>)}
+                    {prodsList.filter((m) => statusOf(m as ApiProduct) === 'approved').map((m) => <option key={`product-${m.id}`} value={m.id}>{m.title} — {m.city} (Marketplace)</option>)}
+                    {staysList.filter((s) => statusOf(s as ApiStay) === 'approved').map((s) => <option key={`stay-${s.id}`} value={s.id}>{s.name} — {s.city} (Stay)</option>)}
+                  </select>
+                  <button className={btnPrimary} disabled={!featPick || busy === 'feat-add'} onClick={() => run('feat-add', async () => { const ids = settings?.featuredListingIds ?? []; if (!ids.includes(featPick)) { await patchSettings({ featuredListingIds: [...ids, featPick] }); } setFeatPick(''); await refresh('Listing featured on the homepage.'); })}>{busy === 'feat-add' ? 'Adding…' : 'Feature it'}</button>
+                </div>
+                <ul className="mt-3 space-y-2 text-sm">
+                  {(settings?.featuredListingIds ?? []).length === 0 && <li className="text-dim">No featured listings yet.</li>}
+                  {(settings?.featuredListingIds ?? []).map((id) => {
+                    const p = propsList.find((x) => x.id === id);
+                    const m = prodsList.find((x) => x.id === id);
+                    const s = staysList.find((x) => x.id === id);
+                    const label = p ? `${p.title} (Property)` : m ? `${m.title} (Marketplace)` : s ? `${s.name} (Stay)` : `${id} (no longer listed)`;
+                    return (
+                      <li key={id} className="flex items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
+                        <span><strong>★</strong> {label}</span>
+                        <button className={btn} disabled={busy === `feat-rm-${id}`} onClick={() => run(`feat-rm-${id}`, async () => { await patchSettings({ featuredListingIds: (settings?.featuredListingIds ?? []).filter((x) => x !== id) }); await refresh('Listing removed from featured.'); })}>{busy === `feat-rm-${id}` ? '…' : 'Remove'}</button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </>
+          )}
+
+          {tab === 'Audit' && (
+            <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
+              <h2 className="px-4 pt-4 font-semibold text-text">Audit log</h2>
+              <p className="px-4 pt-1 text-[13px] text-dim">Every admin action, with timestamp and actor — recorded in the database as it happens.</p>
+              <div className="px-4 pt-3">
+                <input value={auditFilter} onChange={(e) => setAuditFilter(e.target.value)} placeholder="Filter by action, entity or detail…" className={inputCls} aria-label="Filter audit log" />
+              </div>
+              {audit.length === 0 ? <p className="p-4 text-sm text-dim">No audit entries yet — actions you take here (approve, hide, block, coupon, settings, broadcast…) will appear here.</p> : (
+                <table className="w-full min-w-[640px]">
+                  <thead><tr className="border-b border-line"><th className={th}>When</th><th className={th}>Actor</th><th className={th}>Action</th><th className={th}>Entity</th><th className={th}>Detail</th></tr></thead>
+                  <tbody>
+                    {audit.filter((a) => !auditFilter || `${a.action} ${a.entityType} ${a.entityId} ${a.detail ?? ''}`.toLowerCase().includes(auditFilter.toLowerCase())).map((a) => (
+                      <tr key={a.id} className="border-t border-line">
+                        <td className={td}>{new Date(a.createdAt).toLocaleString('en-IN')}</td>
+                        <td className={td}>{a.actor}</td>
+                        <td className={td}><strong>{a.action}</strong></td>
+                        <td className={td}>{a.entityType} {a.entityId}</td>
+                        <td className={td}>{a.detail ?? <span className="text-faint">—</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+          </>
           )}
         </div>
       </div>
