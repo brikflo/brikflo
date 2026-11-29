@@ -8,6 +8,7 @@ import { useMounted } from '@/lib/useMounted';
 import EmiCalculator from '@/components/EmiCalculator';
 import ContactForm from '@/components/ContactForm';
 import { PropertyCard } from '@/components/Cards';
+import ReviewsSection from '@/components/Reviews';
 
 
 export default function PropertyDetail({ params }: { params: { id: string } }) {
@@ -51,6 +52,7 @@ export default function PropertyDetail({ params }: { params: { id: string } }) {
             <iframe title={`Map of ${p.locality}, ${p.city}`} src={mapSrc} className="h-72 w-full border-0" loading="lazy" />
             <p className="bg-bgsoft px-4 py-2 text-xs text-faint">Map: © OpenStreetMap contributors — {p.locality}, {p.city}.</p>
           </div>
+          <div className="mt-8"><ReviewsSection itemId={p.id} itemType="property" seedCount={0} /></div>
           <h2 className="mt-8 text-xl font-bold">Similar listings</h2>
           <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{similar.map((s) => <PropertyCard key={s.id} p={s} />)}</div>
         </div>

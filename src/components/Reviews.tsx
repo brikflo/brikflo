@@ -1,0 +1,74 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { store, type Review } from '@/lib/store';
+
+export type SeedReview = { n: string; t: string; r: number };
+
+/** Reviews for a stay / property / product: seed reviews (if any) plus
+ * reviews visitors leave here, stored on this device. */
+export default function ReviewsSection({ itemId, itemType, seed = [], seedCount }: {
+  itemId: string;
+  itemType: Review['itemType'];
+  seed?: SeedReview[];
+  seedCount?: number;
+}) {
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [name, setName] = useState('');
+  const [rating, setRating] = useState(5);
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+  useEffect(() => { setReviews(store.getReviews(itemId)); }, [itemId]);
+
+  const all = [
+    ...seed.map((s) => ({ name: s.n, rating: s.r, text: s.t, date: '' })),
+    ...reviews,
+  ];
+  const total = (seedCount ?? seed.length) + reviews.length;
+  const avg = all.length > 0 ? (all.reduce((a, r) => a + r.rating, 0) / all.length).toFixed(1) : null;
+
+  const submit = () => {
+    if (!name.trim()) { setError('Please add your name.'); return; }
+    if (!text.trim()) { setError('Please write a few words about your experience.'); return; }
+    const r: Review = { itemId, itemType, name: name.trim(), rating, text: text.trim(), date: new Date().toISOString().slice(0, 10) };
+    store.addReview(r);
+    setReviews(store.getReviews(itemId));
+    setText('');
+    setError('');
+    setDone(true);
+  };
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h2 className="text-xl font-bold">Reviews</h2>
+        {avg && <span className="text-sm text-dim">★ {avg} average · {total.toLocaleString('en-IN')} review{total !== 1 ? 's' : ''}</span>}
+      </div>
+      <div className="mt-4 space-y-3">
+        {all.length === 0 && <p className="text-sm text-dim">No reviews yet — be the first to share your experience.</p>}
+        {all.map((v, i) => (
+          <div key={`${v.name}-${i}`} className="rounded-2xl border border-line p-4">
+            <p className="font-semibold">{v.name} <span className="text-brand">{'★'.repeat(v.rating)}{'☆'.repeat(5 - v.rating)}</span>{v.date ? <span className="ml-2 text-xs font-normal text-faint">{v.date}</span> : null}</p>
+            <p className="mt-1 text-sm text-dim">{v.text}</p>
+          </div>
+        ))}
+      </div>
+      <div className="bf-card mt-4 rounded-2xl p-4">
+        <h3 className="font-semibold">Write a review</h3>
+        <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" className="rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" />
+          <div className="flex items-center gap-1" role="radiogroup" aria-label="Rating">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={rating === n} onClick={() => setRating(n)} className={`text-2xl leading-none ${n <= rating ? 'text-coral' : 'text-line'}`} aria-label={`${n} star${n > 1 ? 's' : ''}`}>★</button>
+            ))}
+          </div>
+        </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="How was your stay / this place / this item?" aria-label="Your review" className="mt-3 w-full rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" />
+        {error && <p className="mt-2 text-sm font-semibold text-red-600">{error}</p>}
+        {done && <p className="bf-fade-up mt-2 rounded-xl bg-green-50 p-3 text-sm text-green-800">Thanks — your review is live on this device.</p>}
+        <button onClick={submit} className="bf-btn-3d mt-3 rounded-xl px-5 py-2.5 text-sm font-bold text-white">Submit review</button>
+        <p className="mt-2 text-xs text-faint">Demo: reviews are stored only in this browser until a backend exists.</p>
+      </div>
+    </div>
+  );
+}

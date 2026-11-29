@@ -74,6 +74,8 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
   const [offers, setOffers] = useState<ReturnType<typeof store.getOffers>>([]);
   const [enquiries, setEnquiries] = useState<ReturnType<typeof store.getEnquiries>>([]);
   const [myListings, setMyListings] = useState<ReturnType<typeof store.getListings>>([]);
+  const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
+  const [stayPrices, setStayPrices] = useState<Record<string, string>>({});
   const [dashSearch, setDashSearch] = useState('');
   const [cancelMsg, setCancelMsg] = useState('');
   useEffect(() => {
@@ -81,6 +83,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
     setOffers(store.getOffers());
     setEnquiries(store.getEnquiries());
     setMyListings(store.getListings());
+    setMyStays(store.getMyStays());
   }, []);
   const [adminMsg, setAdminMsg] = useState('');
   if (!meta) notFound();
@@ -99,7 +102,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
   const userRows: [string, string, string][] = params.role === 'user'
     ? [
         ...bookings.map((b): [string, string, string] => [`${b.stay}, ${b.city}`, `Booking · ${b.code}`, 'Confirmed']),
-        ...offers.map((o): [string, string, string] => [o.title, `Offer ${inr(o.amount)}`, 'Sent']),
+        ...offers.map((o): [string, string, string] => [o.title, `Offer ${inr(o.amount)}`, o.status === 'Countered' ? `Countered ${inr(o.counter || o.amount)}` : (o.status || 'Sent')]),
         ...enquiries.map((e): [string, string, string] => [e.item, `Visit enquiry · ${e.date}`, 'Requested']),
         ...meta.rows,
       ].slice(0, 6)
@@ -207,6 +210,74 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
             <div className="bf-card mt-4 rounded-2xl p-4">
               <h2 className="font-semibold text-text">Segment GMV share</h2>
               <div className="mt-4"><BarChart data={[['Properties', 46], ['Marketplace', 31], ['Stays', 23]]} /></div>
+            </div>
+          )}
+
+          {params.role === 'host' && (
+            <div className="bf-card mt-4 rounded-2xl p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-text">My stays</h2>
+                <Link href="/stays/host" className="bf-btn-3d rounded-xl px-4 py-2 text-sm font-bold text-white">+ List a stay — FREE</Link>
+              </div>
+              {myStays.length === 0 ? (
+                <p className="mt-3 text-sm text-dim">No stays listed yet in this browser. List your first stay — it appears in Stays, on the homepage and in search.</p>
+              ) : (
+                <ul className="mt-3 space-y-3 text-sm">
+                  {myStays.map((s) => (
+                    <li key={s.id} className="rounded-xl bg-bgsoft p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span><Link href={`/stays/${s.id}`} className="font-semibold text-coral hover:underline">{s.name}</Link> · {s.city} · {s.type}</span>
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${s.available ? 'bg-coral/10 text-coral' : 'bg-amber-100 text-amber-800'}`}>{s.available ? 'Live' : 'Paused'}</span>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <label className="text-xs text-faint">Price / night ₹
+                          <input type="number" min={1} value={stayPrices[s.id] ?? String(s.price)} onChange={(e) => setStayPrices((m) => ({ ...m, [s.id]: e.target.value }))} className="ml-1 w-24 rounded border border-line bg-white px-2 py-1 text-sm text-text" />
+                        </label>
+                        <button onClick={() => { const v = +(stayPrices[s.id] ?? s.price); if (v > 0) { store.updateMyStay(s.id, { price: v, rooms: s.rooms.map((r, i) => (i === 0 ? { ...r, price: v } : r)) }); setMyStays(store.getMyStays()); } }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Save price</button>
+                        <button onClick={() => { store.updateMyStay(s.id, { available: !s.available }); setMyStays(store.getMyStays()); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">{s.available ? 'Pause bookings' : 'Resume bookings'}</button>
+                        <button onClick={() => { store.removeMyStay(s.id); setMyStays(store.getMyStays()); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100">Remove</button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-3 text-[13px] text-dim">Rooms on your stay follow the first room's price. Availability pauses bookings instantly across the site.</p>
+            </div>
+          )}
+
+          {params.role === 'seller' && (
+            <div className="bf-card mt-4 rounded-2xl p-4">
+              <h2 className="font-semibold text-text">Offers received</h2>
+              <p className="mt-1 text-[13px] text-dim">Offers buyers sent on marketplace items in this browser. Accept, decline, or counter with your price.</p>
+              {offers.length === 0 ? (
+                <p className="mt-3 text-sm text-dim">No offers yet. When a buyer makes an offer on any item, it appears here.</p>
+              ) : (
+                <ul className="mt-3 space-y-3 text-sm">
+                  {offers.map((o) => {
+                    const status = o.status || 'Sent';
+                    return (
+                      <li key={o.productId + o.date} className="rounded-xl bg-bgsoft p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span><Link href={`/marketplace/${o.productId}`} className="font-semibold text-coral hover:underline">{o.title}</Link> · offer {inr(o.amount)} · {o.date}</span>
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status === 'Accepted' ? 'bg-green-100 text-green-800' : status === 'Declined' ? 'bg-surface2 text-dim' : status === 'Countered' ? 'bg-amber-100 text-amber-800' : 'bg-coral/10 text-coral'}`}>{status === 'Countered' ? `Countered ${inr(o.counter || o.amount)}` : status}</span>
+                        </div>
+                        {status === 'Sent' && (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <button onClick={() => { store.updateOffer(o.productId, o.date, { status: 'Accepted' }); setOffers(store.getOffers()); }} className="rounded-full bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700">Accept {inr(o.amount)}</button>
+                            <button onClick={() => { store.updateOffer(o.productId, o.date, { status: 'Declined' }); setOffers(store.getOffers()); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Decline</button>
+                            <span className="flex items-center gap-1 text-xs text-faint">Counter ₹
+                              <input type="number" min={1} id={`counter-${o.productId}-${o.date}`} placeholder={String(o.amount)} className="w-24 rounded border border-line bg-white px-2 py-1 text-sm text-text" />
+                              <button onClick={() => { const el = document.getElementById(`counter-${o.productId}-${o.date}`) as HTMLInputElement | null; const v = +(el?.value || 0); if (v > 0) { store.updateOffer(o.productId, o.date, { status: 'Countered', counter: v }); setOffers(store.getOffers()); } }} className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral">Send counter</button>
+                            </span>
+                          </div>
+                        )}
+                        {status === 'Countered' && <p className="mt-2 text-xs text-dim">Waiting on the buyer — they can accept your counter of {inr(o.counter || o.amount)} from the product page.</p>}
+                        {status === 'Accepted' && <p className="mt-2 text-xs text-green-800">Deal agreed at {inr(o.amount)} — chat with the buyer to arrange handover.</p>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           )}
 

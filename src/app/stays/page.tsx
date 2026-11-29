@@ -28,20 +28,26 @@ export default function StaysPage() {
   }, []);
   const [type, setType] = useState('All');
   const [maxPrice, setMaxPrice] = useState(20000);
+  const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
   const searchRef = useRef<HTMLInputElement>(null);
-  const list = useMemo(() => STAYS.filter((s) => {
+  useEffect(() => { setMyStays(store.getMyStays()); }, [mounted]);
+  const list = useMemo(() => [...myStays, ...STAYS].filter((s) => {
     if (mounted && store.isHidden('stay', s.id)) return false;
+    if ('available' in s && !s.available) return false;
     if (q && !`${s.name} ${s.city} ${s.area}`.toLowerCase().includes(q.toLowerCase())) return false;
     if (homeCity && s.city !== homeCity) return false;
     if (type !== 'All' && s.type !== type) return false;
     if (s.price > maxPrice) return false;
     return true;
-  }), [q, homeCity, type, maxPrice, mounted]);
+  }), [q, homeCity, type, maxPrice, mounted, myStays]);
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
       <h1 className="mt-3 font-display text-3xl font-extrabold text-text">Stays</h1>
-      <p className="mt-1 text-[15px] text-dim">Hotels, homestays, resorts and vacation rentals across India.</p>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[15px] text-dim">Hotels, homestays, resorts and vacation rentals across India.</p>
+        <Link href="/stays/host" className="bf-btn-3d rounded-xl px-4 py-2.5 text-sm font-bold text-white">+ List your stay — FREE</Link>
+      </div>
 
       <div className="bf-card mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
         <p className="text-sm text-dim">

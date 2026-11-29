@@ -1,11 +1,14 @@
 // Client-side persistence for the demo build: everything lives in localStorage.
 // No backend, no paid service — this matches the existing saved-items pattern.
-import type { Product, Property } from './data';
+import type { Product, Property, Stay } from './data';
 
 export type UserListing = Product & { mine: true };
 export type MyProperty = Property & { mine: true };
+export type MyStay = Stay & { mine: true; available: boolean };
+export type OfferStatus = 'Sent' | 'Accepted' | 'Declined' | 'Countered';
+export type Review = { itemId: string; itemType: 'stay' | 'property' | 'product'; name: string; rating: number; text: string; date: string };
 export type Booking = { code: string; stay: string; city: string; room: string; nights: number; guests: number; total: number; method: string; date: string };
-export type Offer = { productId: string; title: string; amount: number; seller: string; date: string };
+export type Offer = { productId: string; title: string; amount: number; seller: string; date: string; status?: OfferStatus; counter?: number };
 export type Enquiry = { kind: 'visit' | 'contact'; item: string; name: string; phone: string; date: string };
 export type Report = { productId: string; title: string; reason: string; date: string };
 export type AuthState = { role: string; method: 'phone' | 'email' | 'google'; kycFile?: string };
@@ -29,13 +32,22 @@ export const store = {
   addMyProperty: (p: MyProperty) => { const all = store.getMyProperties(); all.unshift(p); write('brikflo-my-properties', all); },
   removeMyProperty: (id: string) => write('brikflo-my-properties', store.getMyProperties().filter((p) => p.id !== id)),
 
+  getMyStays: (): MyStay[] => read<MyStay[]>('brikflo-my-stays', []),
+  addMyStay: (s: MyStay) => { const all = store.getMyStays(); all.unshift(s); write('brikflo-my-stays', all); },
+  removeMyStay: (id: string) => write('brikflo-my-stays', store.getMyStays().filter((s) => s.id !== id)),
+  updateMyStay: (id: string, patch: Partial<MyStay>) => write('brikflo-my-stays', store.getMyStays().map((s) => (s.id === id ? { ...s, ...patch } : s))),
+
+  getReviews: (itemId: string): Review[] => read<Review[]>('brikflo-reviews', []).filter((r) => r.itemId === itemId),
+  addReview: (r: Review) => { const all = read<Review[]>('brikflo-reviews', []); all.unshift(r); write('brikflo-reviews', all); },
+
   getBookings: (): Booking[] => read<Booking[]>('brikflo-bookings', []),
   addBooking: (b: Booking) => { const all = store.getBookings(); all.unshift(b); write('brikflo-bookings', all); },
   removeBooking: (code: string) => write('brikflo-bookings', store.getBookings().filter((b) => b.code !== code)),
 
   getOffers: (): Offer[] => read<Offer[]>('brikflo-offers', []),
-  addOffer: (o: Offer) => { const all = store.getOffers(); all.unshift(o); write('brikflo-offers', all); },
+  addOffer: (o: Offer) => { const all = store.getOffers(); all.unshift({ ...o, status: 'Sent' }); write('brikflo-offers', all); },
   removeOffer: (productId: string, date: string) => write('brikflo-offers', store.getOffers().filter((o) => !(o.productId === productId && o.date === date))),
+  updateOffer: (productId: string, date: string, patch: Partial<Offer>) => write('brikflo-offers', store.getOffers().map((o) => (o.productId === productId && o.date === date ? { ...o, ...patch } : o))),
 
   getEnquiries: (): Enquiry[] => read<Enquiry[]>('brikflo-enquiries', []),
   addEnquiry: (e: Enquiry) => { const all = store.getEnquiries(); all.unshift(e); write('brikflo-enquiries', all); },

@@ -46,6 +46,7 @@ export default function AdminPortal() {
   const [reports, setReports] = useState<ReturnType<typeof store.getReports>>([]);
   const [myListings, setMyListings] = useState<ReturnType<typeof store.getListings>>([]);
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
+  const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
   const [auth, setAuth] = useState<ReturnType<typeof store.getAuth>>(null);
 
   const loadAll = () => {
@@ -59,6 +60,7 @@ export default function AdminPortal() {
     setReports(store.getReports());
     setMyListings(store.getListings());
     setMyProps(store.getMyProperties());
+    setMyStays(store.getMyStays());
     setAuth(store.getAuth());
   };
   useEffect(() => { setAuthed(store.isAdmin()); loadAll(); }, []);
@@ -97,7 +99,7 @@ export default function AdminPortal() {
   const kpis: [string, string][] = [
     ['Properties live', `${PROPERTIES.length + myProps.length - hiddenProps.length} / ${PROPERTIES.length + myProps.length}`],
     ['Marketplace live', `${PRODUCTS.length + myListings.length - hiddenProds.length} / ${PRODUCTS.length + myListings.length}`],
-    ['Stays live', `${STAYS.length - hiddenStays.length} / ${STAYS.length}`],
+    ['Stays live', `${STAYS.length + myStays.length - hiddenStays.length} / ${STAYS.length + myStays.length}`],
     ['Bookings', String(bookings.length)],
     ['Offers', String(offers.length)],
     ['Enquiries', String(enquiries.length)],
@@ -256,19 +258,23 @@ export default function AdminPortal() {
               <table className="w-full min-w-[640px]">
                 <thead><tr className="border-b border-line"><th className={th}>Stay</th><th className={th}>City</th><th className={th}>Type</th><th className={th}>Price / night</th><th className={th}>Rating</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
                 <tbody>
-                  {STAYS.filter((s) => match(`${s.name} ${s.city} ${s.area}`)).map((s) => {
+                  {[...myStays, ...STAYS].filter((s) => match(`${s.name} ${s.city} ${s.area}`)).map((s) => {
                     const hidden = hiddenStays.includes(s.id);
+                    const mine = 'mine' in s && s.mine;
+                    const paused = 'available' in s && !s.available;
                     return (
                       <tr key={s.id} className="border-t border-line">
-                        <td className={td}><Link href={`/stays/${s.id}`} className="font-semibold text-coral hover:underline">{s.name}</Link><span className="block text-xs text-faint">{s.area}</span></td>
+                        <td className={td}><Link href={`/stays/${s.id}`} className="font-semibold text-coral hover:underline">{s.name}</Link><span className="block text-xs text-faint">{s.area}{mine ? ' · Your listing' : ''}</span></td>
                         <td className={td}>{s.city}</td>
                         <td className={td}>{s.type}</td>
                         <td className={td}>{inr(s.price)}</td>
                         <td className={td}>{s.rating} ★ ({s.reviews})</td>
-                        <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : 'Live'}</span></td>
-                        <td className={td}>{hidden
+                        <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : paused ? 'bg-amber-100 text-amber-800' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : paused ? 'Paused by host' : 'Live'}</span></td>
+                        <td className={td}><div className="flex gap-2">{hidden
                           ? <button className={btn} onClick={() => { store.unhideItem('stay', s.id); refresh(`"${s.name}" is live again.`); }}>Show</button>
-                          : <button className={btn} onClick={() => { store.hideItem('stay', s.id); refresh(`"${s.name}" is now hidden from the whole site.`); }}>Hide</button>}</td>
+                          : <button className={btn} onClick={() => { store.hideItem('stay', s.id); refresh(`"${s.name}" is now hidden from the whole site.`); }}>Hide</button>}
+                          {mine && <button className={btnDanger} onClick={() => { store.removeMyStay(s.id); refresh(`"${s.name}" removed permanently.`); }}>Remove</button>}
+                        </div></td>
                       </tr>
                     );
                   })}
@@ -306,7 +312,7 @@ export default function AdminPortal() {
                 <h2 className="px-4 pt-4 font-semibold text-text">Offers</h2>
                 {offers.length === 0 ? <p className="p-4 text-sm text-dim">No offers yet in this browser.</p> : (
                   <table className="w-full min-w-[560px]">
-                    <thead><tr className="border-b border-line"><th className={th}>Item</th><th className={th}>Amount</th><th className={th}>Seller</th><th className={th}>Date</th><th className={th}>Action</th></tr></thead>
+                    <thead><tr className="border-b border-line"><th className={th}>Item</th><th className={th}>Amount</th><th className={th}>Seller</th><th className={th}>Date</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
                     <tbody>
                       {offers.filter((o) => match(o.title)).map((o) => (
                         <tr key={o.productId + o.date} className="border-t border-line">
@@ -314,6 +320,7 @@ export default function AdminPortal() {
                           <td className={td}>{inr(o.amount)}</td>
                           <td className={td}>{o.seller}</td>
                           <td className={td}>{o.date}</td>
+                          <td className={td}>{o.status === 'Countered' ? `Countered ${inr(o.counter || o.amount)}` : (o.status || 'Sent')}</td>
                           <td className={td}><button className={btnDanger} onClick={() => { store.removeOffer(o.productId, o.date); refresh('Offer removed.'); }}>Remove</button></td>
                         </tr>
                       ))}

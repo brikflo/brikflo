@@ -147,16 +147,18 @@ export default function HomePage() {
   const [hiddenStays, setHiddenStays] = useState<string[]>([]);
   const [hiddenBlog, setHiddenBlog] = useState<string[]>([]);
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
+  const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
   useEffect(() => {
     setHiddenProps(store.getHidden('property'));
     setHiddenProds(store.getHidden('product'));
     setHiddenStays(store.getHidden('stay'));
     setHiddenBlog(store.getHidden('blog'));
     setMyProps(store.getMyProperties());
+    setMyStays(store.getMyStays());
   }, [mounted]);
   const visibleProps = [...myProps, ...PROPERTIES].filter((p) => !hiddenProps.includes(p.id));
   const visibleProds = PRODUCTS.filter((m) => !hiddenProds.includes(m.id));
-  const visibleStays = STAYS.filter((s) => !hiddenStays.includes(s.id));
+  const visibleStays = [...myStays.filter((s) => s.available), ...STAYS].filter((s) => !hiddenStays.includes(s.id));
   const visibleBlog = BLOG_POSTS.filter((b) => !hiddenBlog.includes(b.id));
 
   const copy = HERO_COPY[segment];

@@ -12,11 +12,12 @@ export default function WishlistPage() {
   const mounted = useMounted();
   const [myAds, setMyAds] = useState(() => [] as ReturnType<typeof store.getListings>);
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
-  useEffect(() => { setMyAds(store.getListings()); setMyProps(store.getMyProperties()); }, [mounted]);
+  const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
+  useEffect(() => { setMyAds(store.getListings()); setMyProps(store.getMyProperties()); setMyStays(store.getMyStays()); }, [mounted]);
   const isHidden = (kind: string, id: string) => mounted && store.isHidden(kind, id);
   const props = [...myProps, ...PROPERTIES].filter((p) => saved.includes(p.id) && !isHidden('property', p.id));
   const prods = PRODUCTS.filter((m) => saved.includes(m.id) && !isHidden('product', m.id));
-  const stays = STAYS.filter((s) => saved.includes(s.id) && !isHidden('stay', s.id));
+  const stays = [...myStays, ...STAYS].filter((s) => saved.includes(s.id) && !isHidden('stay', s.id));
   const ads = myAds.filter((m) => saved.includes(m.id));
   const empty = props.length + prods.length + stays.length + ads.length === 0;
   return (
