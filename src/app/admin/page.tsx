@@ -36,7 +36,7 @@ function BarChart({ data }: { data: [string, number][] }) {
       {data.map(([label, v]) => (
         <div key={label} className="flex items-center gap-3">
           <span className="w-24 text-xs text-faint">{label}</span>
-          <div className="h-6 flex-1 overflow-hidden rounded bg-surface2"><div className="h-full rounded bg-coral" style={{ width: `${Math.round((v / max) * 100)}%` }} /></div>
+          <div className="h-6 flex-1 overflow-hidden rounded bg-surface2"><div className="h-full rounded bg-gradient-to-r from-coral-dark via-coral to-[#ff5a5a] shadow-[0_2px_8px_rgba(217,35,35,0.45)]" style={{ width: `${Math.round((v / max) * 100)}%` }} /></div>
           <span className="w-10 text-right text-sm font-semibold text-text">{v}</span>
         </div>
       ))}
@@ -347,7 +347,7 @@ export default function AdminPortal() {
 
         <div className="min-w-0">
           {searching ? (
-            <div className="bf-card mt-4 rounded-2xl p-4">
+            <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
               <h2 className="font-semibold text-text">Search results for “{gq.trim()}” {gResults ? `(${gTotal})` : ''}</h2>
               <button className={btn + ' mt-2'} onClick={() => { setGq(''); setGResults(null); }}>Clear search</button>
               {!gResults ? <p className="mt-3 text-sm text-dim">{gSearching ? 'Searching…' : 'No results — or the API is unreachable.'}</p> : gTotal === 0 ? (
@@ -380,7 +380,7 @@ export default function AdminPortal() {
                 ))}
               </div>
               <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                <div className="bf-card rounded-2xl p-4">
+                <div className="bf-card bf-lift rounded-2xl p-4">
                   <h2 className="font-semibold text-text">Live listings by segment</h2>
                   <div className="mt-4"><BarChart data={[['Properties', propsList.filter((p) => !isHidden('property', p.id, (p as ApiProperty).status)).length], ['Marketplace', prodsList.filter((p) => !isHidden('product', p.id, (p as ApiProduct).status)).length], ['Stays', staysList.filter((s) => !isHidden('stay', s.id, (s as ApiStay).status)).length], ['Blog posts', blogList.filter((b) => !isHidden('blog', b.id, (b as ApiBlogPost).status)).length]]} /></div>
                   {stats && (
@@ -393,7 +393,7 @@ export default function AdminPortal() {
                     </div>
                   )}
                 </div>
-                <div className="bf-card rounded-2xl p-4">
+                <div className="bf-card bf-lift rounded-2xl p-4">
                   <h2 className="font-semibold text-text">Latest activity</h2>
                   {bookings.length + offers.length + enquiries.length === 0 && <p className="mt-3 text-sm text-dim">No bookings, offers or enquiries yet. They appear here the moment a visitor makes one.</p>}
                   <ul className="mt-3 space-y-2 text-sm">
@@ -426,7 +426,7 @@ export default function AdminPortal() {
                 </div>
               </div>
               {audit.length > 0 && (
-                <div className="bf-card mt-4 rounded-2xl p-4">
+                <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
                   <h2 className="font-semibold text-text">Recent admin activity</h2>
                   <ul className="mt-3 space-y-2 text-sm">
                     {audit.slice(0, 8).map((a) => (
@@ -460,12 +460,12 @@ export default function AdminPortal() {
                     ))}
                   </div>
                   <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                    <div className="bf-card rounded-2xl p-4">
+                    <div className="bf-card bf-lift rounded-2xl p-4">
                       <h2 className="font-semibold text-text">Bookings — last 14 days</h2>
                       <p className="text-xs text-faint">Confirmed bookings per day, from real booking rows.</p>
                       <div className="mt-4"><BarChart data={stats.trend.map((t) => [t.date.slice(5), t.bookings])} /></div>
                     </div>
-                    <div className="bf-card rounded-2xl p-4">
+                    <div className="bf-card bf-lift rounded-2xl p-4">
                       <h2 className="font-semibold text-text">Revenue — last 14 days</h2>
                       <p className="text-xs text-faint">Confirmed booking revenue per day.</p>
                       <ul className="mt-4 space-y-2 text-sm">
@@ -477,11 +477,11 @@ export default function AdminPortal() {
                     </div>
                   </div>
                   <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                    <div className="bf-card rounded-2xl p-4">
+                    <div className="bf-card bf-lift rounded-2xl p-4">
                       <h2 className="font-semibold text-text">Top property cities</h2>
                       <div className="mt-4"><BarChart data={stats.topCities.map((t) => [t.city, t.count])} /></div>
                     </div>
-                    <div className="bf-card rounded-2xl p-4">
+                    <div className="bf-card bf-lift rounded-2xl p-4">
                       <h2 className="font-semibold text-text">Top marketplace categories</h2>
                       <div className="mt-4"><BarChart data={stats.topCategories.map((t) => [t.category, t.count])} /></div>
                       <h2 className="mt-6 font-semibold text-text">Top stay cities</h2>
@@ -495,7 +495,7 @@ export default function AdminPortal() {
           )}
 
           {tab === 'Approvals' && (
-            <div className="bf-card mt-4 rounded-2xl p-4">
+            <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
               <h2 className="font-semibold text-text">Pending review ({pendingTotal})</h2>
               <p className="mt-1 text-[13px] text-dim">New user posts land here and stay hidden from the public site until approved. Approve puts a listing live; Reject keeps it hidden permanently.</p>
               {pendingTotal === 0 ? <p className="mt-4 text-sm text-dim">Nothing waiting — every listing is reviewed.</p> : (
@@ -855,7 +855,7 @@ export default function AdminPortal() {
 
           {tab === 'Coupons' && (
             <>
-              <div className="bf-card mt-4 rounded-2xl p-4">
+              <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
                 <h2 className="font-semibold text-text">Create a coupon</h2>
                 <form className="mt-3 grid gap-3 sm:grid-cols-[1fr_120px_1fr_auto]" onSubmit={(e) => { e.preventDefault(); if (!newCode.trim() || !(+newPct > 0)) return; run('coupon-create', async () => { await createCoupon(newCode.trim().toUpperCase(), Math.round(+newPct), newDesc.trim() || undefined); setNewCode(''); setNewPct(''); setNewDesc(''); await refresh(`Coupon ${newCode.trim().toUpperCase()} created.`); }); }}>
                   <div><label className={labelCls} htmlFor="cp-code">Code</label><input id="cp-code" value={newCode} onChange={(e) => setNewCode(e.target.value.toUpperCase())} placeholder="e.g. FESTIVE20" className={inputCls} /></div>
@@ -912,7 +912,7 @@ export default function AdminPortal() {
 
           {tab === 'Notifications' && (
             <>
-              <div className="bf-card mt-4 rounded-2xl p-4">
+              <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
                 <h2 className="font-semibold text-text">Broadcast a notice</h2>
                 <p className="mt-1 text-[13px] text-dim">Sent to every user — it appears on the notifications page and lights up the header bell.</p>
                 <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); if (!bcTitle.trim()) return; run('bc-send', async () => { await broadcastNotification(bcTitle.trim(), bcBody.trim()); setBcTitle(''); setBcBody(''); await refresh('Notice broadcast to all users.'); }); }}>
@@ -921,7 +921,7 @@ export default function AdminPortal() {
                   <button type="submit" className={btnPrimary} disabled={busy === 'bc-send'}>{busy === 'bc-send' ? 'Sending…' : 'Broadcast to all users'}</button>
                 </form>
               </div>
-              <div className="bf-card mt-4 rounded-2xl p-4">
+              <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
                 <h2 className="font-semibold text-text">Recent notices</h2>
                 {!notifs ? <p className="mt-3 text-sm text-dim">Notifications need the API — it is unreachable right now.</p> : notifs.length === 0 ? <p className="mt-3 text-sm text-dim">No notices yet.</p> : (
                   <ul className="mt-3 space-y-2 text-sm">
@@ -939,7 +939,7 @@ export default function AdminPortal() {
 
           {tab === 'Settings' && (
             <>
-              <div className="bf-card mt-4 rounded-2xl p-4">
+              <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
                 <h2 className="font-semibold text-text">Platform settings</h2>
                 <p className="mt-1 text-[13px] text-dim">Saved to the database and applied across the site — the platform fee shows in checkout totals, the banner shows on the homepage when set.</p>
                 {!settings ? <p className="mt-3 text-sm text-dim">Settings need the API — it is unreachable right now.</p> : (
@@ -958,7 +958,7 @@ export default function AdminPortal() {
                   </form>
                 )}
               </div>
-              <div className="bf-card mt-4 rounded-2xl p-4">
+              <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
                 <h2 className="font-semibold text-text">Featured listings</h2>
                 <p className="mt-1 text-[13px] text-dim">Featured listings get a ★ Featured badge in a rail on the homepage. Only live (approved) listings can be featured.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
