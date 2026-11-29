@@ -21,8 +21,8 @@ export function Rail({ children, label }: { children: React.ReactNode; label: st
   const ref = useRef<HTMLDivElement>(null);
   const scroll = (dir: number) => ref.current?.scrollBy({ left: dir * 340, behavior: 'smooth' });
   return (
-    <div className="relative">
-      <div className="absolute -top-14 right-0 hidden gap-2 sm:flex" aria-label={`${label} navigation`}>
+    <div>
+      <div className="mb-3 hidden justify-end gap-2 sm:flex" aria-label={`${label} navigation`}>
         <button onClick={() => scroll(-1)} aria-label={`Scroll ${label} left`} className="bf-card flex h-9 w-9 items-center justify-center text-text hover:shadow-lift">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m15 18-6-6 6-6" /></svg>
         </button>

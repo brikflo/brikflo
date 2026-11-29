@@ -1,5 +1,8 @@
+'use client';
+import { useState } from 'react';
 import Link from 'next/link';
 import { BLOG_POSTS } from '@/lib/data';
+import { store } from '@/lib/store';
 
 const BLOG_IMG: Record<string, string> = {
   b1: 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=800&q=80',
@@ -9,13 +12,15 @@ const BLOG_IMG: Record<string, string> = {
 };
 
 export default function BlogPage() {
+  const [hidden] = useState(() => store.getHidden('blog'));
+  const posts = BLOG_POSTS.filter((b) => !hidden.includes(b.id));
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
       <h1 className="mt-3 font-display text-3xl font-extrabold text-text">Brikflo Blog</h1>
       <p className="mt-1 text-[15px] text-dim">Guides for buyers, sellers and travellers.</p>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
-        {BLOG_POSTS.map((b) => (
+        {posts.map((b) => (
           <Link key={b.id} href={`/blog/${b.id}`} className="bf-card group block overflow-hidden transition hover:-translate-y-1 hover:shadow-lift">
             <div className="h-44 overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}

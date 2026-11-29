@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PROPERTIES, PRODUCTS, STAYS, CITIES, BLOG_POSTS } from '@/lib/data';
+import { store } from '@/lib/store';
 import { PropertyCard, ProductCard, StayCard } from '@/components/Cards';
 import { Rail, SectionHead } from '@/components/Rail';
 
@@ -140,6 +141,12 @@ export default function HomePage() {
   const [checkOut, setCheckOut] = useState('2026-12-27');
   const [guests, setGuests] = useState(2);
   const [allCats, setAllCats] = useState(false);
+  const [hiddenProps] = useState(() => store.getHidden('property'));
+  const [hiddenProds] = useState(() => store.getHidden('product'));
+  const [hiddenStays] = useState(() => store.getHidden('stay'));
+  const visibleProps = PROPERTIES.filter((p) => !hiddenProps.includes(p.id));
+  const visibleProds = PRODUCTS.filter((m) => !hiddenProds.includes(m.id));
+  const visibleStays = STAYS.filter((s) => !hiddenStays.includes(s.id));
 
   const copy = HERO_COPY[segment];
 
@@ -302,7 +309,7 @@ export default function HomePage() {
       <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12">
         <SectionHead kicker="Properties" title="Featured homes this week" sub="RERA-verified projects and owner-listed homes, refreshed daily." actionLabel="View all properties" actionHref="/properties" />
         <Rail label="Featured homes">
-          {PROPERTIES.slice(0, 8).map((p) => <PropertyCard key={p.id} p={p} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
+          {visibleProps.slice(0, 8).map((p) => <PropertyCard key={p.id} p={p} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
         </Rail>
       </section>
 
@@ -330,7 +337,7 @@ export default function HomePage() {
       <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
         <SectionHead kicker="Marketplace" title="Fresh finds near you" sub="Pre-loved and new, from KYC-verified sellers in your city." actionLabel="View all" actionHref="/marketplace" />
         <Rail label="Marketplace picks">
-          {PRODUCTS.slice(0, 8).map((m) => <ProductCard key={m.id} m={m} className="w-[240px] shrink-0 snap-start sm:w-[264px]" />)}
+          {visibleProds.slice(0, 8).map((m) => <ProductCard key={m.id} m={m} className="w-[240px] shrink-0 snap-start sm:w-[264px]" />)}
         </Rail>
       </section>
 
@@ -364,7 +371,7 @@ export default function HomePage() {
       <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
         <SectionHead kicker="Stays" title="Stays travellers keep rebooking" sub="Transparent per-night pricing — taxes shown upfront, always." actionLabel="View all stays" actionHref="/stays" />
         <Rail label="Trending stays">
-          {STAYS.map((s) => <StayCard key={s.id} s={s} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
+          {visibleStays.map((s) => <StayCard key={s.id} s={s} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
         </Rail>
       </section>
 

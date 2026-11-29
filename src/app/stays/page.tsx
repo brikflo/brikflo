@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { STAYS } from '@/lib/data';
 import { StayCard } from '@/components/Cards';
+import { store } from '@/lib/store';
 
 export default function StaysPage() {
   const [q, setQ] = useState('');
@@ -18,6 +19,7 @@ export default function StaysPage() {
   const [maxPrice, setMaxPrice] = useState(20000);
   const searchRef = useRef<HTMLInputElement>(null);
   const list = useMemo(() => STAYS.filter((s) => {
+    if (store.isHidden('stay', s.id)) return false;
     if (q && !`${s.name} ${s.city} ${s.area}`.toLowerCase().includes(q.toLowerCase())) return false;
     if (homeCity && s.city !== homeCity) return false;
     if (type !== 'All' && s.type !== type) return false;

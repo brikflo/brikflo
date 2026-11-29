@@ -25,12 +25,25 @@ export const store = {
 
   getBookings: (): Booking[] => read<Booking[]>('brikflo-bookings', []),
   addBooking: (b: Booking) => { const all = store.getBookings(); all.unshift(b); write('brikflo-bookings', all); },
+  removeBooking: (code: string) => write('brikflo-bookings', store.getBookings().filter((b) => b.code !== code)),
 
   getOffers: (): Offer[] => read<Offer[]>('brikflo-offers', []),
   addOffer: (o: Offer) => { const all = store.getOffers(); all.unshift(o); write('brikflo-offers', all); },
+  removeOffer: (productId: string, date: string) => write('brikflo-offers', store.getOffers().filter((o) => !(o.productId === productId && o.date === date))),
 
   getEnquiries: (): Enquiry[] => read<Enquiry[]>('brikflo-enquiries', []),
   addEnquiry: (e: Enquiry) => { const all = store.getEnquiries(); all.unshift(e); write('brikflo-enquiries', all); },
+  removeEnquiry: (item: string, date: string) => write('brikflo-enquiries', store.getEnquiries().filter((e) => !(e.item === item && e.date === date))),
+
+  // Admin: hidden listings — hidden items disappear from every public page in this browser.
+  getHidden: (kind: string): string[] => read<string[]>(`brikflo-hidden-${kind}`, []),
+  isHidden: (kind: string, id: string) => store.getHidden(kind).includes(id),
+  hideItem: (kind: string, id: string) => { const all = store.getHidden(kind); if (!all.includes(id)) write(`brikflo-hidden-${kind}`, [...all, id]); },
+  unhideItem: (kind: string, id: string) => write(`brikflo-hidden-${kind}`, store.getHidden(kind).filter((x) => x !== id)),
+
+  // Admin session (demo gate — no backend, so this only guards the panel in this browser).
+  isAdmin: (): boolean => read<boolean>('brikflo-admin', false),
+  setAdmin: (v: boolean) => write('brikflo-admin', v),
 
   getAuth: (): AuthState | null => read<AuthState | null>('brikflo-auth', null),
   setAuth: (a: AuthState) => write('brikflo-auth', a),

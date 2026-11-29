@@ -25,6 +25,7 @@ export default function MarketplacePage() {
   const all = useMemo(() => [...mine, ...PRODUCTS], [mine]);
   const list = useMemo(() => {
     let out = all.filter((m) => {
+      if (store.isHidden('product', m.id)) return false;
       if (q && !`${m.title} ${m.category} ${m.city}`.toLowerCase().includes(q.toLowerCase())) return false;
       if (homeCity && m.city !== homeCity) return false;
       if (cat !== 'All' && m.category !== cat) return false;

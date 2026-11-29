@@ -4,7 +4,7 @@ const COLS: { title: string; links: [string, string][] }[] = [
   { title: 'Properties', links: [['Buy a home', '/properties?type=Buy'], ['Rent a home', '/properties?type=Rent'], ['PG & Co-living', '/properties?type=PG'], ['Plots & Land', '/properties?type=Plot'], ['Commercial', '/properties?type=Commercial']] },
   { title: 'Marketplace', links: [['Electronics', '/marketplace?cat=Electronics'], ['Furniture', '/marketplace?cat=Furniture'], ['Vehicles', '/marketplace?cat=Vehicles'], ['Fashion', '/marketplace?cat=Fashion'], ['Post an Ad', '/marketplace/post']] },
   { title: 'Stays', links: [['Hotels', '/stays?type=Hotel'], ['Homestays', '/stays?type=Homestay'], ['Resorts', '/stays?type=Resort'], ['Houseboats', '/stays?type=Houseboat'], ['Book a stay', '/stays']] },
-  { title: 'Company', links: [['About Us', '/about'], ['Blog', '/blog'], ['Help & FAQ', '/help'], ['Contact', '/contact'], ['Terms', '/terms'], ['Privacy Policy', '/privacy']] },
+  { title: 'Company', links: [['About Us', '/about'], ['Blog', '/blog'], ['Help & FAQ', '/help'], ['Contact', '/contact'], ['Terms', '/terms'], ['Privacy Policy', '/privacy'], ['Admin Portal', '/admin']] },
 ];
 
 export default function Footer() {

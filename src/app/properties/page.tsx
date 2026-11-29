@@ -34,6 +34,7 @@ export default function PropertiesPage() {
 
   const list = useMemo(() => {
     let out = PROPERTIES.filter((p) => {
+      if (store.isHidden('property', p.id)) return false;
       if (q && !`${p.title} ${p.city} ${p.locality}`.toLowerCase().includes(q.toLowerCase())) return false;
       if (homeCity && p.city !== homeCity) return false;
       if (type !== 'All' && p.listingType !== type) return false;
