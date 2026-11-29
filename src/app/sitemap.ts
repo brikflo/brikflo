@@ -5,7 +5,7 @@ const BASE = 'https://brikflo-eight.vercel.app';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
-  const staticRoutes = ['', '/properties', '/marketplace', '/stays', '/blog', '/auth', '/help', '/wishlist', '/compare', '/chat', '/notifications', '/marketplace/post'];
+  const staticRoutes = ['', '/properties', '/properties/post', '/marketplace', '/marketplace/post', '/stays', '/stays/host', '/blog', '/auth', '/help', '/contact', '/about', '/terms', '/privacy', '/wishlist', '/compare', '/chat', '/notifications'];
   const entries: MetadataRoute.Sitemap = staticRoutes.map((r) => ({ url: `${BASE}${r}`, lastModified: now, changeFrequency: 'daily' as const, priority: r === '' ? 1 : 0.8 }));
   for (const p of PROPERTIES) entries.push({ url: `${BASE}/properties/${p.id}`, lastModified: now, changeFrequency: 'weekly' as const, priority: 0.6 });
   for (const m of PRODUCTS) entries.push({ url: `${BASE}/marketplace/${m.id}`, lastModified: now, changeFrequency: 'weekly' as const, priority: 0.6 });

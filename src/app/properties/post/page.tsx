@@ -33,6 +33,8 @@ export default function PostPropertyPage() {
   const [furnishing, setFurnishing] = useState<'Furnished' | 'Semi-Furnished' | 'Unfurnished'>('Semi-Furnished');
   const [price, setPrice] = useState('');
   const [desc, setDesc] = useState('');
+  const [postedBy, setPostedBy] = useState<'Owner' | 'Agent' | 'Builder'>('Owner');
+  const [rera, setRera] = useState(false);
   const [photoData, setPhotoData] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [error, setError] = useState('');
@@ -57,7 +59,7 @@ export default function PostPropertyPage() {
     const p: MyProperty = {
       id: `up-${Date.now()}`, title: title.trim(), city, locality: locality.trim(), price: +price,
       priceLabel: priceLabel(+price, listingType), bhk, baths, area: +area, type,
-      furnishing, postedBy: 'Owner', rera: false,
+      furnishing, postedBy, rera,
       img: photoData || TYPE_IMG[type] || TYPE_IMG.Apartment,
       amenities: ['Power Backup', 'Parking'], desc: desc.trim() || 'Posted on Brikflo.',
       rating: 5, views: 1, listingType, mine: true,
@@ -115,6 +117,16 @@ export default function PostPropertyPage() {
               <option>Furnished</option><option>Semi-Furnished</option><option>Unfurnished</option>
             </select></div>
           <div><label className={label} htmlFor="pp-price">Price (₹){listingType === 'Rent' || listingType === 'PG' ? ' / month' : ''}</label><input id="pp-price" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. 28500000" className={input} /></div>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div><label className={label} htmlFor="pp-postedby">Listed by</label>
+            <select id="pp-postedby" value={postedBy} onChange={(e) => setPostedBy(e.target.value as typeof postedBy)} className={input}>
+              <option>Owner</option><option>Agent</option><option>Builder</option>
+            </select></div>
+          <label htmlFor="pp-rera" className="flex cursor-pointer items-end gap-2 pb-2 text-sm font-medium">
+            <input id="pp-rera" type="checkbox" checked={rera} onChange={(e) => setRera(e.target.checked)} className="h-4 w-4 accent-[#D92323]" />
+            RERA registered project
+          </label>
         </div>
         {price && <p className="rounded-xl bg-coral/10 p-3 text-sm">Your listing will show as <strong>{priceLabel(+price, listingType)}</strong></p>}
         <div><label className={label} htmlFor="pp-desc">Description</label><textarea id="pp-desc" value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} placeholder="Highlights, nearby landmarks, who it suits…" className={input} /></div>

@@ -118,7 +118,7 @@ export async function publishProperty(p: MyProperty): Promise<{ id: string; offl
         title: p.title, city: p.city, locality: p.locality, price: p.price,
         bhk: p.bhk, baths: p.baths, area: p.area, type: p.type,
         furnishing: p.furnishing, img: p.img, desc: p.desc, amenities: p.amenities,
-        listingType: p.listingType,
+        listingType: p.listingType, rera: p.rera, postedBy: p.postedBy,
       }),
     });
     store.addMyProperty({ ...p, id: item.id });

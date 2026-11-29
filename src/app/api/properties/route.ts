@@ -3,7 +3,7 @@
 //   ?status=all returns every row (admin use).
 // POST /api/properties — create a user listing (status 'pending', source 'user').
 import { getSql, isDbConfigured, mapProperty, newId } from '@/lib/db';
-import { fail, firstError, ok, optStr, parseBody, parseLimit, reqNum, reqStr, serverError } from '@/lib/http';
+import { fail, firstError, ok, optBool, optStr, parseBody, parseLimit, reqNum, reqStr, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,6 +92,12 @@ export async function POST(req: Request) {
     if (bhk < 0 || baths < 0 || bhk > 20 || baths > 20) return fail('bhk/baths out of range', 400);
     const img = optStr(body, 'img', 2000) || TYPE_IMG[type] || TYPE_IMG.Apartment;
     const desc = optStr(body, 'desc', 5000) || 'Posted on Brikflo.';
+    // RERA flag + poster role used to be hardcoded (false / 'Owner') and the
+    // values the form sent were dropped, so a RERA-registered listing could
+    // never show as RERA verified. Honour them; postedBy is allow-listed.
+    const rera = optBool(body, 'rera') ?? false;
+    const postedByRaw = optStr(body, 'postedBy', 50);
+    const postedBy = ['Owner', 'Agent', 'Builder'].includes(postedByRaw ?? '') ? (postedByRaw as string) : 'Owner';
     const amenitiesRaw = body.amenities;
     const amenities = Array.isArray(amenitiesRaw) ? amenitiesRaw.map(String).slice(0, 20) : ['Power Backup', 'Parking'];
     const sql = getSql();
@@ -102,7 +108,7 @@ export async function POST(req: Request) {
        furnishing, posted_by, rera, img, amenities, description, rating, views,
        listing_type, status, source)
       VALUES (${id}, ${title}, ${city}, ${locality}, ${price}, ${label},
-        ${bhk}, ${baths}, ${area}, ${type}, ${furnishing}, 'Owner', false, ${img},
+        ${bhk}, ${baths}, ${area}, ${type}, ${furnishing}, ${postedBy}, ${rera}, ${img},
         ${JSON.stringify(amenities)}, ${desc}, 5, 1, ${listingType}, 'pending', 'user')
       RETURNING *`;
     return ok({ item: mapProperty(rows[0]) }, 201);

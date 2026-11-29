@@ -40,9 +40,17 @@ export async function POST(req: Request) {
     ]);
     if (err) return fail(err, 400);
     const itemId = optStr(body, 'itemId', 100);
+    // The requested visit date the form sends (ContactForm "Visit date").
+    // It used to be dropped and replaced with today, so a visit booked for
+    // a future date was recorded (and shown in the dashboard) as today.
+    // Honour a valid YYYY-MM-DD date; fall back to today otherwise.
+    const rawDate = optStr(body, 'date', 10);
+    const visitDate = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && !Number.isNaN(Date.parse(rawDate))
+      ? rawDate
+      : today();
     const sql = getSql();
     const rows = await sql`INSERT INTO enquiries (id, kind, item, item_id, name, phone, enquiry_date)
-      VALUES (${newId('en')}, ${kind}, ${item}, ${itemId}, ${name}, ${phone}, ${today()})
+      VALUES (${newId('en')}, ${kind}, ${item}, ${itemId}, ${name}, ${phone}, ${visitDate})
       RETURNING *`;
     return ok({ item: mapEnquiry(rows[0]) }, 201);
   } catch (err) {

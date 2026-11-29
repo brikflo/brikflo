@@ -238,7 +238,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                 {bookings.map((b) => (
                   <li key={b.code} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
                     <span><strong>{b.stay}</strong> · {b.city} · {b.room} · {b.nights} night{b.nights > 1 ? 's' : ''} · {b.code} · {inr(b.total)}</span>
-                    <button onClick={async () => { await cancelBooking(apiBookingIdByCode[b.code] ?? b.code, b.code); await loadData(); setCancelMsg(`Booking ${b.code} cancelled.`); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Cancel booking</button>
+                    <button onClick={() => { if (window.confirm(`Cancel booking ${b.code} for ${b.stay}? This cannot be undone.`)) (async () => { await cancelBooking(apiBookingIdByCode[b.code] ?? b.code, b.code); await loadData(); setCancelMsg(`Booking ${b.code} cancelled.`); })(); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Cancel booking</button>
                   </li>
                 ))}
               </ul>
@@ -274,7 +274,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                         </label>
                         <button onClick={async () => { const v = +(stayPrices[s.id] ?? s.price); if (v > 0) { await patchStay(s.id, { price: v }); await loadData(); } }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Save price</button>
                         <button onClick={async () => { await patchStay(s.id, { available: !s.available }); await loadData(); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">{s.available ? 'Pause bookings' : 'Resume bookings'}</button>
-                        <button onClick={async () => { await deleteListing('stay', s.id); await loadData(); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100">Remove</button>
+                        <button onClick={() => { if (window.confirm(`Permanently remove "${s.name}"? This cannot be undone.`)) (async () => { await deleteListing('stay', s.id); await loadData(); })(); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100">Remove</button>
                       </div>
                     </li>
                   ))}
@@ -332,7 +332,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                     {myListings.map((l) => (
                       <li key={l.id} className="flex items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
                         <span><Link href={`/marketplace/${l.id}`} className="font-medium text-coral hover:underline">{l.title}</Link> · {inr(l.price)}</span>
-                        <button onClick={async () => { await deleteListing('product', l.id); await loadData(); }} className="rounded-full border border-line px-3 py-1 text-xs font-semibold text-text hover:border-coral hover:text-coral">Remove</button>
+                        <button onClick={() => { if (window.confirm(`Permanently remove "${l.title}"? This cannot be undone.`)) (async () => { await deleteListing('product', l.id); await loadData(); })(); }} className="rounded-full border border-line px-3 py-1 text-xs font-semibold text-text hover:border-coral hover:text-coral">Remove</button>
                       </li>
                     ))}
                   </ul>
