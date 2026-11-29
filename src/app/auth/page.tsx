@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ROLES } from '@/lib/data';
 import { store, type AuthState } from '@/lib/store';
@@ -11,9 +11,10 @@ export default function AuthPage() {
   const [otpSent, setOtpSent] = useState(false);
   const [otpError, setOtpError] = useState('');
   const [role, setRole] = useState<string>(ROLES[0]);
-  const [auth, setAuth] = useState<AuthState | null>(() => store.getAuth());
+  const [auth, setAuth] = useState<AuthState | null>(null);
   const [forgot, setForgot] = useState(false);
-  const [kycFile, setKycFile] = useState<string | null>(() => store.getAuth()?.kycFile || null);
+  const [kycFile, setKycFile] = useState<string | null>(null);
+  useEffect(() => { const a = store.getAuth(); setAuth(a); setKycFile(a?.kycFile || null); }, []);
 
   const signIn = (method: AuthState['method']) => {
     const a: AuthState = { role, method, kycFile: kycFile || undefined };

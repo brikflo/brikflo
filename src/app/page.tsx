@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PROPERTIES, PRODUCTS, STAYS, CITIES, BLOG_POSTS } from '@/lib/data';
 import { store } from '@/lib/store';
+import { useMounted } from '@/lib/useMounted';
 import { PropertyCard, ProductCard, StayCard } from '@/components/Cards';
 import { Rail, SectionHead } from '@/components/Rail';
 
@@ -60,21 +61,20 @@ const BLOG_IMG: Record<string, string> = {
 };
 
 function CatIcon({ name }: { name: string }) {
-  const common = 'width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"';
-  const paths: Record<string, string> = {
-    home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
-    bed: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
-    map: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
-    briefcase: '<path d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
-    car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
-    phone: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
-    sofa: '<path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3"/><path d="M2 16a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/><path d="M4 18v2"/><path d="M20 18v2"/>',
-    plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
-    building: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>',
-    villa: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/><path d="M12 2v3"/>',
-    palm: '<path d="M13 8c0 2.76-2.46 5-5.5 5S2 10.76 2 8c0-1.5.5-2.5 1-3 1.5 1 3.5 1.5 5.5 1.5"/><path d="M11 8c0-2.76 2.46-5 5.5-5S22 5.24 22 8c0 1.5-.5 2.5-1 3-1.5-1-3.5-1.5-5.5-1.5"/><path d="M12 8v13"/>',
-  };
-  return <span dangerouslySetInnerHTML={{ __html: `<svg ${common} aria-hidden>${paths[name] || paths.home}</svg>` }} />;
+  const svgProps = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
+  switch (name) {
+    case 'bed': return (<svg {...svgProps}><path d="M2 4v16" /><path d="M2 8h18a2 2 0 0 1 2 2v10" /><path d="M2 17h20" /><path d="M6 8v9" /></svg>);
+    case 'map': return (<svg {...svgProps}><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>);
+    case 'briefcase': return (<svg {...svgProps}><path d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></svg>);
+    case 'car': return (<svg {...svgProps}><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2" /><circle cx="7" cy="17" r="2" /><path d="M9 17h6" /><circle cx="17" cy="17" r="2" /></svg>);
+    case 'phone': return (<svg {...svgProps}><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg>);
+    case 'sofa': return (<svg {...svgProps}><path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3" /><path d="M2 16a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z" /><path d="M4 18v2" /><path d="M20 18v2" /></svg>);
+    case 'plug': return (<svg {...svgProps}><path d="M12 22v-5" /><path d="M9 8V2" /><path d="M15 8V2" /><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" /></svg>);
+    case 'building': return (<svg {...svgProps}><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" /></svg>);
+    case 'villa': return (<svg {...svgProps}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" /><path d="M12 2v3" /></svg>);
+    case 'palm': return (<svg {...svgProps}><path d="M13 8c0 2.76-2.46 5-5.5 5S2 10.76 2 8c0-1.5.5-2.5 1-3 1.5 1 3.5 1.5 5.5 1.5" /><path d="M11 8c0-2.76 2.46-5 5.5-5S22 5.24 22 8c0 1.5-.5 2.5-1 3-1.5-1-3.5-1.5-5.5-1.5" /><path d="M12 8v13" /></svg>);
+    default: return (<svg {...svgProps}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" /></svg>);
+  }
 }
 
 function MobileFold({ label, children }: { label: string; children: React.ReactNode }) {
@@ -86,7 +86,7 @@ function MobileFold({ label, children }: { label: string; children: React.ReactN
         {open ? `Hide ${label}` : `Show ${label}`}
         <span aria-hidden className="text-[11px]">{open ? '▲' : '▼'}</span>
       </button>
-      <div className={open ? '' : 'hidden sm:block'}>{children}</div>
+      <div className={open ? 'bf-fade-up' : 'hidden sm:block'}>{children}</div>
     </>
   );
 }
@@ -141,18 +141,29 @@ export default function HomePage() {
   const [checkOut, setCheckOut] = useState('2026-12-27');
   const [guests, setGuests] = useState(2);
   const [allCats, setAllCats] = useState(false);
-  const [hiddenProps] = useState(() => store.getHidden('property'));
-  const [hiddenProds] = useState(() => store.getHidden('product'));
-  const [hiddenStays] = useState(() => store.getHidden('stay'));
-  const visibleProps = PROPERTIES.filter((p) => !hiddenProps.includes(p.id));
+  const mounted = useMounted();
+  const [hiddenProps, setHiddenProps] = useState<string[]>([]);
+  const [hiddenProds, setHiddenProds] = useState<string[]>([]);
+  const [hiddenStays, setHiddenStays] = useState<string[]>([]);
+  const [hiddenBlog, setHiddenBlog] = useState<string[]>([]);
+  const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
+  useEffect(() => {
+    setHiddenProps(store.getHidden('property'));
+    setHiddenProds(store.getHidden('product'));
+    setHiddenStays(store.getHidden('stay'));
+    setHiddenBlog(store.getHidden('blog'));
+    setMyProps(store.getMyProperties());
+  }, [mounted]);
+  const visibleProps = [...myProps, ...PROPERTIES].filter((p) => !hiddenProps.includes(p.id));
   const visibleProds = PRODUCTS.filter((m) => !hiddenProds.includes(m.id));
   const visibleStays = STAYS.filter((s) => !hiddenStays.includes(s.id));
+  const visibleBlog = BLOG_POSTS.filter((b) => !hiddenBlog.includes(b.id));
 
   const copy = HERO_COPY[segment];
 
   const goSearch = () => {
     if (segment === 'properties') {
-      const budgetMap: Record<string, string> = { 'Under ₹50L': 'Under 1 Cr', '₹50L – ₹1Cr': 'Under 1 Cr', '₹1Cr – ₹2Cr': '1–2 Cr', 'Above ₹2Cr': 'Above 2 Cr' };
+      const budgetMap: Record<string, string> = { 'Under ₹50L': 'Under 50L', '₹50L – ₹1Cr': 'Under 1 Cr', '₹1Cr – ₹2Cr': '1–2 Cr', 'Above ₹2Cr': 'Above 2 Cr' };
       const params = new URLSearchParams();
       params.set('type', mode);
       if (city) params.set('city', city);
@@ -170,6 +181,9 @@ export default function HomePage() {
     } else {
       const params = new URLSearchParams();
       if (dest) params.set('city', dest);
+      if (checkIn) params.set('checkIn', checkIn);
+      if (checkOut) params.set('checkOut', checkOut);
+      if (guests) params.set('guests', String(guests));
       router.push(`/stays?${params.toString()}`);
     }
   };
@@ -282,9 +296,10 @@ export default function HomePage() {
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <span className="text-[12.5px] font-semibold text-white/70">Popular:</span>
-            {['Mumbai', 'Bengaluru', 'Goa', 'Pune'].map((c) => (
+            {['Mumbai', 'Bengaluru', 'Pune'].map((c) => (
               <Link key={c} href={`/properties?city=${c}`} className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">{c}</Link>
             ))}
+            <Link href="/stays?city=Goa" className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">Goa</Link>
             <span className="ml-1 flex items-center gap-1.5 text-[12.5px] text-white/70">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" /><path d="m9 12 2 2 4-4" /></svg>
               12.5L+ verified listings
@@ -318,7 +333,7 @@ export default function HomePage() {
         <SectionHead kicker="Browse" title="Everything, under one roof" sub="Twelve launch categories across homes, pre-loved finds and getaways." />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
           {CATEGORIES.map((c, i) => (
-            <Link key={c.label} href={c.href} className={`bf-card bf-lift block rounded-2xl p-4 ${i >= 6 && !allCats ? 'hidden sm:block' : ''}`}>
+            <Link key={c.label} href={c.href} className={`bf-card bf-lift bf-fade-up block rounded-2xl p-4 ${i >= 6 && !allCats ? 'hidden sm:block' : ''}`} style={{ animationDelay: `${i * 50}ms` }}>
               <span className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: `${SEG_COLORS[c.seg]}1A`, color: SEG_COLORS[c.seg] }}>
                 <CatIcon name={c.icon} />
               </span>
@@ -448,8 +463,8 @@ export default function HomePage() {
           <SectionHead kicker="Blog" title="From the Brikflo blog" sub="Plain-English guides for buyers, sellers and travellers." actionLabel="View all posts" actionHref="/blog" />
           <MobileFold label="Blog posts">
           <div className="grid gap-4 md:grid-cols-3">
-            {BLOG_POSTS.slice(0, 3).map((b) => (
-              <Link key={b.id} href={`/blog/${b.id}`} className="bf-card group block overflow-hidden transition hover:-translate-y-1 hover:shadow-lift">
+            {visibleBlog.slice(0, 3).map((b) => (
+              <Link key={b.id} href={`/blog/${b.id}`} className="bf-card bf-lift group block overflow-hidden">
                 <div className="h-44 overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={BLOG_IMG[b.id]} alt={b.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />

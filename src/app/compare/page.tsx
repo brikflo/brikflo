@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { PROPERTIES, emi, inr } from '@/lib/data';
 import { useSaved } from '@/lib/saved';
@@ -10,6 +10,13 @@ export default function ComparePage() {
   const pool = savedProps.length >= 2 ? savedProps : PROPERTIES;
   const [aId, setAId] = useState(pool[0].id);
   const [bId, setBId] = useState(pool[1].id);
+  // Never compare a property with itself; keep the second pick valid as the pool changes.
+  useEffect(() => {
+    if (aId === bId) {
+      const other = pool.find((p) => p.id !== aId);
+      if (other) setBId(other.id);
+    }
+  }, [aId, bId, pool]);
   const a = PROPERTIES.find((p) => p.id === aId) || pool[0];
   const b = PROPERTIES.find((p) => p.id === bId) || pool[1];
   const emiFor = (p: (typeof PROPERTIES)[number]) =>
@@ -32,7 +39,7 @@ export default function ComparePage() {
       <p className="mt-1 text-dim">{savedProps.length >= 2 ? 'Comparing your saved properties — pick any two below.' : 'Save properties with the ♡ button and they will appear here to compare. Showing two popular listings for now.'}</p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         <div><label className="text-sm font-medium" htmlFor="cmp-a">First property</label><select id="cmp-a" value={aId} onChange={(e) => setAId(e.target.value)} className={`${sel} mt-1`}>{pool.map((p) => <option key={p.id} value={p.id}>{p.title} — {p.priceLabel}</option>)}</select></div>
-        <div><label className="text-sm font-medium" htmlFor="cmp-b">Second property</label><select id="cmp-b" value={bId} onChange={(e) => setBId(e.target.value)} className={`${sel} mt-1`}>{pool.map((p) => <option key={p.id} value={p.id}>{p.title} — {p.priceLabel}</option>)}</select></div>
+        <div><label className="text-sm font-medium" htmlFor="cmp-b">Second property</label><select id="cmp-b" value={bId} onChange={(e) => setBId(e.target.value)} className={`${sel} mt-1`}>{pool.filter((p) => p.id !== aId).map((p) => <option key={p.id} value={p.id}>{p.title} — {p.priceLabel}</option>)}</select></div>
       </div>
       <div className="mt-6 overflow-x-auto rounded-2xl border border-line">
         <table className="w-full min-w-[560px] text-sm">

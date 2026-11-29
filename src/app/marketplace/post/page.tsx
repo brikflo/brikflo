@@ -24,14 +24,29 @@ export default function PostAdPage() {
   const [done, setDone] = useState(false);
   const [condition, setCondition] = useState<'New' | 'Used — Like New' | 'Used — Good'>('Used — Like New');
   const [photoNames, setPhotoNames] = useState<string[]>([]);
+  const [photoData, setPhotoData] = useState('');
+  const [photoError, setPhotoError] = useState('');
   const [stepError, setStepError] = useState('');
   const suggestion = price ? Math.round(+price * 0.92) : 0;
 
+  const onPhoto = (files: FileList | null) => {
+    const f = files && files[0];
+    if (!f) return;
+    setPhotoNames(Array.from(files || []).map((x) => x.name));
+    if (!f.type.startsWith('image/')) { setPhotoError('Please choose an image file.'); return; }
+    if (f.size > 1024 * 1024) { setPhotoError('Photo must be under 1 MB (demo storage limit). The category photo will be used instead.'); setPhotoData(''); return; }
+    setPhotoError('');
+    const reader = new FileReader();
+    reader.onload = () => setPhotoData(String(reader.result || ''));
+    reader.readAsDataURL(f);
+  };
+
   const publish = () => {
+    if (!(+price > 0)) { setStepError('Please add a price above ₹0.'); return; }
     const listing: UserListing = {
-      id: `u-${Date.now()}`, title: title.trim(), category, price: +price || 0, mrp: +price || 0,
+      id: `u-${Date.now()}`, title: title.trim(), category, price: +price, mrp: Math.round(+price * 1.15),
       condition, city, seller: 'You', verified: false,
-      img: CATEGORY_IMG[category] || CATEGORY_IMG.Electronics,
+      img: photoData || CATEGORY_IMG[category] || CATEGORY_IMG.Electronics,
       desc: desc.trim() || 'Posted on Brikflo.', rating: 5, mine: true,
     };
     store.addListing(listing);
@@ -90,9 +105,17 @@ export default function PostAdPage() {
             {price && <p className="rounded-xl bg-coral/10 p-3 text-sm">💡 Suggested price based on similar ads: <strong>{inr(suggestion)}</strong></p>}
             <div>
               <label className="text-sm font-medium" htmlFor="ad-photo">Photos</label>
-              <input id="ad-photo" type="file" accept="image/*" multiple onChange={(e) => setPhotoNames(Array.from(e.target.files || []).map((f) => f.name))} className="mt-1 w-full rounded-lg border border-dashed border-line px-3 py-6 text-sm" />
+              <input id="ad-photo" type="file" accept="image/*" onChange={(e) => onPhoto(e.target.files)} className="mt-1 w-full rounded-lg border border-dashed border-line px-3 py-6 text-sm" />
               {photoNames.length > 0 && <p className="mt-2 text-sm text-green-700">✓ {photoNames.length} photo{photoNames.length !== 1 ? 's' : ''} selected: {photoNames.join(', ')}</p>}
-              <p className="mt-1 text-xs text-faint">Photos are stored locally in this demo — nothing is uploaded.</p>
+              {photoData && (
+                <div className="mt-2 flex items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photoData} alt="Your ad photo preview" className="h-16 w-16 rounded-xl object-cover" />
+                  <p className="text-sm text-dim">This photo will be shown on your ad.</p>
+                </div>
+              )}
+              {photoError && <p className="mt-2 text-sm text-amber-700">{photoError}</p>}
+              <p className="mt-1 text-xs text-faint">Your first photo is stored on this device and shown on the ad (under 1 MB). Nothing is uploaded to a server.</p>
             </div>
           </div>
         )}
@@ -111,7 +134,7 @@ export default function PostAdPage() {
         <div className="mt-6 flex justify-between">
           <button disabled={step === 0} onClick={() => { setStepError(''); setStep(step - 1); }} className="rounded-lg border border-line px-5 py-2 font-semibold disabled:opacity-40">Back</button>
           {step < 3
-            ? <button onClick={() => { if (step === 1 && !title.trim()) { setStepError('Please add a title.'); return; } if (step === 2 && !price) { setStepError('Please add a price.'); return; } setStepError(''); setStep(step + 1); }} className="rounded-xl bg-coral px-5 py-2 font-semibold text-white">Continue</button>
+            ? <button onClick={() => { if (step === 1 && !title.trim()) { setStepError('Please add a title.'); return; } if (step === 2 && !(+price > 0)) { setStepError('Please add a price above ₹0.'); return; } setStepError(''); setStep(step + 1); }} className="rounded-xl bg-coral px-5 py-2 font-semibold text-white">Continue</button>
             : <button onClick={publish} className="rounded-xl bg-coral px-5 py-2 font-semibold text-white">Publish ad</button>}
         </div>
         {stepError && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{stepError}</p>}

@@ -1,0 +1,139 @@
+'use client';
+import { useState } from 'react';
+import Link from 'next/link';
+import { CITIES, type ListingType } from '@/lib/data';
+import { store, type MyProperty } from '@/lib/store';
+
+const TYPE_IMG: Record<string, string> = {
+  Apartment: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800&q=80',
+  Villa: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=800&q=80',
+  'Row House': 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80',
+  Plot: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&q=80',
+  Office: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=800&q=80',
+  PG: 'https://images.unsplash.com/photo-1555854871-9e6a3e91d9b0?w=800&q=80',
+};
+
+function priceLabel(price: number, listingType: ListingType) {
+  if (listingType === 'Rent' || listingType === 'PG') return `₹${price.toLocaleString('en-IN')}/mo`;
+  if (price >= 10000000) return `₹${(price / 10000000).toFixed(2).replace(/\.00$/, '')} Cr`;
+  if (price >= 100000) return `₹${Math.round(price / 100000)} L`;
+  return `₹${price.toLocaleString('en-IN')}`;
+}
+
+export default function PostPropertyPage() {
+  const [title, setTitle] = useState('');
+  const [listingType, setListingType] = useState<ListingType>('Buy');
+  const [city, setCity] = useState('Mumbai');
+  const [locality, setLocality] = useState('');
+  const [type, setType] = useState('Apartment');
+  const [bhk, setBhk] = useState(2);
+  const [baths, setBaths] = useState(2);
+  const [area, setArea] = useState('');
+  const [furnishing, setFurnishing] = useState<'Furnished' | 'Semi-Furnished' | 'Unfurnished'>('Semi-Furnished');
+  const [price, setPrice] = useState('');
+  const [desc, setDesc] = useState('');
+  const [photoData, setPhotoData] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+
+  const onPhoto = (files: FileList | null) => {
+    const f = files && files[0];
+    if (!f) return;
+    if (!f.type.startsWith('image/')) { setPhotoError('Please choose an image file.'); return; }
+    if (f.size > 1024 * 1024) { setPhotoError('Photo must be under 1 MB (demo storage limit). A stock photo will be used instead.'); setPhotoData(''); return; }
+    setPhotoError('');
+    const reader = new FileReader();
+    reader.onload = () => setPhotoData(String(reader.result || ''));
+    reader.readAsDataURL(f);
+  };
+
+  const publish = () => {
+    if (!title.trim()) { setError('Please add a title.'); return; }
+    if (!locality.trim()) { setError('Please add a locality.'); return; }
+    if (!(+price > 0)) { setError('Please add a price above ₹0.'); return; }
+    if (!(+area > 0)) { setError('Please add the area in sq.ft.'); return; }
+    const p: MyProperty = {
+      id: `up-${Date.now()}`, title: title.trim(), city, locality: locality.trim(), price: +price,
+      priceLabel: priceLabel(+price, listingType), bhk, baths, area: +area, type,
+      furnishing, postedBy: 'Owner', rera: false,
+      img: photoData || TYPE_IMG[type] || TYPE_IMG.Apartment,
+      amenities: ['Power Backup', 'Parking'], desc: desc.trim() || 'Posted on Brikflo.',
+      rating: 5, views: 1, listingType, mine: true,
+    };
+    store.addMyProperty(p);
+    setDone(true);
+  };
+
+  const input = 'mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm';
+  const label = 'text-sm font-medium';
+
+  if (done) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+        <p className="text-5xl">🎉</p>
+        <h1 className="mt-4 text-3xl font-bold">Your property is live (demo)</h1>
+        <p className="mt-2 text-dim">{title} — {locality}, {city} for {priceLabel(+price, listingType)}. It is now listed in Properties on this device — open Properties to see it.</p>
+        <div className="mt-6 flex justify-center gap-3">
+          <Link href="/properties" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse properties</Link>
+          <Link href="/dashboard/user" className="rounded-full border border-line px-5 py-2.5 font-semibold">My dashboard</Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl px-4 py-8">
+      <h1 className="text-3xl font-bold">Post a Property — it&apos;s FREE</h1>
+      <p className="mt-1 text-dim">List a home, PG, plot or office for sale or rent. It appears in Properties on this device (demo — no backend yet).</p>
+      <div className="mt-6 space-y-4">
+        <div><label className={label} htmlFor="pp-title">Title</label><input id="pp-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Sunny 2 BHK near the metro" className={input} /></div>
+        <div className="grid grid-cols-2 gap-4">
+          <div><label className={label} htmlFor="pp-type">Listing type</label>
+            <select id="pp-type" value={listingType} onChange={(e) => setListingType(e.target.value as ListingType)} className={input}>
+              <option>Buy</option><option>Rent</option><option>PG</option><option>Plot</option><option>Commercial</option>
+            </select></div>
+          <div><label className={label} htmlFor="pp-ptype">Property type</label>
+            <select id="pp-ptype" value={type} onChange={(e) => setType(e.target.value)} className={input}>
+              <option>Apartment</option><option>Villa</option><option>Row House</option><option>Plot</option><option>Office</option><option>PG</option>
+            </select></div>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div><label className={label} htmlFor="pp-city">City</label>
+            <select id="pp-city" value={city} onChange={(e) => setCity(e.target.value)} className={input}>{CITIES.map((c) => <option key={c}>{c}</option>)}</select></div>
+          <div><label className={label} htmlFor="pp-locality">Locality</label><input id="pp-locality" value={locality} onChange={(e) => setLocality(e.target.value)} placeholder="e.g. Andheri West" className={input} /></div>
+        </div>
+        <div className="grid grid-cols-3 gap-4">
+          <div><label className={label} htmlFor="pp-bhk">BHK</label><input id="pp-bhk" type="number" min={0} max={10} value={bhk} onChange={(e) => setBhk(Math.max(0, +e.target.value || 0))} className={input} /></div>
+          <div><label className={label} htmlFor="pp-baths">Baths</label><input id="pp-baths" type="number" min={0} max={10} value={baths} onChange={(e) => setBaths(Math.max(0, +e.target.value || 0))} className={input} /></div>
+          <div><label className={label} htmlFor="pp-area">Area (sq.ft.)</label><input id="pp-area" type="number" min={1} value={area} onChange={(e) => setArea(e.target.value)} placeholder="e.g. 1050" className={input} /></div>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div><label className={label} htmlFor="pp-furn">Furnishing</label>
+            <select id="pp-furn" value={furnishing} onChange={(e) => setFurnishing(e.target.value as typeof furnishing)} className={input}>
+              <option>Furnished</option><option>Semi-Furnished</option><option>Unfurnished</option>
+            </select></div>
+          <div><label className={label} htmlFor="pp-price">Price (₹){listingType === 'Rent' || listingType === 'PG' ? ' / month' : ''}</label><input id="pp-price" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. 28500000" className={input} /></div>
+        </div>
+        {price && <p className="rounded-xl bg-coral/10 p-3 text-sm">Your listing will show as <strong>{priceLabel(+price, listingType)}</strong></p>}
+        <div><label className={label} htmlFor="pp-desc">Description</label><textarea id="pp-desc" value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} placeholder="Highlights, nearby landmarks, who it suits…" className={input} /></div>
+        <div>
+          <label className={label} htmlFor="pp-photo">Photo</label>
+          <input id="pp-photo" type="file" accept="image/*" onChange={(e) => onPhoto(e.target.files)} className="mt-1 w-full rounded-lg border border-dashed border-line px-3 py-6 text-sm" />
+          {photoData && (
+            <div className="mt-2 flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photoData} alt="Your property photo preview" className="h-16 w-16 rounded-xl object-cover" />
+              <p className="text-sm text-dim">This photo will be shown on your listing.</p>
+            </div>
+          )}
+          {photoError && <p className="mt-2 text-sm text-amber-700">{photoError}</p>}
+          <p className="mt-1 text-xs text-faint">Your photo is stored on this device (under 1 MB). Nothing is uploaded to a server.</p>
+        </div>
+        {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
+        <button onClick={publish} className="bf-btn-3d w-full rounded-xl px-5 py-3 font-bold text-white">Publish property — FREE</button>
+        <p className="text-center text-xs text-faint">Demo: your listing lives only in this browser until a backend exists.</p>
+      </div>
+    </div>
+  );
+}

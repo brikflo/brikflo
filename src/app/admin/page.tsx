@@ -1,16 +1,16 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { PROPERTIES, PRODUCTS, STAYS, BLOG_POSTS, LEADS, inr } from '@/lib/data';
 import { store } from '@/lib/store';
 
 const ADMIN_PASSCODE = 'admin123';
 
-const TABS = ['Overview', 'Properties', 'Marketplace', 'Stays', 'Bookings', 'Offers & Enquiries', 'Blog', 'Users'] as const;
+const TABS = ['Overview', 'Properties', 'Marketplace', 'Stays', 'Bookings', 'Offers & Enquiries', 'Reports', 'Blog', 'Users'] as const;
 type Tab = (typeof TABS)[number];
 
 const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral';
-const btnDanger = 'rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral';
+const btnDanger = 'rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100';
 const th = 'px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-faint';
 const td = 'px-3 py-3 align-top text-sm text-text';
 
@@ -30,27 +30,40 @@ function BarChart({ data }: { data: [string, number][] }) {
 }
 
 export default function AdminPortal() {
-  const [authed, setAuthed] = useState(() => store.isAdmin());
+  const [authed, setAuthed] = useState(false);
   const [code, setCode] = useState('');
   const [codeErr, setCodeErr] = useState('');
   const [tab, setTab] = useState<Tab>('Overview');
   const [q, setQ] = useState('');
-  const [tick, setTick] = useState(0);
   const [notice, setNotice] = useState('');
+  const [hiddenProps, setHiddenProps] = useState<string[]>([]);
+  const [hiddenProds, setHiddenProds] = useState<string[]>([]);
+  const [hiddenStays, setHiddenStays] = useState<string[]>([]);
+  const [hiddenBlog, setHiddenBlog] = useState<string[]>([]);
+  const [bookings, setBookings] = useState<ReturnType<typeof store.getBookings>>([]);
+  const [offers, setOffers] = useState<ReturnType<typeof store.getOffers>>([]);
+  const [enquiries, setEnquiries] = useState<ReturnType<typeof store.getEnquiries>>([]);
+  const [reports, setReports] = useState<ReturnType<typeof store.getReports>>([]);
+  const [myListings, setMyListings] = useState<ReturnType<typeof store.getListings>>([]);
+  const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
+  const [auth, setAuth] = useState<ReturnType<typeof store.getAuth>>(null);
 
-  // Re-read store on every render after an action bumps `tick`.
-  void tick;
-  const hiddenProps = store.getHidden('property');
-  const hiddenProds = store.getHidden('product');
-  const hiddenStays = store.getHidden('stay');
-  const hiddenBlog = store.getHidden('blog');
-  const bookings = store.getBookings();
-  const offers = store.getOffers();
-  const enquiries = store.getEnquiries();
-  const myListings = store.getListings();
-  const auth = store.getAuth();
+  const loadAll = () => {
+    setHiddenProps(store.getHidden('property'));
+    setHiddenProds(store.getHidden('product'));
+    setHiddenStays(store.getHidden('stay'));
+    setHiddenBlog(store.getHidden('blog'));
+    setBookings(store.getBookings());
+    setOffers(store.getOffers());
+    setEnquiries(store.getEnquiries());
+    setReports(store.getReports());
+    setMyListings(store.getListings());
+    setMyProps(store.getMyProperties());
+    setAuth(store.getAuth());
+  };
+  useEffect(() => { setAuthed(store.isAdmin()); loadAll(); }, []);
 
-  const refresh = (msg: string) => { setNotice(msg); setTick((t) => t + 1); };
+  const refresh = (msg: string) => { setNotice(msg); loadAll(); };
 
   const signIn = () => {
     if (code.trim() === ADMIN_PASSCODE) {
@@ -82,12 +95,13 @@ export default function AdminPortal() {
   }
 
   const kpis: [string, string][] = [
-    ['Properties live', `${PROPERTIES.length - hiddenProps.length} / ${PROPERTIES.length}`],
+    ['Properties live', `${PROPERTIES.length + myProps.length - hiddenProps.length} / ${PROPERTIES.length + myProps.length}`],
     ['Marketplace live', `${PRODUCTS.length + myListings.length - hiddenProds.length} / ${PRODUCTS.length + myListings.length}`],
     ['Stays live', `${STAYS.length - hiddenStays.length} / ${STAYS.length}`],
     ['Bookings', String(bookings.length)],
     ['Offers', String(offers.length)],
     ['Enquiries', String(enquiries.length)],
+    ['Reports', String(reports.length)],
     ['User-posted ads', String(myListings.length)],
     ['Hidden items', String(hiddenProps.length + hiddenProds.length + hiddenStays.length + hiddenBlog.length)],
   ];
@@ -103,14 +117,14 @@ export default function AdminPortal() {
       <h1 className="mt-3 font-display text-2xl font-extrabold text-text">Admin Portal</h1>
       <p className="mt-1 rounded-xl bg-amber-50 p-3 text-[13px] leading-relaxed text-amber-900">Demo admin — hiding, removing or cancelling here takes effect across the whole site in <strong>this browser only</strong> (listings, homepage rails and search all respect it). There is no backend yet, so nothing syncs to other devices.</p>
 
-      {notice && <p className="mt-3 rounded-xl bg-green-50 p-3 text-sm font-medium text-green-800">{notice}</p>}
+      {notice && <p className="bf-fade-up mt-3 rounded-xl bg-green-50 p-3 text-sm font-medium text-green-800">{notice}</p>}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[230px_1fr]">
-        <aside className="bf-card h-fit rounded-2xl p-2 lg:sticky lg:top-24">
+        <aside className="bf-card flex h-fit gap-1 overflow-x-auto rounded-2xl p-2 lg:sticky lg:top-24 lg:block">
           {TABS.map((t) => (
-            <button key={t} onClick={() => { setTab(t); setQ(''); setNotice(''); }} className={`block w-full rounded-xl px-3.5 py-2.5 text-left text-[13.5px] font-bold ${t === tab ? 'bg-coral text-white' : 'text-dim hover:bg-surface2'}`}>{t}</button>
+            <button key={t} onClick={() => { setTab(t); setQ(''); setNotice(''); }} className={`shrink-0 rounded-xl px-3.5 py-2.5 text-left text-[13.5px] font-bold lg:block lg:w-full ${t === tab ? 'bg-coral text-white' : 'text-dim hover:bg-surface2'}`}>{t}{t === 'Reports' && reports.length > 0 ? ` (${reports.length})` : ''}</button>
           ))}
-          <div className="mt-2 border-t border-line px-3.5 py-3">
+          <div className="mt-2 hidden shrink-0 border-t border-line px-3.5 py-3 lg:block">
             <p className="text-xs font-bold text-dim">Quick links</p>
             <Link href="/dashboard/admin" className="mt-1.5 block text-[13px] font-medium text-coral hover:underline">Role dashboard (Admin)</Link>
             <Link href="/marketplace/post" className="mt-1 block text-[13px] font-medium text-coral hover:underline">Post an ad</Link>
@@ -177,18 +191,21 @@ export default function AdminPortal() {
               <table className="w-full min-w-[640px]">
                 <thead><tr className="border-b border-line"><th className={th}>Listing</th><th className={th}>City</th><th className={th}>Type</th><th className={th}>Price</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
                 <tbody>
-                  {PROPERTIES.filter((p) => match(`${p.title} ${p.city} ${p.locality}`)).map((p) => {
+                  {[...myProps, ...PROPERTIES].filter((p) => match(`${p.title} ${p.city} ${p.locality}`)).map((p) => {
                     const hidden = hiddenProps.includes(p.id);
+                    const mine = 'mine' in p && p.mine;
                     return (
                       <tr key={p.id} className="border-t border-line">
-                        <td className={td}><Link href={`/properties/${p.id}`} className="font-semibold text-coral hover:underline">{p.title}</Link><span className="block text-xs text-faint">{p.locality}</span></td>
+                        <td className={td}><Link href={`/properties/${p.id}`} className="font-semibold text-coral hover:underline">{p.title}</Link><span className="block text-xs text-faint">{p.locality}{mine ? ' · Your listing' : ''}</span></td>
                         <td className={td}>{p.city}</td>
                         <td className={td}>{p.listingType}</td>
                         <td className={td}>{p.priceLabel}</td>
                         <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : 'Live'}</span></td>
-                        <td className={td}>{hidden
+                        <td className={td}><div className="flex gap-2">{hidden
                           ? <button className={btn} onClick={() => { store.unhideItem('property', p.id); refresh(`"${p.title}" is live again.`); }}>Show</button>
-                          : <button className={btn} onClick={() => { store.hideItem('property', p.id); refresh(`"${p.title}" is now hidden from the whole site.`); }}>Hide</button>}</td>
+                          : <button className={btn} onClick={() => { store.hideItem('property', p.id); refresh(`"${p.title}" is now hidden from the whole site.`); }}>Hide</button>}
+                          {mine && <button className={btnDanger} onClick={() => { store.removeMyProperty(p.id); refresh(`"${p.title}" removed permanently.`); }}>Remove</button>}
+                        </div></td>
                       </tr>
                     );
                   })}
@@ -325,6 +342,33 @@ export default function AdminPortal() {
                 )}
               </div>
             </>
+          )}
+
+          {tab === 'Reports' && (
+            <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
+              <h2 className="px-4 pt-4 font-semibold text-text">Reported ads</h2>
+              <p className="px-4 pt-1 text-[13px] text-dim">Reports from visitors land here. Hide the listing to take it down, or dismiss the report.</p>
+              {reports.length === 0 ? <p className="p-4 text-sm text-dim">No reports yet in this browser.</p> : (
+                <table className="w-full min-w-[560px]">
+                  <thead><tr className="border-b border-line"><th className={th}>Item</th><th className={th}>Reason</th><th className={th}>Date</th><th className={th}>Actions</th></tr></thead>
+                  <tbody>
+                    {reports.filter((r) => match(r.title)).map((r) => (
+                      <tr key={r.productId + r.date} className="border-t border-line">
+                        <td className={td}><Link href={`/marketplace/${r.productId}`} className="font-semibold text-coral hover:underline">{r.title}</Link></td>
+                        <td className={td}>{r.reason}</td>
+                        <td className={td}>{r.date}</td>
+                        <td className={td}>
+                          <div className="flex gap-2">
+                            <button className={btnDanger} onClick={() => { store.hideItem('product', r.productId); store.removeReport(r.productId, r.date); refresh(`"${r.title}" hidden from the site.`); }}>Hide listing</button>
+                            <button className={btn} onClick={() => { store.removeReport(r.productId, r.date); refresh('Report dismissed.'); }}>Dismiss</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
           )}
 
           {tab === 'Blog' && (

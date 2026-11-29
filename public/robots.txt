@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://brikflo-eight.vercel.app/sitemap.xml

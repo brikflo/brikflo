@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { LEADS, PROPERTIES, PRODUCTS, STAYS, inr } from '@/lib/data';
@@ -70,10 +70,18 @@ function BarChart({ data }: { data: [string, number][] }) {
 export default function DashboardPage({ params }: { params: { role: string } }) {
   const meta = ROLE_META[params.role];
   const { count: savedCount } = useSaved();
-  const [bookings] = useState(() => store.getBookings());
-  const [offers] = useState(() => store.getOffers());
-  const [enquiries] = useState(() => store.getEnquiries());
-  const [myListings, setMyListings] = useState(() => store.getListings());
+  const [bookings, setBookings] = useState<ReturnType<typeof store.getBookings>>([]);
+  const [offers, setOffers] = useState<ReturnType<typeof store.getOffers>>([]);
+  const [enquiries, setEnquiries] = useState<ReturnType<typeof store.getEnquiries>>([]);
+  const [myListings, setMyListings] = useState<ReturnType<typeof store.getListings>>([]);
+  const [dashSearch, setDashSearch] = useState('');
+  const [cancelMsg, setCancelMsg] = useState('');
+  useEffect(() => {
+    setBookings(store.getBookings());
+    setOffers(store.getOffers());
+    setEnquiries(store.getEnquiries());
+    setMyListings(store.getListings());
+  }, []);
   const [adminMsg, setAdminMsg] = useState('');
   if (!meta) notFound();
 
@@ -101,6 +109,9 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
           ...meta.rows,
         ]
       : meta.rows;
+  const filteredRows = dashSearch
+    ? userRows.filter((r) => r.join(' ').toLowerCase().includes(dashSearch.toLowerCase()))
+    : userRows;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
@@ -125,7 +136,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
         <div className="min-w-0">
           {/* Content top bar */}
           <div className="bf-card flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3">
-            <span className="flex-1 rounded-full bg-surface2 px-4 py-2 text-sm text-faint">Search dashboard…</span>
+            <input value={dashSearch} onChange={(e) => setDashSearch(e.target.value)} placeholder="Search dashboard…" aria-label="Search dashboard" className="min-w-[160px] flex-1 rounded-full bg-surface2 px-4 py-2 text-sm text-text outline-none focus:ring-2 focus:ring-coral/30" />
             <Link href="/notifications" className="relative flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2" aria-label="Notifications">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
               <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-coral" />
@@ -162,9 +173,10 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
             </div>
             <div className="bf-card rounded-2xl p-4">
               <h2 className="font-semibold text-text">Recent activity</h2>
+              {dashSearch && filteredRows.length === 0 && <p className="mt-3 text-sm text-dim">No activity matches “{dashSearch}”.</p>}
               <table className="mt-4 w-full text-sm">
                 <tbody>
-                  {userRows.map((r) => (
+                  {filteredRows.map((r) => (
                     <tr key={r[0]} className="border-t border-line">
                       <td className="py-3 pr-2 font-medium text-text">{r[0]}</td>
                       <td className="py-3 pr-2 text-dim">{r[1]}</td>
@@ -175,6 +187,21 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
               </table>
             </div>
           </div>
+
+          {params.role === 'user' && bookings.length > 0 && (
+            <div className="bf-card mt-4 rounded-2xl p-4">
+              <h2 className="font-semibold text-text">My bookings</h2>
+              {cancelMsg && <p className="bf-fade-up mt-2 rounded-xl bg-green-50 p-3 text-sm text-green-800">{cancelMsg}</p>}
+              <ul className="mt-3 space-y-2 text-sm">
+                {bookings.map((b) => (
+                  <li key={b.code} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
+                    <span><strong>{b.stay}</strong> · {b.city} · {b.room} · {b.nights} night{b.nights > 1 ? 's' : ''} · {b.code} · {inr(b.total)}</span>
+                    <button onClick={() => { store.removeBooking(b.code); setBookings(store.getBookings()); setCancelMsg(`Booking ${b.code} cancelled.`); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Cancel booking</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {params.role === 'admin' && (
             <div className="bf-card mt-4 rounded-2xl p-4">

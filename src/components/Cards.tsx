@@ -1,7 +1,26 @@
 'use client';
 import Link from 'next/link';
+import { useState } from 'react';
 import { Property, Product, Stay, inr } from '@/lib/data';
 import { useSaved } from '@/lib/saved';
+
+/** Card image with a shimmer placeholder until it loads, and a graceful
+ * fallback if the URL is dead (never shows a broken-image icon). */
+function CardImg({ src, alt }: { src: string; alt: string }) {
+  const [loaded, setLoaded] = useState(false);
+  const [broken, setBroken] = useState(false);
+  return (
+    <>
+      {!loaded && !broken && <div className="absolute inset-0 animate-pulse bg-surface2" aria-hidden />}
+      {broken ? (
+        <div className="flex h-full w-full items-center justify-center bg-surface2 text-4xl" aria-label={alt}>🏠</div>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={alt} loading="lazy" onLoad={() => setLoaded(true)} onError={() => setBroken(true)} className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${loaded ? 'opacity-100' : 'opacity-0'}`} />
+      )}
+    </>
+  );
+}
 
 function SaveBtn({ id }: { id: string }) {
   const { toggle, isSaved } = useSaved();
@@ -10,9 +29,9 @@ function SaveBtn({ id }: { id: string }) {
     <button
       onClick={(e) => { e.preventDefault(); toggle(id); }}
       aria-label={saved ? 'Remove from saved' : 'Save item'}
-      className="flex h-9 w-9 items-center justify-center rounded-full bg-black/35 backdrop-blur transition hover:bg-black/50"
+      className="flex h-9 w-9 items-center justify-center rounded-full bg-black/35 backdrop-blur transition hover:bg-black/50 active:scale-90"
     >
-      <svg width="17" height="17" viewBox="0 0 24 24" fill={saved ? '#D92323' : 'none'} stroke={saved ? '#D92323' : '#fff'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <svg key={String(saved)} width="17" height="17" viewBox="0 0 24 24" fill={saved ? '#D92323' : 'none'} stroke={saved ? '#D92323' : '#fff'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={saved ? 'bf-pop' : undefined}>
         <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
       </svg>
     </button>
@@ -55,9 +74,8 @@ export function PropertyCard({ p, className = '' }: { p: Property; className?: s
   const priceNote = isRental ? 'per month' : `₹${Math.round(p.price / p.area).toLocaleString('en-IN')} / sq.ft.`;
   return (
     <Link href={`/properties/${p.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
-      <div className="relative h-44 overflow-hidden sm:h-48">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={p.img} alt={p.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+      <div className="relative h-44 overflow-hidden bg-surface2 sm:h-48">
+        <CardImg src={p.img} alt={p.title} />
         <span className="absolute left-3 top-3 rounded-full bg-segprop px-2.5 py-1 text-[11px] font-bold text-white">{propertyBadge(p)}</span>
         <span className="absolute right-3 top-3"><SaveBtn id={p.id} /></span>
         {p.rera && (
@@ -89,9 +107,8 @@ export function ProductCard({ m, className = '' }: { m: Product; className?: str
   const used = m.condition !== 'New';
   return (
     <Link href={`/marketplace/${m.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
-      <div className="relative h-44 overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={m.img} alt={m.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+      <div className="relative h-44 overflow-hidden bg-surface2">
+        <CardImg src={m.img} alt={m.title} />
         <span className="absolute left-3 top-3 rounded-full bg-segmarket px-2.5 py-1 text-[11px] font-bold text-white">{m.condition}</span>
         <span className="absolute right-3 top-3"><SaveBtn id={m.id} /></span>
       </div>
@@ -116,9 +133,8 @@ export function StayCard({ s, className = '' }: { s: Stay; className?: string })
   const taxes = Math.round(s.price * 0.12);
   return (
     <Link href={`/stays/${s.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
-      <div className="relative h-44 overflow-hidden sm:h-48">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={s.img} alt={s.name} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+      <div className="relative h-44 overflow-hidden bg-surface2 sm:h-48">
+        <CardImg src={s.img} alt={s.name} />
         <span className="absolute left-3 top-3 rounded-full bg-segstay px-2.5 py-1 text-[11px] font-bold text-white">{s.type}</span>
         <span className="absolute right-3 top-3"><SaveBtn id={s.id} /></span>
         <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">★ {s.rating} ({s.reviews.toLocaleString('en-IN')})</span>

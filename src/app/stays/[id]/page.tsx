@@ -1,12 +1,18 @@
+'use client';
+import { useEffect, useState } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { STAYS, inr } from '@/lib/data';
+import { store } from '@/lib/store';
 
-export function generateStaticParams() { return STAYS.map((s) => ({ id: s.id })); }
 
 export default function StayDetail({ params }: { params: { id: string } }) {
   const s = STAYS.find((x) => x.id === params.id);
-  if (!s) notFound();
+  const [hidden, setHidden] = useState(false);
+  const [trip, setTrip] = useState<{ checkIn: string; checkOut: string; guests: number } | null>(null);
+  useEffect(() => { setHidden(store.isHidden('stay', params.id)); setTrip(store.getTrip()); }, [params.id]);
+  if (!s || hidden) notFound();
+  const tripParams = trip ? `&checkIn=${trip.checkIn}&checkOut=${trip.checkOut}&guests=${trip.guests}` : '';
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/stays" className="text-sm font-bold text-dim hover:text-coral">← All stays</Link>
@@ -30,7 +36,7 @@ export default function StayDetail({ params }: { params: { id: string } }) {
             <h3 className="font-semibold">{r.name}</h3>
             <p className="text-sm text-faint">Sleeps {r.sleeps} · Free cancellation</p>
             <p className="mt-2 text-lg font-bold text-brand">{inr(r.price)} <span className="text-sm font-normal text-faint">/ night</span></p>
-            <Link href={`/stays/checkout?stay=${s.id}&room=${encodeURIComponent(r.name)}&price=${r.price}`} className="mt-3 block rounded-xl bg-coral py-2.5 text-center font-semibold text-white hover:bg-coral-dark">Book this room</Link>
+            <Link href={`/stays/checkout?stay=${s.id}&room=${encodeURIComponent(r.name)}&price=${r.price}${tripParams}`} className="mt-3 block rounded-xl bg-coral py-2.5 text-center font-semibold text-white hover:bg-coral-dark">Book this room</Link>
           </div>
         ))}
       </div>

@@ -1,11 +1,13 @@
 // Client-side persistence for the demo build: everything lives in localStorage.
 // No backend, no paid service — this matches the existing saved-items pattern.
-import type { Product } from './data';
+import type { Product, Property } from './data';
 
 export type UserListing = Product & { mine: true };
+export type MyProperty = Property & { mine: true };
 export type Booking = { code: string; stay: string; city: string; room: string; nights: number; guests: number; total: number; method: string; date: string };
 export type Offer = { productId: string; title: string; amount: number; seller: string; date: string };
 export type Enquiry = { kind: 'visit' | 'contact'; item: string; name: string; phone: string; date: string };
+export type Report = { productId: string; title: string; reason: string; date: string };
 export type AuthState = { role: string; method: 'phone' | 'email' | 'google'; kycFile?: string };
 
 function read<T>(key: string, fallback: T): T {
@@ -23,6 +25,10 @@ export const store = {
   addListing: (l: UserListing) => { const all = store.getListings(); all.unshift(l); write('brikflo-my-listings', all); },
   removeListing: (id: string) => write('brikflo-my-listings', store.getListings().filter((l) => l.id !== id)),
 
+  getMyProperties: (): MyProperty[] => read<MyProperty[]>('brikflo-my-properties', []),
+  addMyProperty: (p: MyProperty) => { const all = store.getMyProperties(); all.unshift(p); write('brikflo-my-properties', all); },
+  removeMyProperty: (id: string) => write('brikflo-my-properties', store.getMyProperties().filter((p) => p.id !== id)),
+
   getBookings: (): Booking[] => read<Booking[]>('brikflo-bookings', []),
   addBooking: (b: Booking) => { const all = store.getBookings(); all.unshift(b); write('brikflo-bookings', all); },
   removeBooking: (code: string) => write('brikflo-bookings', store.getBookings().filter((b) => b.code !== code)),
@@ -34,6 +40,13 @@ export const store = {
   getEnquiries: (): Enquiry[] => read<Enquiry[]>('brikflo-enquiries', []),
   addEnquiry: (e: Enquiry) => { const all = store.getEnquiries(); all.unshift(e); write('brikflo-enquiries', all); },
   removeEnquiry: (item: string, date: string) => write('brikflo-enquiries', store.getEnquiries().filter((e) => !(e.item === item && e.date === date))),
+
+  getReports: (): Report[] => read<Report[]>('brikflo-reports', []),
+  addReport: (r: Report) => { const all = store.getReports(); all.unshift(r); write('brikflo-reports', all); },
+  removeReport: (productId: string, date: string) => write('brikflo-reports', store.getReports().filter((r) => !(r.productId === productId && r.date === date))),
+
+  getTrip: (): { checkIn: string; checkOut: string; guests: number } | null => read<{ checkIn: string; checkOut: string; guests: number } | null>('brikflo-trip', null),
+  setTrip: (t: { checkIn: string; checkOut: string; guests: number }) => write('brikflo-trip', t),
 
   // Admin: hidden listings — hidden items disappear from every public page in this browser.
   getHidden: (kind: string): string[] => read<string[]>(`brikflo-hidden-${kind}`, []),

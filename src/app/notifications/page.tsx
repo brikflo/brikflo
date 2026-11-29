@@ -1,10 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NOTIFICATIONS } from '@/lib/data';
 import { store } from '@/lib/store';
 
 export default function NotificationsPage() {
-  const [readIds, setReadIds] = useState<string[]>(() => store.getReadNotifications());
+  const [readIds, setReadIds] = useState<string[]>([]);
+  useEffect(() => { setReadIds(store.getReadNotifications()); }, []);
   const unreadCount = NOTIFICATIONS.filter((n) => n.unread && !readIds.includes(n.id)).length;
   const markAllRead = () => {
     const ids = NOTIFICATIONS.map((n) => n.id);

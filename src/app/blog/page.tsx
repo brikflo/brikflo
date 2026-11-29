@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { BLOG_POSTS } from '@/lib/data';
 import { store } from '@/lib/store';
@@ -12,7 +12,8 @@ const BLOG_IMG: Record<string, string> = {
 };
 
 export default function BlogPage() {
-  const [hidden] = useState(() => store.getHidden('blog'));
+  const [hidden, setHidden] = useState<string[]>([]);
+  useEffect(() => { setHidden(store.getHidden('blog')); }, []);
   const posts = BLOG_POSTS.filter((b) => !hidden.includes(b.id));
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">

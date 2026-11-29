@@ -1,16 +1,24 @@
+'use client';
+import { useEffect, useState } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { PROPERTIES, CITY_COORDS } from '@/lib/data';
+import { store } from '@/lib/store';
+import { useMounted } from '@/lib/useMounted';
 import EmiCalculator from '@/components/EmiCalculator';
 import ContactForm from '@/components/ContactForm';
 import { PropertyCard } from '@/components/Cards';
 
-export function generateStaticParams() { return PROPERTIES.map((p) => ({ id: p.id })); }
 
 export default function PropertyDetail({ params }: { params: { id: string } }) {
-  const p = PROPERTIES.find((x) => x.id === params.id);
-  if (!p) notFound();
-  const similar = PROPERTIES.filter((x) => x.id !== p.id && (x.city === p.city || x.bhk === p.bhk)).slice(0, 3);
+  const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
+  useEffect(() => { setMyProps(store.getMyProperties()); }, []);
+  const p = PROPERTIES.find((x) => x.id === params.id) || myProps.find((x) => x.id === params.id);
+  const mounted = useMounted();
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => { setHidden(store.isHidden('property', params.id)); }, [params.id]);
+  if (!p || hidden) notFound();
+  const similar = [...myProps, ...PROPERTIES].filter((x) => x.id !== p.id && (!mounted || !store.isHidden('property', x.id)) && (x.city === p.city || x.bhk === p.bhk)).slice(0, 3);
   const coords = CITY_COORDS[p.city] || [20.5937, 78.9629];
   const mapSrc = `https://www.openstreetmap.org/export/embed.html?bbox=${coords[1] - 0.06}%2C${coords[0] - 0.04}%2C${coords[1] + 0.06}%2C${coords[0] + 0.04}&layer=mapnik&marker=${coords[0]}%2C${coords[1]}`;
   const isRental = p.listingType === 'Rent' || p.listingType === 'PG';
@@ -31,6 +39,7 @@ export default function PropertyDetail({ params }: { params: { id: string } }) {
             <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{p.furnishing}</span>
             <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{p.postedBy}</span>
             {p.rera && <span className="rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-800">RERA Approved</span>}
+            {'mine' in p && p.mine && <span className="rounded-full bg-coral/10 px-3 py-1 text-sm font-semibold text-brand">Your listing</span>}
           </div>
           <h2 className="mt-8 text-xl font-bold">About this property</h2>
           <p className="mt-2 leading-relaxed text-dim">{p.desc}</p>

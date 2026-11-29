@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { PRODUCTS, CATEGORIES } from '@/lib/data';
 import { ProductCard } from '@/components/Cards';
 import { store } from '@/lib/store';
+import { useMounted } from '@/lib/useMounted';
 
 export default function MarketplacePage() {
   const [q, setQ] = useState('');
@@ -21,11 +22,13 @@ export default function MarketplacePage() {
   const [cond, setCond] = useState('All');
   const [sort, setSort] = useState('popular');
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
-  const [mine] = useState(() => store.getListings());
+  const [mine, setMine] = useState<ReturnType<typeof store.getListings>>([]);
+  const mounted = useMounted();
+  useEffect(() => { setMine(store.getListings()); }, [mounted]);
   const all = useMemo(() => [...mine, ...PRODUCTS], [mine]);
   const list = useMemo(() => {
     let out = all.filter((m) => {
-      if (store.isHidden('product', m.id)) return false;
+      if (mounted && store.isHidden('product', m.id)) return false;
       if (q && !`${m.title} ${m.category} ${m.city}`.toLowerCase().includes(q.toLowerCase())) return false;
       if (homeCity && m.city !== homeCity) return false;
       if (cat !== 'All' && m.category !== cat) return false;
@@ -36,7 +39,7 @@ export default function MarketplacePage() {
     if (sort === 'low') out = [...out].sort((a, b) => a.price - b.price);
     if (sort === 'high') out = [...out].sort((a, b) => b.price - a.price);
     return out;
-  }, [q, homeCity, cat, cond, sort, all, maxPrice]);
+  }, [q, homeCity, cat, cond, sort, all, maxPrice, mounted]);
   const sel = 'rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25';
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">

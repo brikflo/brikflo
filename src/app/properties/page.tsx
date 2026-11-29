@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { PROPERTIES, type ListingType } from '@/lib/data';
 import { PropertyCard } from '@/components/Cards';
 import { store } from '@/lib/store';
+import { useMounted } from '@/lib/useMounted';
 
 const TYPES: ('All' | ListingType)[] = ['All', 'Buy', 'Rent', 'PG', 'Plot', 'Commercial'];
 
@@ -17,9 +18,10 @@ export default function PropertiesPage() {
     const t = sp.get('type');
     if (t && (TYPES as string[]).includes(t)) setType(t as 'All' | ListingType);
     const b = sp.get('budget');
-    if (b && ['Under 1 Cr', '1–2 Cr', 'Above 2 Cr'].includes(b)) setBudget(b);
+    if (b && ['Under 50L', 'Under 1 Cr', '1–2 Cr', 'Above 2 Cr'].includes(b)) setBudget(b);
     const bh = sp.get('bhk');
     if (bh && ['1', '2', '3', '4', '5+'].includes(bh)) setBhk(bh);
+    setSavedSearches(store.getSavedSearches());
   }, []);
   const [bhk, setBhk] = useState('All');
   const [budget, setBudget] = useState('All');
@@ -29,12 +31,17 @@ export default function PropertiesPage() {
   const [sort, setSort] = useState('popular');
   const [type, setType] = useState<'All' | ListingType>('All');
   const [view, setView] = useState<'grid' | 'list' | 'map'>('grid');
-  const [savedSearches, setSavedSearches] = useState(() => store.getSavedSearches());
+  const [savedSearches, setSavedSearches] = useState<{ label: string; href: string }[]>([]);
   const [savedMsg, setSavedMsg] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
+  const mounted = useMounted();
+  useEffect(() => { setMyProps(store.getMyProperties()); }, [mounted]);
+  const ALL = useMemo(() => [...myProps, ...PROPERTIES], [myProps]);
 
   const list = useMemo(() => {
-    let out = PROPERTIES.filter((p) => {
-      if (store.isHidden('property', p.id)) return false;
+    let out = ALL.filter((p) => {
+      if (mounted && store.isHidden('property', p.id)) return false;
       if (q && !`${p.title} ${p.city} ${p.locality}`.toLowerCase().includes(q.toLowerCase())) return false;
       if (homeCity && p.city !== homeCity) return false;
       if (type !== 'All' && p.listingType !== type) return false;
@@ -42,6 +49,7 @@ export default function PropertiesPage() {
       if (furn !== 'All' && p.furnishing !== furn) return false;
       if (postedBy !== 'All' && p.postedBy !== postedBy) return false;
       if (reraOnly && !p.rera) return false;
+      if (budget === 'Under 50L' && p.price >= 5000000) return false;
       if (budget === 'Under 1 Cr' && p.price >= 10000000) return false;
       if (budget === '1–2 Cr' && (p.price < 10000000 || p.price > 20000000)) return false;
       if (budget === 'Above 2 Cr' && p.price <= 20000000) return false;
@@ -51,7 +59,7 @@ export default function PropertiesPage() {
     if (sort === 'high') out = [...out].sort((a, b) => b.price - a.price);
     if (sort === 'popular') out = [...out].sort((a, b) => b.views - a.views);
     return out;
-  }, [q, homeCity, type, bhk, budget, furn, postedBy, reraOnly, sort]);
+  }, [q, homeCity, type, bhk, budget, furn, postedBy, reraOnly, sort, mounted, ALL]);
 
   const sel = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25';
   const saveSearch = () => {
@@ -74,7 +82,7 @@ export default function PropertiesPage() {
       </div>
       <div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-budget">Budget</label>
-        <select id="f-budget" className={sel} value={budget} onChange={(e) => setBudget(e.target.value)}><option>All</option><option>Under 1 Cr</option><option>1–2 Cr</option><option>Above 2 Cr</option></select>
+        <select id="f-budget" className={sel} value={budget} onChange={(e) => setBudget(e.target.value)}><option>All</option><option>Under 50L</option><option>Under 1 Cr</option><option>1–2 Cr</option><option>Above 2 Cr</option></select>
       </div>
       <div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-furn">Furnishing</label>
@@ -98,7 +106,10 @@ export default function PropertiesPage() {
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
       <h1 className="mt-3 font-display text-3xl font-extrabold text-text">Properties in India</h1>
-      <p className="mt-1 text-[15px] text-dim">Buy, rent, PG, plots and commercial — across India.{homeCity ? ` Showing results for ${homeCity}.` : ''}</p>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[15px] text-dim">Buy, rent, PG, plots and commercial — across India.{homeCity ? ` Showing results for ${homeCity}.` : ''}</p>
+        <Link href="/properties/post" className="bf-btn-3d rounded-xl px-4 py-2.5 text-sm font-bold text-white">+ Post a property — FREE</Link>
+      </div>
 
       <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Listing type">
         {TYPES.map((t) => (
@@ -107,7 +118,10 @@ export default function PropertiesPage() {
       </div>
 
       <div className="mt-6 flex flex-col gap-5 lg:flex-row">
-        <aside className="bf-card shrink-0 rounded-2xl p-4 lg:sticky lg:top-24 lg:h-fit lg:w-[260px]">{filters}</aside>
+        <button onClick={() => setShowFilters((v) => !v)} className="rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-bold text-text lg:hidden" aria-expanded={showFilters}>
+          {showFilters ? 'Hide filters ✕' : `Show filters (${list.length} results)`}
+        </button>
+        <aside className={`bf-card shrink-0 rounded-2xl p-4 lg:sticky lg:top-24 lg:block lg:h-fit lg:w-[260px] ${showFilters ? 'block' : 'hidden'}`}>{filters}</aside>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-dim">{list.length} result{list.length !== 1 ? 's' : ''}</p>

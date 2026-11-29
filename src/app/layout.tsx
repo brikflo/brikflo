@@ -9,7 +9,15 @@ export const metadata: Metadata = {
   title: 'Brikflo — Properties, Marketplace & Stays in India',
   description: 'Buy, sell, rent and travel across India. Properties, marketplace and stays — all in one super-app.',
   keywords: ['properties India', 'buy home India', 'marketplace India', 'hotels India', 'stays Goa'],
-  openGraph: { title: 'Brikflo — Properties, Marketplace & Stays', description: 'India’s super-app for properties, marketplace and stays.', type: 'website' },
+  metadataBase: new URL('https://brikflo-eight.vercel.app'),
+  icons: { icon: '/favicon.svg' },
+  openGraph: {
+    title: 'Brikflo — Properties, Marketplace & Stays',
+    description: 'India’s super-app for properties, marketplace and stays.',
+    type: 'website',
+    url: 'https://brikflo-eight.vercel.app',
+    images: [{ url: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=1200&q=80', width: 1200, height: 630, alt: 'Mumbai skyline at dusk — Brikflo' }],
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

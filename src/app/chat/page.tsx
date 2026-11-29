@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { CHATS } from '@/lib/data';
 import { store } from '@/lib/store';
 
@@ -10,15 +11,27 @@ const SEED: Record<string, { from: string; text: string }[]> = {
 };
 
 export default function ChatPage() {
-  const [active, setActive] = useState(CHATS[0]);
-  const [msgs, setMsgs] = useState<Record<string, { from: string; text: string }[]>>(() => {
+  return (
+    <Suspense>
+      <ChatInner />
+    </Suspense>
+  );
+}
+
+function ChatInner() {
+  const searchParams = useSearchParams();
+  const seller = searchParams.get('seller') || '';
+  const initial = (seller && CHATS.find((c) => c.name.toLowerCase().includes(seller.toLowerCase()) || c.item.toLowerCase().includes(seller.toLowerCase()))) || CHATS[0];
+  const [active, setActive] = useState(initial);
+  const [msgs, setMsgs] = useState<Record<string, { from: string; text: string }[]>>({});
+  useEffect(() => {
     const out: Record<string, { from: string; text: string }[]> = {};
     for (const c of CHATS) {
       const saved = store.getChat(c.id);
       out[c.id] = saved.length > 0 ? saved : SEED[c.id];
     }
-    return out;
-  });
+    setMsgs(out);
+  }, []);
   const [draft, setDraft] = useState('');
   const send = () => {
     if (!draft.trim()) return;

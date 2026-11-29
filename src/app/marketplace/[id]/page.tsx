@@ -1,17 +1,24 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { PRODUCTS, inr } from '@/lib/data';
 import { store } from '@/lib/store';
 
 export default function ProductDetail({ params }: { params: { id: string } }) {
-  const m = PRODUCTS.find((x) => x.id === params.id) || store.getListings().find((x) => x.id === params.id);
+  const [mine, setMine] = useState<ReturnType<typeof store.getListings>[number] | undefined>(undefined);
+  const [hidden, setHidden] = useState(false);
+  const [myOffers, setMyOffers] = useState<{ amount: number }[]>([]);
+  useEffect(() => {
+    setMine(store.getListings().find((x) => x.id === params.id));
+    setHidden(store.isHidden('product', params.id));
+    setMyOffers(store.getOffers().filter((o) => o.productId === params.id));
+  }, [params.id]);
+  const m = PRODUCTS.find((x) => x.id === params.id) || mine;
   const [offer, setOffer] = useState('');
   const [sent, setSent] = useState('');
   const [reported, setReported] = useState(false);
-  const [myOffers] = useState(() => store.getOffers().filter((o) => o.productId === params.id));
-  if (!m) notFound();
+  if (!m || hidden) notFound();
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/marketplace" className="text-sm font-bold text-dim hover:text-coral">← All products</Link>
@@ -35,11 +42,11 @@ export default function ProductDetail({ params }: { params: { id: string } }) {
             <p className="font-semibold">Seller: {m.seller} {m.verified ? <span className="text-green-700">✓ Verified</span> : <span className="text-amber-600">Unverified</span>}</p>
             <p className="text-sm text-faint">★ {m.rating} · Usually responds within 1 hour</p>
             <div className="mt-4 flex gap-2">
-              <Link href="/chat" className="flex-1 rounded-xl bg-coral py-2.5 text-center font-semibold text-white hover:bg-coral-dark">Chat with seller</Link>
+              <Link href={`/chat?seller=${encodeURIComponent(m.seller)}`} className="flex-1 rounded-xl bg-coral py-2.5 text-center font-semibold text-white hover:bg-coral-dark">Chat with seller</Link>
               {reported ? (
-                <span className="rounded-lg bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-800">✓ Reported — our team will review it.</span>
+                <span className="bf-fade-up rounded-lg bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-800">✓ Reported — our team will review it.</span>
               ) : (
-                <button onClick={() => setReported(true)} className="rounded-lg border border-line px-4 py-2.5 text-sm font-semibold">Report ad</button>
+                <button onClick={() => { store.addReport({ productId: m.id, title: m.title, reason: 'Reported by a visitor', date: new Date().toISOString().slice(0, 10) }); setReported(true); }} className="rounded-lg border border-line px-4 py-2.5 text-sm font-semibold">Report ad</button>
               )}
             </div>
           </div>

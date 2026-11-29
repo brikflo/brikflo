@@ -10,8 +10,16 @@ function CheckoutInner() {
   const stay = STAYS.find((s) => s.id === sp.get('stay')) || STAYS[0];
   const roomName = sp.get('room') || stay.rooms[0].name;
   const roomPrice = +(sp.get('price') || stay.rooms[0].price);
-  const [nights, setNights] = useState(3);
-  const [guests, setGuests] = useState(2);
+  const tripNights = (() => {
+    const ci = sp.get('checkIn');
+    const co = sp.get('checkOut');
+    if (!ci || !co) return null;
+    const n = Math.round((new Date(co).getTime() - new Date(ci).getTime()) / 86400000);
+    return Number.isFinite(n) ? Math.min(30, Math.max(1, n)) : null;
+  })();
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+  const [nights, setNights] = useState(tripNights || 3);
+  const [guests, setGuests] = useState(clamp(+(sp.get('guests') || 2), 1, 8));
   const [coupon, setCoupon] = useState('');
   const [applied, setApplied] = useState(false);
   const [payMethod, setPayMethod] = useState('UPI');
@@ -63,8 +71,8 @@ function CheckoutInner() {
             <p className="mt-2"><strong>{stay.name}</strong> — {roomName}</p>
             <p className="text-sm text-dim">{stay.area}, {stay.city}</p>
             <div className="mt-4 flex gap-4">
-              <label className="text-sm">Nights <input type="number" min={1} max={30} value={nights} onChange={(e) => setNights(+e.target.value || 1)} className="ml-1 w-16 rounded border border-line px-2 py-1" /></label>
-              <label className="text-sm">Guests <input type="number" min={1} max={8} value={guests} onChange={(e) => setGuests(+e.target.value || 1)} className="ml-1 w-16 rounded border border-line px-2 py-1" /></label>
+              <label className="text-sm">Nights <input type="number" min={1} max={30} value={nights} onChange={(e) => setNights(clamp(+e.target.value, 1, 30))} className="ml-1 w-16 rounded border border-line px-2 py-1" /></label>
+              <label className="text-sm">Guests <input type="number" min={1} max={8} value={guests} onChange={(e) => setGuests(clamp(+e.target.value, 1, 8))} className="ml-1 w-16 rounded border border-line px-2 py-1" /></label>
             </div>
           </div>
           <div className="bf-card rounded-2xl p-5">

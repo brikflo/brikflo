@@ -4,28 +4,39 @@ import Link from 'next/link';
 import { STAYS } from '@/lib/data';
 import { StayCard } from '@/components/Cards';
 import { store } from '@/lib/store';
+import { useMounted } from '@/lib/useMounted';
 
 export default function StaysPage() {
   const [q, setQ] = useState('');
   const [homeCity, setHomeCity] = useState('');
+  const [trip, setTrip] = useState<{ checkIn: string; checkOut: string; guests: number } | null>(null);
+  const mounted = useMounted();
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     if (sp.get('q')) setQ(sp.get('q') || '');
     if (sp.get('city')) setHomeCity(sp.get('city') || '');
     const t = sp.get('type');
     if (t && ['Hotel', 'Resort', 'Homestay', 'Houseboat', 'Camp'].includes(t)) setType(t);
+    const checkIn = sp.get('checkIn') || '';
+    const checkOut = sp.get('checkOut') || '';
+    const guests = +(sp.get('guests') || 0);
+    if (checkIn && checkOut) {
+      const tr = { checkIn, checkOut, guests: guests > 0 ? guests : 2 };
+      setTrip(tr);
+      store.setTrip(tr);
+    }
   }, []);
   const [type, setType] = useState('All');
   const [maxPrice, setMaxPrice] = useState(20000);
   const searchRef = useRef<HTMLInputElement>(null);
   const list = useMemo(() => STAYS.filter((s) => {
-    if (store.isHidden('stay', s.id)) return false;
+    if (mounted && store.isHidden('stay', s.id)) return false;
     if (q && !`${s.name} ${s.city} ${s.area}`.toLowerCase().includes(q.toLowerCase())) return false;
     if (homeCity && s.city !== homeCity) return false;
     if (type !== 'All' && s.type !== type) return false;
     if (s.price > maxPrice) return false;
     return true;
-  }), [q, homeCity, type, maxPrice]);
+  }), [q, homeCity, type, maxPrice, mounted]);
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
@@ -36,6 +47,7 @@ export default function StaysPage() {
         <p className="text-sm text-dim">
           <span className="font-bold text-text">{list.length} stays</span>
           {homeCity ? ` · ${homeCity}` : ' · All destinations'}{type !== 'All' ? ` · ${type}` : ''} · up to ₹{maxPrice.toLocaleString('en-IN')}/night
+          {trip ? ` · ${trip.checkIn} → ${trip.checkOut} · ${trip.guests} guest${trip.guests > 1 ? 's' : ''}` : ''}
         </p>
         <button onClick={() => searchRef.current?.focus()} className="rounded-xl bg-coral px-4 py-2 text-sm font-bold text-white hover:bg-coral-dark">Modify search</button>
       </div>

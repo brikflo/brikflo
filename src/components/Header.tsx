@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useSaved } from '@/lib/saved';
 import { store, type AuthState } from '@/lib/store';
+import { NOTIFICATIONS } from '@/lib/data';
 
 const SEGMENTS = [
   { key: 'properties', label: 'Properties', href: '/properties', color: '#D92323' },
@@ -52,7 +53,8 @@ export default function Header() {
   const { count } = useSaved();
   const [open, setOpen] = useState(false);
   const [auth, setAuth] = useState<AuthState | null>(null);
-  useEffect(() => { setAuth(store.getAuth()); }, [pathname]);
+  const [unread, setUnread] = useState(0);
+  useEffect(() => { setAuth(store.getAuth()); setUnread(NOTIFICATIONS.filter((n) => n.unread && !store.getReadNotifications().includes(n.id)).length); }, [pathname]);
   const dash = auth ? (auth.role === 'Admin' ? 'admin' : auth.role === 'Seller / Owner' || auth.role === 'Agent / Broker' ? 'seller' : auth.role === 'Hotel Host' ? 'host' : auth.role === 'Builder' ? 'builder' : 'user') : 'user';
   const activeSeg = pathname?.startsWith('/marketplace') ? 'marketplace' : pathname?.startsWith('/stays') ? 'stays' : pathname?.startsWith('/properties') ? 'properties' : null;
 
@@ -64,8 +66,8 @@ export default function Header() {
           <span className="font-display text-xl font-extrabold tracking-tight text-text">Brikflo</span>
         </Link>
 
-        {/* Centred segment pill nav (artifact spec) */}
-        <nav className="mx-auto hidden items-center rounded-full border border-line bg-surface2 p-1 md:flex" aria-label="Segments">
+        {/* Centred segment pill nav (artifact spec) — lg and up only; at 768–920px the row would overflow */}
+        <nav className="mx-auto hidden items-center rounded-full border border-line bg-surface2 p-1 lg:flex" aria-label="Segments">
           {SEGMENTS.map((s) => {
             const active = activeSeg === s.key;
             return (
@@ -85,7 +87,7 @@ export default function Header() {
           </Link>
           <Link href="/notifications" className="relative hidden h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Notifications">
             <BellIcon />
-            <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-coral" />
+            {unread > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-coral" />}
           </Link>
           <Link href="/chat" className="hidden h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Messages">
             <MessageIcon />
@@ -99,13 +101,13 @@ export default function Header() {
           ) : (
             <Link href="/auth" className="ml-1 hidden rounded-full bg-coral px-4 py-2.5 text-[13.5px] font-bold text-white hover:bg-coral-dark sm:block">Login / Sign up</Link>
           )}
-          <button className="flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
+          <button className="flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 lg:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>
         </div>
       </div>
       {open && (
-        <nav className="border-t border-line bg-white px-4 py-3 md:hidden" aria-label="Mobile">
+        <nav className="border-t border-line bg-white px-4 py-3 lg:hidden" aria-label="Mobile">
           <div className="flex flex-col gap-1">
             {SEGMENTS.map((s) => (
               <Link key={s.key} href={s.href} onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">{s.label}</Link>

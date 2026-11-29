@@ -1,13 +1,19 @@
+'use client';
+import { useEffect, useState } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { BLOG_POSTS } from '@/lib/data';
+import { store } from '@/lib/store';
+import { useMounted } from '@/lib/useMounted';
 
-export function generateStaticParams() { return BLOG_POSTS.map((b) => ({ id: b.id })); }
 
 export default function BlogArticle({ params }: { params: { id: string } }) {
   const post = BLOG_POSTS.find((b) => b.id === params.id);
-  if (!post) notFound();
-  const related = BLOG_POSTS.filter((b) => b.id !== post.id).slice(0, 3);
+  const mounted = useMounted();
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => { setHidden(store.isHidden('blog', params.id)); }, [params.id]);
+  if (!post || hidden) notFound();
+  const related = BLOG_POSTS.filter((b) => b.id !== post.id && (!mounted || !store.isHidden('blog', b.id))).slice(0, 3);
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <Link href="/blog" className="text-sm font-medium text-brand hover:underline">← All articles</Link>
