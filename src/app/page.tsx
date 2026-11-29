@@ -76,6 +76,20 @@ function CatIcon({ name }: { name: string }) {
   return <span dangerouslySetInnerHTML={{ __html: `<svg ${common} aria-hidden>${paths[name] || paths.home}</svg>` }} />;
 }
 
+function MobileFold({ label, children }: { label: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+        className="mb-4 flex w-full items-center justify-between rounded-xl border border-line bg-white px-4 py-2.5 text-[13.5px] font-bold text-text sm:hidden">
+        {open ? `Hide ${label}` : `Show ${label}`}
+        <span aria-hidden className="text-[11px]">{open ? '▲' : '▼'}</span>
+      </button>
+      <div className={open ? '' : 'hidden sm:block'}>{children}</div>
+    </>
+  );
+}
+
 function CountUp({ value, suffix, decimals = 0 }: { value: number; suffix: string; decimals?: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [n, setN] = useState(0);
@@ -125,6 +139,7 @@ export default function HomePage() {
   const [checkIn, setCheckIn] = useState('2026-12-24');
   const [checkOut, setCheckOut] = useState('2026-12-27');
   const [guests, setGuests] = useState(2);
+  const [allCats, setAllCats] = useState(false);
 
   const copy = HERO_COPY[segment];
 
@@ -170,12 +185,12 @@ export default function HomePage() {
           <img src={HERO_IMG} alt="Mumbai skyline at dusk" className="h-full w-full object-cover" />
         </div>
         <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/45 to-black/85" />
-        <div className="relative mx-auto max-w-7xl px-4 pb-12 pt-8 sm:pb-20 sm:pt-16">
+        <div className="relative mx-auto max-w-7xl px-4 pb-8 pt-6 sm:pb-20 sm:pt-16">
           <p className="hidden w-fit items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white backdrop-blur sm:flex">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>
             India&apos;s all-in-one home, marketplace &amp; stays app
           </p>
-          <h1 className="mt-4 max-w-2xl font-display text-[34px] font-extrabold leading-[1.08] text-white sm:text-5xl">{copy.h1}</h1>
+          <h1 className="mt-4 max-w-2xl font-display text-[30px] font-extrabold leading-[1.08] text-white sm:text-5xl">{copy.h1}</h1>
           <p className="mt-3 max-w-xl text-[15px] text-white/75 sm:text-base">{copy.sub}</p>
 
           <div className="mt-6 flex w-full gap-1 rounded-2xl bg-black/30 p-1.5 backdrop-blur-md sm:mt-7 sm:w-fit" role="tablist" aria-label="Search segment">
@@ -284,19 +299,19 @@ export default function HomePage() {
       </div>
 
       {/* Featured homes rail */}
-      <section className="mx-auto max-w-7xl px-4 pt-10 sm:pt-12">
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12">
         <SectionHead kicker="Properties" title="Featured homes this week" sub="RERA-verified projects and owner-listed homes, refreshed daily." actionLabel="View all properties" actionHref="/properties" />
         <Rail label="Featured homes">
           {PROPERTIES.slice(0, 8).map((p) => <PropertyCard key={p.id} p={p} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
         </Rail>
       </section>
 
-      {/* Category grid */}
-      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
+      {/* Category grid — 6 on mobile, all 12 on tap / desktop */}
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
         <SectionHead kicker="Browse" title="Everything, under one roof" sub="Twelve launch categories across homes, pre-loved finds and getaways." />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-          {CATEGORIES.map((c) => (
-            <Link key={c.label} href={c.href} className="bf-card block rounded-2xl p-4 transition hover:-translate-y-1 hover:shadow-lift">
+          {CATEGORIES.map((c, i) => (
+            <Link key={c.label} href={c.href} className={`bf-card block rounded-2xl p-4 transition hover:-translate-y-1 hover:shadow-lift ${i >= 6 && !allCats ? 'hidden sm:block' : ''}`}>
               <span className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: `${SEG_COLORS[c.seg]}1A`, color: SEG_COLORS[c.seg] }}>
                 <CatIcon name={c.icon} />
               </span>
@@ -305,20 +320,25 @@ export default function HomePage() {
             </Link>
           ))}
         </div>
+        <button type="button" onClick={() => setAllCats(!allCats)} aria-expanded={allCats}
+          className="mt-3 w-full rounded-xl border border-line bg-white px-4 py-2.5 text-[13.5px] font-bold text-text sm:hidden">
+          {allCats ? 'Show fewer categories ▲' : 'Show all 12 categories ▼'}
+        </button>
       </section>
 
       {/* Marketplace rail */}
-      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
         <SectionHead kicker="Marketplace" title="Fresh finds near you" sub="Pre-loved and new, from KYC-verified sellers in your city." actionLabel="View all" actionHref="/marketplace" />
         <Rail label="Marketplace picks">
           {PRODUCTS.slice(0, 8).map((m) => <ProductCard key={m.id} m={m} className="w-[240px] shrink-0 snap-start sm:w-[264px]" />)}
         </Rail>
       </section>
 
-      {/* How it works */}
-      <section className="mt-12 bg-bgsoft py-12 sm:mt-14 sm:py-16">
+      {/* How it works — collapsed on mobile */}
+      <section className="mt-8 bg-bgsoft py-8 sm:mt-14 sm:py-16">
         <div className="mx-auto max-w-7xl px-4">
           <SectionHead kicker="How it works" title="From search to keys in four steps" />
+          <MobileFold label="How it works">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
               { n: '1', t: 'Search & shortlist', d: 'Search across homes, finds and stays, then shortlist what fits your life and budget.' },
@@ -336,20 +356,22 @@ export default function HomePage() {
               </div>
             ))}
           </div>
+          </MobileFold>
         </div>
       </section>
 
       {/* Stays rail */}
-      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
         <SectionHead kicker="Stays" title="Stays travellers keep rebooking" sub="Transparent per-night pricing — taxes shown upfront, always." actionLabel="View all stays" actionHref="/stays" />
         <Rail label="Trending stays">
           {STAYS.map((s) => <StayCard key={s.id} s={s} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
         </Rail>
       </section>
 
-      {/* Trending cities */}
-      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
+      {/* Trending cities — collapsed on mobile */}
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
         <SectionHead kicker="Explore" title="Trending cities" sub="Where India is moving, buying and holidaying right now." />
+        <MobileFold label="Trending cities">
         <Rail label="Trending cities">
           {CITIES_SHOWCASE.map((c) => (
             <Link key={c.name} href={c.href} className="group relative block h-44 w-[210px] shrink-0 snap-start overflow-hidden rounded-2xl sm:h-52 sm:w-[240px]">
@@ -364,10 +386,11 @@ export default function HomePage() {
             </Link>
           ))}
         </Rail>
+        </MobileFold>
       </section>
 
       {/* Stats band */}
-      <section className="relative mt-12 overflow-hidden bg-navy py-10 sm:mt-14 sm:py-12">
+      <section className="relative mt-8 overflow-hidden bg-navy py-8 sm:mt-14 sm:py-12">
         <span className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-coral/20 blur-3xl" />
         <span className="pointer-events-none absolute -bottom-24 -left-10 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
         <div className="relative mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 text-center lg:grid-cols-4">
@@ -385,9 +408,10 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Testimonials */}
-      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
+      {/* Testimonials — collapsed on mobile */}
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
         <SectionHead kicker="Testimonials" title="What India says about Brikflo" sub="Buyers, sellers, owners and travellers — in their own words." />
+        <MobileFold label="Testimonials">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {TESTIMONIALS.map((t) => (
             <div key={t.name} className="bf-card flex flex-col rounded-2xl p-5">
@@ -405,12 +429,14 @@ export default function HomePage() {
             </div>
           ))}
         </div>
+        </MobileFold>
       </section>
 
-      {/* Blog preview */}
-      <section className="mt-12 bg-bgsoft py-12 sm:mt-14 sm:py-16">
+      {/* Blog preview — collapsed on mobile */}
+      <section className="mt-8 bg-bgsoft py-8 sm:mt-14 sm:py-16">
         <div className="mx-auto max-w-7xl px-4">
           <SectionHead kicker="Blog" title="From the Brikflo blog" sub="Plain-English guides for buyers, sellers and travellers." actionLabel="View all posts" actionHref="/blog" />
+          <MobileFold label="Blog posts">
           <div className="grid gap-4 md:grid-cols-3">
             {BLOG_POSTS.slice(0, 3).map((b) => (
               <Link key={b.id} href={`/blog/${b.id}`} className="bf-card group block overflow-hidden transition hover:-translate-y-1 hover:shadow-lift">
@@ -429,12 +455,13 @@ export default function HomePage() {
               </Link>
             ))}
           </div>
+          </MobileFold>
         </div>
       </section>
 
       {/* App CTA */}
-      <section className="mx-auto max-w-7xl px-4 pt-12 sm:pt-14">
-        <div className="relative overflow-hidden rounded-3xl bg-navy px-6 py-10 sm:px-10 sm:py-12">
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
+        <div className="relative overflow-hidden rounded-3xl bg-navy px-6 py-8 sm:px-10 sm:py-12">
           <span className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-coral/25 blur-3xl" />
           <span className="pointer-events-none absolute -bottom-24 -left-10 h-64 w-64 rounded-full bg-coral/15 blur-3xl" />
           <div className="relative">
