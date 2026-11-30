@@ -21,8 +21,8 @@ import {
 // ---------------------------------------------------------------------------
 // Rentomojo admin — shared CRUD UI.
 //
-// Used by the standalone page at /admin/rentomojo, and importable by the
-// main admin portal later as its "Rentomojo" tab:
+// Used by the standalone page at /admin/rentomojo, and wired into the
+// main admin portal as its "Rentomojo" tab:
 //   import { RentomojoAdmin } from '@/components/admin/RentomojoAdmin';
 //   {tab === 'Rentomojo' && <RentomojoAdmin onAuthFailed={authFailed} />}
 // (Assumes the caller already gated on the admin passcode; a 401/503 from
@@ -31,15 +31,11 @@ import {
 //
 // API contract (Worker A — src/lib/rentomojo.ts is the source of truth for
 // the listing shape; routes live under src/app/api/rentomojo):
-//   GET    /api/rentomojo?status=all        -> { items, total } (public list;
-//                                              NOTE: the route currently
-//                                              ignores ?status= and always
-//                                              returns active rows only, so
-//                                              paused listings do NOT appear
-//                                              in this admin list until
-//                                              Worker A adds the admin status
-//                                              gate — see the note under the
-//                                              page heading)
+//   GET    /api/rentomojo?status=all        -> { items, total } (admin header;
+//                                              honours ?status=all|active|
+//                                              paused via resolveStatusParam,
+//                                              so paused listings DO appear
+//                                              in this admin list)
 //   POST   /api/rentomojo                   -> { item }  (admin header)
 //   PATCH  /api/rentomojo/:slug             -> { item }  (admin header;
 //                                              keyed by SLUG, and slug itself
@@ -369,14 +365,6 @@ export function RentomojoAdmin({ onAuthFailed }: { onAuthFailed: () => void }) {
           <p className="mt-0.5 text-[13px] text-dim">
             {loading ? 'Loading…' : `${listings?.length ?? 0} listing${(listings?.length ?? 0) === 1 ? '' : 's'} · ${activeCount} active · ${RENTOMOJO_INDICATIVE_NOTE}`}
           </p>
-          {apiReady && (
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-faint">
-              Note: the list endpoint currently returns active listings only — it does not honour{' '}
-              <code>?status=all</code> yet — so a listing you pause will disappear from this table until the
-              data layer adds the admin status gate. Pausing itself works; the paused listing stays in the
-              database and can be resumed via its slug once the gate lands.
-            </p>
-          )}
         </div>
         <button onClick={openAdd} disabled={apiReady === false} className={btnPrimary}>
           + Add Rentomojo listing

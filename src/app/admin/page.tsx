@@ -24,8 +24,9 @@ import {
   createPriceSource, deletePriceSource, getPriceSources, todayIso,
   updatePriceSource, validatePriceSourceInput, type PriceSource,
 } from '@/lib/priceSourcesApi';
+import { RentomojoAdmin } from '@/components/admin/RentomojoAdmin';
 
-const TABS = ['Overview', 'Approvals', 'Analytics', 'Verified Projects', 'Properties', 'Marketplace', 'Stays', 'Bookings', 'Orders', 'Offers & Enquiries', 'Reports', 'Reviews', 'Messages', 'Blog', 'Users', 'Coupons', 'Notifications', 'Settings', 'Audit'] as const;
+const TABS = ['Overview', 'Approvals', 'Analytics', 'Verified Projects', 'Properties', 'Marketplace', 'Rentomojo', 'Stays', 'Bookings', 'Orders', 'Offers & Enquiries', 'Reports', 'Reviews', 'Messages', 'Blog', 'Users', 'Coupons', 'Notifications', 'Settings', 'Audit'] as const;
 type Tab = (typeof TABS)[number];
 
 const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral disabled:opacity-40';
@@ -903,6 +904,8 @@ export default function AdminPortal() {
               </div>
             </>
           )}
+
+          {tab === 'Rentomojo' && <RentomojoAdmin onAuthFailed={authFailed} />}
 
           {tab === 'Stays' && (
             <>
