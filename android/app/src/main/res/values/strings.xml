@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Brikflo</string>
+    <string name="title_activity_main">Brikflo</string>
+    <string name="package_name">com.brikflo.app</string>
+    <string name="custom_url_scheme">com.brikflo.app</string>
+</resources>
