@@ -1,0 +1,81 @@
+name: Android build
+
+# Builds the Brikflo Capacitor Android app (debug APK + signed release AAB)
+# with the exact toolchain Android Studio uses: Gradle 8.14.3 + Android SDK 36 + JDK 17.
+# Runs on GitHub-hosted runners because Gradle's daemon protocol (loopback TCP)
+# is blocked in the dev VM. Triggered on pushes to feature/android-app.
+# Signing: keystore + passwords live ONLY as encrypted repo secrets
+# (ANDROID_KEYSTORE_BASE64, BRIKFLO_STORE_PASSWORD, BRIKFLO_KEY_ALIAS) —
+# never in git. android/app/build.gradle reads them from env vars.
+
+on:
+  push:
+    branches: [feature/android-app]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform and build-tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Restore release keystore
+        # android/app/build.gradle expects ../../brikflo-release.keystore
+        # (repo root, relative to android/app/). Created at build time only.
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > brikflo-release.keystore
+          test -s brikflo-release.keystore
+
+      - name: Build debug APK
+        run: cd android && ./gradlew assembleDebug --stacktrace
+
+      - name: Build release AAB
+        run: cd android && ./gradlew bundleRelease --stacktrace
+        env:
+          BRIKFLO_STORE_PASSWORD: ${{ secrets.BRIKFLO_STORE_PASSWORD }}
+          BRIKFLO_KEY_ALIAS: ${{ secrets.BRIKFLO_KEY_ALIAS }}
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
