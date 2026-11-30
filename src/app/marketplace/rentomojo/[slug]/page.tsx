@@ -6,6 +6,7 @@ import { getRentomojoUrl, RENTOMOJO_CATEGORY_LABELS, type RentomojoListing } fro
 import { rentomojoImage } from '@/components/rentomojo/fallbackImages';
 import { TenureSelector } from '@/components/rentomojo/TenureSelector';
 import { RentomojoDisclosure } from '@/components/rentomojo/RentomojoDisclosure';
+import ShareButton from '@/components/ShareButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,6 +84,7 @@ export default async function RentomojoDetailPage({ params }: { params: { slug: 
             from {inr(item.monthly_rent_from)} <span className="font-sans text-sm font-semibold text-dim">/month</span>
           </p>
           <p className="text-[12px] font-semibold text-coral">Indicative rent — final price confirmed on Rentomojo</p>
+          <div className="mt-4"><ShareButton title={item.title} path={`/marketplace/rentomojo/${item.slug}`} /></div>
 
           <div className="mt-6">
             <TenureSelector listing={item} />

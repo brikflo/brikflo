@@ -12,6 +12,7 @@ import { PropertyCard } from '@/components/Cards';
 import ReviewsSection from '@/components/Reviews';
 import Gallery from '@/components/Gallery';
 import ReportButton from '@/components/ReportButton';
+import ShareButton from '@/components/ShareButton';
 import TotalCostCard from '@/components/TotalCostCard';
 import { localityHref } from '@/lib/locality';
 
@@ -84,6 +85,7 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
           <h1 className="mt-5 text-3xl font-bold">{p.title}</h1>
           <p className="mt-1 text-dim"><Link href={localityHref(p.city, p.locality)} className="font-semibold text-coral hover:underline">{p.locality}</Link>, {p.city} · {p.type}{postedDate ? ` · Posted ${postedDate}` : ''}</p>
           <p className="mt-3 text-3xl font-bold text-brand">{p.priceLabel}</p>
+          <div className="mt-4"><ShareButton title={p.title} path={`/properties/${p.id}`} /></div>
           <div className="mt-4 flex flex-wrap gap-2">
             <span className="rounded-full bg-brand px-3 py-1 text-sm font-semibold text-white">{p.listingType}</span>            {p.bhk ? <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{p.bhk} BHK</span> : null}
             {p.baths ? <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{p.baths} Bath</span> : null}

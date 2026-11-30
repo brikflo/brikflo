@@ -17,6 +17,7 @@ const STAY_SEED_REVIEWS = [
 ];
 import Gallery from '@/components/Gallery';
 import ReportButton from '@/components/ReportButton';
+import ShareButton from '@/components/ShareButton';
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&q=80';
 
@@ -112,6 +113,7 @@ export default function StayDetail({ params, initialItem }: { params: { id: stri
         </div>
         <p className="text-2xl font-bold text-brand">{inr(s.price)} <span className="text-base font-normal text-faint">/ night</span></p>
       </div>
+      <div className="mt-4"><ShareButton title={s.name} path={`/stays/${s.id}`} /></div>
       <p className="mt-4 max-w-3xl leading-relaxed text-dim">{s.desc}</p>
       {'mine' in s && s.mine && <p className="mt-3 w-fit rounded-full bg-coral/10 px-3 py-1 text-xs font-bold text-coral">Your listing</p>}
       {unavailable && <p className="mt-3 w-fit rounded-xl bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800">Currently unavailable — the host has paused bookings for this stay.</p>}

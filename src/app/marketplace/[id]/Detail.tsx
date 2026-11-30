@@ -6,6 +6,7 @@ import { PRODUCTS, inr, type Product } from '@/lib/data';
 import { store } from '@/lib/store';
 import { getProduct, getOffers, patchOffer, type ApiProduct, type ApiOffer } from '@/lib/api';
 import ReviewsSection from '@/components/Reviews';
+import ShareButton from '@/components/ShareButton';
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1498049794561-7780e7231661?w=800&q=80';
 const REPORT_REASONS = ['Spam', 'Misleading photos', 'Wrong price', 'Offensive content', 'Other'];
@@ -136,6 +137,7 @@ export default function ProductDetail({ params, initialItem }: { params: { id: s
           <h1 className="text-3xl font-bold">{m.title}</h1>
           <p className="mt-2 text-3xl font-bold text-brand">{inr(m.price)} {hasMrp && <span className="text-base font-normal text-faint line-through">{inr(m.mrp as number)}</span>}</p>
           {hasMrp && <p className="mt-1 text-sm text-green-700 font-semibold">You save {inr((m.mrp as number) - m.price)} ({Math.round((((m.mrp as number) - m.price) / (m.mrp as number)) * 100)}% off MRP)</p>}
+          <div className="mt-4"><ShareButton title={m.title} path={`/marketplace/${m.id}`} /></div>
           <p className="mt-4 leading-relaxed text-dim">{m.desc}</p>
           <div className="bf-card bf-lift mt-5 rounded-2xl p-5">
             <p className="font-semibold">Seller: {m.seller} {m.verified ? <span className="text-green-700">✓ Verified</span> : <span className="text-amber-600">Unverified</span>}</p>
