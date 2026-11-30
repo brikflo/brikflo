@@ -5,6 +5,7 @@ import { PRODUCTS, CATEGORIES, CITIES, mergeLocalApproved } from '@/lib/data';
 import { ProductCard } from '@/components/Cards';
 import { store } from '@/lib/store';
 import { getProducts, markMine, type ApiProduct } from '@/lib/api';
+import { AdSlot } from '@/components/AdSlot';
 import { useMounted } from '@/lib/useMounted';
 
 const PAGE_SIZE = 12;
@@ -115,6 +116,9 @@ export default function MarketplacePage() {
         <select className={sel} value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort"><option value="popular">Most popular</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option></select>
       </div>
       <p className="mt-4 text-sm text-dim">{list.length} results{mine.length > 0 ? ` — including ${mine.length} ad${mine.length !== 1 ? 's' : ''} you posted` : ''}{pageCount > 1 ? ` · page ${pageSafe} of ${pageCount}` : ''}</p>
+      {/* Sponsored slot — one live house ad at most, above the organic grid.
+          Renders nothing when no live ad exists. */}
+      <AdSlot placement="marketplace" className="mt-4" />
       <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {pageItems.map((m) => (
           <div key={m.id} className="flex flex-col">

@@ -143,7 +143,38 @@ export interface ApiSettings {
   id: string; siteName: string; supportEmail: string | null;
   maintenanceMode: boolean; allowNewListings: boolean;
   platformFeePercent: number; featuredListingIds: string[];
+  featuredLimit: number;
   maintenanceBanner: string | null; updatedAt: string;
+}
+
+export type AdType = 'hotel' | 'product' | 'banner';
+export type AdPlacement = 'homepage' | 'marketplace' | 'stays' | 'properties';
+export type AdStatus = 'active' | 'paused' | 'expired';
+
+export interface ApiAdvertisement {
+  id: string; title: string; type: AdType;
+  targetType: 'property' | 'stay' | 'product' | 'none' | null;
+  targetId: string | null; imageUrl: string | null; linkUrl: string | null;
+  placement: AdPlacement; startAt: string | null; endAt: string | null;
+  status: AdStatus; createdBy: string | null; price: number;
+  createdAt: string;
+  /** Server-side computed liveness: status='active' AND now is inside
+   *  [start_at, end_at]. Never trust the stored status alone. */
+  isLive: boolean;
+  // Aliases for the admin client (src/lib/api.ts ApiAd): the admin form
+  // sends/reads startDate/endDate + advertiser; they are the same values
+  // as startAt/endAt + createdBy, not separate fields.
+  startDate: string | null; endDate: string | null; advertiser: string | null;
+}
+
+export type PromotionListingType = 'property' | 'stay' | 'product';
+export type PromotionStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ApiPromotionRequest {
+  id: string; listingType: PromotionListingType; listingId: string;
+  ownerId: string | null; durationDays: 7 | 14 | 30; note: string | null;
+  status: PromotionStatus; featuredUntil: string | null;
+  reviewedBy: string | null; createdAt: string; updatedAt: string;
 }
 
 export interface ApiAuditEntry {
@@ -339,9 +370,125 @@ export function mapSettings(r: Row): ApiSettings {
     maintenanceMode: bool(r.maintenance_mode), allowNewListings: bool(r.allow_new_listings),
     platformFeePercent: num(r.platform_fee_percent),
     featuredListingIds: arr(r.featured_listing_ids),
+    // Column added by the advertisements migration; rows read before it
+    // was applied (or a settings row predating it) fall back to 5.
+    featuredLimit: r.featured_limit == null ? 5 : num(r.featured_limit, 5),
     maintenanceBanner: (r.maintenance_banner as string | null) ?? null,
     updatedAt: isoStr(r.updated_at),
   };
+}
+
+// ---------------------------------------------------------------- advertisements + promotions
+// Feature/advertisements (Worker A). isLive is computed server-side from
+// status + window; an ad whose end_at has passed is never live even if
+// its stored status still says 'active'.
+
+export const AD_TYPES: AdType[] = ['hotel', 'product', 'banner'];
+export const AD_PLACEMENTS: AdPlacement[] = ['homepage', 'marketplace', 'stays', 'properties'];
+export const AD_TARGET_TYPES = ['property', 'stay', 'product', 'none'] as const;
+export const PROMOTION_DURATIONS = [7, 14, 30] as const;
+
+export function computeAdIsLive(r: {
+  status: string; start_at: unknown; end_at: unknown;
+}, now = new Date()): boolean {
+  if (r.status !== 'active') return false;
+  const start = r.start_at instanceof Date ? r.start_at.getTime()
+    : typeof r.start_at === 'string' ? Date.parse(r.start_at) : NaN;
+  const end = r.end_at instanceof Date ? r.end_at.getTime()
+    : typeof r.end_at === 'string' ? Date.parse(r.end_at) : NaN;
+  if (!Number.isNaN(start) && now.getTime() < start) return false;
+  if (!Number.isNaN(end) && now.getTime() > end) return false;
+  return true;
+}
+
+export function mapAdvertisement(r: Row): ApiAdvertisement {
+  const startAt = r.start_at ? isoStr(r.start_at) : null;
+  const endAt = r.end_at ? isoStr(r.end_at) : null;
+  return {
+    id: str(r.id), title: str(r.title),
+    type: (AD_TYPES.includes(r.type as AdType) ? r.type : 'banner') as AdType,
+    targetType: (r.target_type as ApiAdvertisement['targetType']) ?? null,
+    targetId: (r.target_id as string | null) ?? null,
+    imageUrl: (r.image_url as string | null) ?? null,
+    linkUrl: (r.link_url as string | null) ?? null,
+    placement: (AD_PLACEMENTS.includes(r.placement as AdPlacement) ? r.placement : 'homepage') as AdPlacement,
+    startAt,
+    endAt,
+    status: (str(r.status, 'active') as AdStatus),
+    createdBy: (r.created_by as string | null) ?? null,
+    price: num(r.price),
+    createdAt: isoStr(r.created_at),
+    isLive: computeAdIsLive({
+      status: str(r.status, 'active'),
+      start_at: r.start_at,
+      end_at: r.end_at,
+    }),
+    // Admin-client aliases (see ApiAdvertisement): same values.
+    startDate: startAt,
+    endDate: endAt,
+    advertiser: (r.created_by as string | null) ?? null,
+  };
+}
+
+export function mapPromotionRequest(r: Row): ApiPromotionRequest {
+  return {
+    id: str(r.id),
+    listingType: (str(r.listing_type) as PromotionListingType),
+    listingId: str(r.listing_id),
+    ownerId: (r.owner_id as string | null) ?? null,
+    durationDays: (num(r.duration_days) as 7 | 14 | 30),
+    note: (r.note as string | null) ?? null,
+    status: (str(r.status, 'pending') as PromotionStatus),
+    featuredUntil: r.featured_until ? isoStr(r.featured_until) : null,
+    reviewedBy: (r.reviewed_by as string | null) ?? null,
+    createdAt: isoStr(r.created_at),
+    updatedAt: isoStr(r.updated_at),
+  };
+}
+
+// ---------------------------------------------------------------- featured cap
+// HARD RULE (server-side): the effective featured set is
+//   settings.featuredListingIds UNION approved promotions whose
+//   featured_until is in the future, capped at featured_limit
+//   (allowed 3–5, default 5). Deterministic order: settings ids first
+//   (stored order), then promotions by created_at ASC; duplicates drop.
+//   Expired promotions never appear. This helper is what the homepage
+//   and other surfaces use (Worker C wires the UI; this is the source
+//   of truth). The limit itself is enforced here by slicing, and at
+//   write time by PATCH /api/admin/settings (3–5 only, else 400).
+
+export const FEATURED_LIMIT_MIN = 3;
+export const FEATURED_LIMIT_MAX = 5;
+export const FEATURED_LIMIT_DEFAULT = 5;
+
+export function clampFeaturedLimit(v: unknown): number {
+  const n = typeof v === 'number' ? v : Number(v);
+  if (!Number.isFinite(n)) return FEATURED_LIMIT_DEFAULT;
+  return Math.min(FEATURED_LIMIT_MAX, Math.max(FEATURED_LIMIT_MIN, Math.floor(n)));
+}
+
+export async function getFeaturedListingIds(
+  sql: NeonQueryFunction<false, false>,
+): Promise<string[]> {
+  const settingRows = await sql`SELECT featured_listing_ids, featured_limit FROM settings WHERE id = 'default'`;
+  const settingsIds = settingRows.length > 0 ? arr(settingRows[0].featured_listing_ids) : [];
+  const limit = settingRows.length > 0
+    ? clampFeaturedLimit(settingRows[0].featured_limit)
+    : FEATURED_LIMIT_DEFAULT;
+  const promoRows = await sql`
+    SELECT listing_id FROM promotion_requests
+    WHERE status = 'approved'
+      AND featured_until IS NOT NULL
+      AND featured_until > now()
+    ORDER BY created_at ASC`;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of [...settingsIds, ...promoRows.map((r) => String(r.listing_id))]) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out.slice(0, limit);
 }
 
 export function mapAudit(r: Row): ApiAuditEntry {

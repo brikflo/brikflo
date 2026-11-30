@@ -415,3 +415,58 @@ CREATE TABLE IF NOT EXISTS rera_sync_state (
   credit_limit INT NOT NULL DEFAULT 0,
   notes TEXT
 );
+-- Advertisements (30 Nov 2026, feature/advertisements — Worker A).
+-- House ads only at seed time: Brikflo's own features. Never fake
+-- third-party advertisers or brands. Public GET /api/ads returns only
+-- rows that are live right now (status='active' AND start_at <= now()
+-- AND end_at >= now()); the stored status alone is never trusted —
+-- routes compute isLive server-side. price is the agreed ad price
+-- (NUMERIC, >= 0); no real payments are taken.
+CREATE TABLE IF NOT EXISTS advertisements (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('hotel','product','banner')),
+  target_type TEXT CHECK (target_type IS NULL OR target_type IN ('property','stay','product','none')),
+  target_id TEXT,
+  image_url TEXT,
+  link_url TEXT,
+  placement TEXT NOT NULL CHECK (placement IN ('homepage','marketplace','stays','properties')),
+  start_at TIMESTAMPTZ,
+  end_at TIMESTAMPTZ,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','expired')),
+  created_by TEXT,
+  price NUMERIC NOT NULL DEFAULT 0 CHECK (price >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_advertisements_placement_live
+  ON advertisements (placement, status, start_at, end_at);
+
+-- Promotion requests (30 Nov 2026, feature/advertisements — Worker A).
+-- An owner asks for a listing to be featured. No real auth on the
+-- platform, so owner_id is a plain owner label string (nullable).
+-- No payment (demo/free for now). Admin approve sets featured_until =
+-- now() + duration_days; the listing joins the effective featured set
+-- (getFeaturedListingIds in src/lib/db.ts) only while approved AND
+-- featured_until is in the future, and only up to featured_limit.
+CREATE TABLE IF NOT EXISTS promotion_requests (
+  id TEXT PRIMARY KEY,
+  listing_type TEXT NOT NULL CHECK (listing_type IN ('property','stay','product')),
+  listing_id TEXT NOT NULL,
+  owner_id TEXT,
+  duration_days INTEGER NOT NULL CHECK (duration_days IN (7, 14, 30)),
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  featured_until TIMESTAMPTZ,
+  reviewed_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_promotion_requests_status_listing
+  ON promotion_requests (status, listing_id);
+
+-- Featured cap (30 Nov 2026, feature/advertisements — Worker A).
+-- featured_limit is the hard cap on the effective featured set
+-- (settings.featuredListingIds UNION live approved promotions).
+-- Allowed 3–5, default 5; PATCH /api/admin/settings rejects values
+-- outside 3–5 with a 400 (never silently clamped).
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS featured_limit INTEGER NOT NULL DEFAULT 5 CHECK (featured_limit >= 3 AND featured_limit <= 5);

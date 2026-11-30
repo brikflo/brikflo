@@ -5,6 +5,7 @@ import { STAYS, CITIES, mergeLocalApproved } from '@/lib/data';
 import { StayCard } from '@/components/Cards';
 import { store } from '@/lib/store';
 import { getStays, markMine, type ApiStay } from '@/lib/api';
+import { AdSlot } from '@/components/AdSlot';
 import { useMounted } from '@/lib/useMounted';
 
 const PAGE_SIZE = 12;
@@ -187,6 +188,9 @@ export default function StaysPage() {
         {trip && <p className="w-full text-sm text-dim">Trip saved: {trip.checkIn} → {trip.checkOut}, {trip.guests} guest{trip.guests > 1 ? 's' : ''}. It is used on stay pages and at checkout, and expires after 7 days.</p>}
       </div>
 
+      {/* Sponsored slot — one live house ad at most, above the organic grid.
+          Renders nothing when no live ad exists. */}
+      <AdSlot placement="stays" className="mt-4" />
       <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{pageItems.map((s) => <StayCard key={s.id} s={s} className="w-full" />)}</div>
       {pageCount > 1 && (
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2">

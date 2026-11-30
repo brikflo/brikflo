@@ -9,9 +9,10 @@ import {
   getBookings, getOffers, getEnquiries, getProperties, getProducts, getStays,
   getUsers, getReports, getNotifications,
   cancelBooking, patchOffer, patchStay, patchListingStatus, patchProduct,
-  patchPropertyPrice, mergeLocalApproved,
+  patchPropertyPrice, mergeLocalApproved, createPromotion, getPromotions,
   type ApiBooking, type ApiOffer, type ApiEnquiry, type ApiProduct, type ApiStay,
   type ApiProperty, type ApiUser, type ApiReport, type ApiNotification,
+  type ApiPromotion, type PromotionListingType,
 } from '@/lib/api';
 
 const ROLE_TITLE: Record<string, string> = {
@@ -85,6 +86,94 @@ function last7Days(bookings: { date: string }[], enquiries: { date: string }[]):
     });
   }
   return days;
+}
+
+/** "Promote this listing" — owner asks an admin to feature one of their
+ *  own listings for 7 / 14 / 30 days. FREE for now (demo): no payment is
+ *  collected and no payment UI exists. The status shown always comes
+ *  from the server's promotion requests, never from local state alone;
+ *  while the promotions route is unreachable no status is shown rather
+ *  than a guessed one. */
+function PromoteListing({ listingType, listingId }: { listingType: PromotionListingType; listingId: string }) {
+  const [promo, setPromo] = useState<ApiPromotion | null>(null);
+  const [promoUnknown, setPromoUnknown] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [duration, setDuration] = useState<7 | 14 | 30>(7);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  const loadPromo = async () => {
+    try {
+      const rows = await getPromotions({ listingType, listingId });
+      // Latest request for this listing wins.
+      const sorted = [...rows].sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
+      setPromo(sorted[0] ?? null);
+      setPromoUnknown(false);
+    } catch {
+      // Promotions route unreachable — show nothing, not a guessed status.
+      setPromoUnknown(true);
+    }
+  };
+  useEffect(() => { loadPromo(); }, [listingType, listingId]);
+
+  const submit = async () => {
+    setBusy(true);
+    setMsg('');
+    try {
+      await createPromotion({ listingType, listingId, durationDays: duration, note: note.trim() || undefined });
+      setNote('');
+      setFormOpen(false);
+      await loadPromo();
+      setMsg('Promotion requested — an admin will review it.');
+    } catch (err) {
+      setMsg(err instanceof Error ? `Failed: ${err.message}` : 'Failed: something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approved = promo?.status === 'approved';
+  const featuredUntil = promo?.featuredUntil ?? null;
+  const ended = approved && featuredUntil ? featuredUntil < new Date().toISOString().slice(0, 10) : false;
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {promo && promo.status === 'pending' && (
+        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">Promotion pending</span>
+      )}
+      {approved && (
+        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ended ? 'bg-surface2 text-dim' : 'bg-green-100 text-green-800'}`}>
+          {ended ? `Featured until ${featuredUntil} (ended)` : `Featured until ${featuredUntil ?? '—'}`}
+        </span>
+      )}
+      {promo && promo.status === 'rejected' && (
+        <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">Promotion rejected</span>
+      )}
+      {(!promo || promo.status === 'rejected') && !formOpen && (
+        <button onClick={() => setFormOpen(true)} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">
+          {promo ? 'Request promotion again' : 'Promote this listing'}
+        </button>
+      )}
+      {formOpen && (
+        <span className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2">
+          <label className="text-xs text-faint">Feature for
+            <select value={duration} onChange={(e) => setDuration(+e.target.value as 7 | 14 | 30)} className="ml-1 rounded border border-line bg-white px-2 py-1 text-sm text-text" aria-label="Promotion duration">
+              <option value={7}>7 days</option>
+              <option value={14}>14 days</option>
+              <option value={30}>30 days</option>
+            </select>
+          </label>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the admin (optional)" maxLength={200} className="w-44 rounded border border-line bg-white px-2 py-1 text-sm text-text" aria-label="Note for the admin" />
+          <button onClick={submit} disabled={busy} className="rounded-full bg-coral px-3 py-1 text-xs font-bold text-white hover:bg-coral-dark disabled:opacity-50">{busy ? 'Sending…' : 'Send request'}</button>
+          <button onClick={() => setFormOpen(false)} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text">Cancel</button>
+          <span className="text-xs font-semibold text-coral">Free — demo, no payment</span>
+        </span>
+      )}
+      {msg && <span className="text-xs font-semibold text-dim">{msg}</span>}
+      {promoUnknown && <span className="text-xs text-faint">Promotion status unavailable right now.</span>}
+    </span>
+  );
 }
 
 export default function DashboardPage({ params }: { params: { role: string } }) {
@@ -481,6 +570,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                           </label>
                           <button onClick={() => { const v = +(stayPrices[s.id] ?? s.price); if (v > 0) runAction(async () => { await patchStay(s.id, { price: v }); }, 'Stay price updated — rooms follow the stay price.'); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Save price</button>
                           <button onClick={() => runAction(async () => { await patchStay(s.id, { available: !s.available }); }, s.available ? 'Bookings paused for this stay.' : 'Bookings resumed for this stay.')} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">{s.available ? 'Pause bookings' : 'Resume bookings'}</button>
+                          <PromoteListing listingType="stay" listingId={s.id} />
                           <span className="text-xs text-faint">To remove this stay permanently, contact an admin.</span>
                         </div>
                       </li>
@@ -566,6 +656,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                           ) : (
                             <button onClick={() => runAction(async () => { await patchListingStatus('product', l.id, 'hidden'); }, 'Ad paused — hidden from the site.')} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Pause ad</button>
                           )}
+                          <PromoteListing listingType="product" listingId={l.id} />
                           <span className="text-xs text-faint">To remove this ad permanently, contact an admin.</span>
                         </div>
                       </li>
@@ -626,6 +717,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                           ) : (
                             <button onClick={() => runAction(async () => { await patchListingStatus('property', p.id, 'hidden'); }, 'Property paused — hidden from the site.')} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Pause property</button>
                           )}
+                          <PromoteListing listingType="property" listingId={p.id} />
                           <span className="text-xs text-faint">To remove this property permanently, contact an admin.</span>
                         </div>
                       </li>
