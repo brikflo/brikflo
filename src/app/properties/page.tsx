@@ -11,6 +11,9 @@ import { PullToRefresh } from '@/components/Motion';
 
 const TYPES: ('All' | ListingType)[] = ['All', 'Buy', 'Rent', 'PG', 'Plot', 'Commercial'];
 const BUDGETS = ['All', 'Under 50L', '50L–1 Cr', 'Under 1 Cr', '1–2 Cr', 'Above 2 Cr'];
+// Monthly-rent budgets (₹/month) — used when the Rent or PG tab is active, so
+// renters filter on monthly rent instead of sale prices in lakh/crore.
+const RENT_BUDGETS = ['All', 'Under ₹10k/mo', '₹10–25k/mo', '₹25–50k/mo', '₹50k–1L/mo', 'Above ₹1L/mo'];
 const FACINGS = ['East', 'West', 'North', 'South', 'North-East', 'North-West', 'South-East', 'South-West'];
 const PAGE_SIZE = 12;
 
@@ -24,16 +27,19 @@ export default function PropertiesPage() {
     const t = sp.get('type');
     if (t && (TYPES as string[]).includes(t)) setType(t as 'All' | ListingType);
     const b = sp.get('budget');
-    if (b && BUDGETS.includes(b)) setBudget(b);
+    if (b && [...BUDGETS, ...RENT_BUDGETS].includes(b)) setBudget(b);
     const bh = sp.get('bhk');
     if (bh && ['1', '2', '3', '4', '5+'].includes(bh)) setBhk(bh);
     const f = sp.get('furnishing');
     if (f && ['Furnished', 'Semi-Furnished', 'Unfurnished'].includes(f)) setFurn(f);
     if (sp.get('rera') === '1') setReraOnly(true);
+    // minBudget/maxBudget are raw rupees in the URL. In rent mode they are a
+    // monthly rent; otherwise they convert to lakh for the sale inputs.
+    const urlRent = t === 'Rent' || t === 'PG';
     const mn = sp.get('minBudget');
-    if (mn && /^\d+$/.test(mn)) setMinBudgetLakh(String(Math.round(+mn / 100000)));
+    if (mn && /^\d+$/.test(mn)) { if (urlRent) setMinRent(mn); else setMinBudgetLakh(String(Math.round(+mn / 100000))); }
     const mx = sp.get('maxBudget');
-    if (mx && /^\d+$/.test(mx)) setMaxBudgetLakh(String(Math.round(+mx / 100000)));
+    if (mx && /^\d+$/.test(mx)) { if (urlRent) setMaxRent(mx); else setMaxBudgetLakh(String(Math.round(+mx / 100000))); }
     const ps = sp.get('postedSince');
     if (ps && ['24h', '7d', '30d'].includes(ps)) setPostedSince(ps);
     const s = sp.get('sort');
@@ -45,6 +51,8 @@ export default function PropertiesPage() {
   const [budget, setBudget] = useState('All');
   const [minBudgetLakh, setMinBudgetLakh] = useState('');
   const [maxBudgetLakh, setMaxBudgetLakh] = useState('');
+  const [minRent, setMinRent] = useState('');
+  const [maxRent, setMaxRent] = useState('');
   const [minArea, setMinArea] = useState('');
   const [maxArea, setMaxArea] = useState('');
   const [minBaths, setMinBaths] = useState('Any');
@@ -59,6 +67,18 @@ export default function PropertiesPage() {
   const [reraOnly, setReraOnly] = useState(false);
   const [sort, setSort] = useState('popular');
   const [type, setType] = useState<'All' | ListingType>('All');
+
+  // Rent mode = the Rent or PG tab: prices are monthly rent, so the budget
+  // filter switches to monthly ranges. Switching modes resets the budget so
+  // a sale preset never filters rent results (or vice versa).
+  const isRentMode = type === 'Rent' || type === 'PG';
+  const activeBudgets = isRentMode ? RENT_BUDGETS : BUDGETS;
+  const changeType = (next: 'All' | ListingType) => {
+    const wasRent = type === 'Rent' || type === 'PG';
+    const nowRent = next === 'Rent' || next === 'PG';
+    if (wasRent !== nowRent) { setBudget('All'); setMinBudgetLakh(''); setMaxBudgetLakh(''); setMinRent(''); setMaxRent(''); }
+    setType(next);
+  };
   const [locSugg, setLocSugg] = useState<{ locality: string; city: string; count: number }[]>([]);
   const [showLocSugg, setShowLocSugg] = useState(false);
   const [view, setView] = useState<'grid' | 'list'>('grid');
@@ -108,7 +128,7 @@ export default function PropertiesPage() {
 
   const clearAllFilters = () => {
     setQ(''); setHomeCity(''); setType('All'); setBhk('All'); setBudget('All');
-    setMinBudgetLakh(''); setMaxBudgetLakh(''); setMinArea(''); setMaxArea('');
+    setMinBudgetLakh(''); setMaxBudgetLakh(''); setMinRent(''); setMaxRent(''); setMinArea(''); setMaxArea('');
     setMinBaths('Any'); setAmenities([]); setPossession('All'); setPostedSince('All');
     setFacing('All'); setFloor(''); setNewProjects(false); setFurn('All');
     setPostedBy('All'); setReraOnly(false);
@@ -116,11 +136,13 @@ export default function PropertiesPage() {
   const activeChips: { key: string; label: string; clear: () => void }[] = [
     ...(q ? [{ key: 'q', label: `"${q}"`, clear: () => setQ('') }] : []),
     ...(homeCity ? [{ key: 'city', label: homeCity, clear: () => setHomeCity('') }] : []),
-    ...(type !== 'All' ? [{ key: 'type', label: type, clear: () => setType('All') }] : []),
+    ...(type !== 'All' ? [{ key: 'type', label: type, clear: () => changeType('All') }] : []),
     ...(bhk !== 'All' ? [{ key: 'bhk', label: `${bhk} BHK`, clear: () => setBhk('All') }] : []),
     ...(budget !== 'All' ? [{ key: 'budget', label: budget, clear: () => setBudget('All') }] : []),
     ...(minBudgetLakh ? [{ key: 'minB', label: `Min ₹${minBudgetLakh} L`, clear: () => setMinBudgetLakh('') }] : []),
     ...(maxBudgetLakh ? [{ key: 'maxB', label: `Max ₹${maxBudgetLakh} L`, clear: () => setMaxBudgetLakh('') }] : []),
+    ...(minRent ? [{ key: 'minR', label: `Min ₹${(+minRent).toLocaleString('en-IN')}/mo`, clear: () => setMinRent('') }] : []),
+    ...(maxRent ? [{ key: 'maxR', label: `Max ₹${(+maxRent).toLocaleString('en-IN')}/mo`, clear: () => setMaxRent('') }] : []),
     ...(minArea || maxArea ? [{ key: 'area', label: `${minArea || '…'}–${maxArea || '…'} sqft`, clear: () => { setMinArea(''); setMaxArea(''); } }] : []),
     ...(minBaths !== 'Any' ? [{ key: 'baths', label: `${minBaths}+ baths`, clear: () => setMinBaths('Any') }] : []),
     ...amenities.map((a) => ({ key: `am-${a}`, label: a, clear: () => setAmenities((l) => l.filter((x) => x !== a)) })),
@@ -135,8 +157,11 @@ export default function PropertiesPage() {
   ];
 
   const list = useMemo(() => {
+    const rentMode = type === 'Rent' || type === 'PG';
     const minB = minBudgetLakh ? +minBudgetLakh * 100000 : null;
     const maxB = maxBudgetLakh ? +maxBudgetLakh * 100000 : null;
+    const minR = minRent ? +minRent : null;
+    const maxR = maxRent ? +maxRent : null;
     const sinceMs = postedSince === '24h' ? 24 * 60 * 60 * 1000 : postedSince === '7d' ? 7 * 24 * 60 * 60 * 1000 : postedSince === '30d' ? 30 * 24 * 60 * 60 * 1000 : null;
     let out = ALL.filter((p) => {
       if (mounted && store.isHidden('property', p.id)) return false;
@@ -148,13 +173,23 @@ export default function PropertiesPage() {
       if (furn !== 'All' && p.furnishing !== furn) return false;
       if (postedBy !== 'All' && p.postedBy !== postedBy) return false;
       if (reraOnly && !p.rera) return false;
-      if (budget === 'Under 50L' && p.price >= 5000000) return false;
-      if (budget === '50L–1 Cr' && (p.price < 5000000 || p.price >= 10000000)) return false;
-      if (budget === 'Under 1 Cr' && p.price >= 10000000) return false;
-      if (budget === '1–2 Cr' && (p.price < 10000000 || p.price > 20000000)) return false;
-      if (budget === 'Above 2 Cr' && p.price <= 20000000) return false;
-      if (minB !== null && p.price < minB) return false;
-      if (maxB !== null && p.price > maxB) return false;
+      if (rentMode) {
+        if (budget === 'Under ₹10k/mo' && p.price >= 10000) return false;
+        if (budget === '₹10–25k/mo' && (p.price < 10000 || p.price >= 25000)) return false;
+        if (budget === '₹25–50k/mo' && (p.price < 25000 || p.price >= 50000)) return false;
+        if (budget === '₹50k–1L/mo' && (p.price < 50000 || p.price >= 100000)) return false;
+        if (budget === 'Above ₹1L/mo' && p.price <= 100000) return false;
+        if (minR !== null && p.price < minR) return false;
+        if (maxR !== null && p.price > maxR) return false;
+      } else {
+        if (budget === 'Under 50L' && p.price >= 5000000) return false;
+        if (budget === '50L–1 Cr' && (p.price < 5000000 || p.price >= 10000000)) return false;
+        if (budget === 'Under 1 Cr' && p.price >= 10000000) return false;
+        if (budget === '1–2 Cr' && (p.price < 10000000 || p.price > 20000000)) return false;
+        if (budget === 'Above 2 Cr' && p.price <= 20000000) return false;
+        if (minB !== null && p.price < minB) return false;
+        if (maxB !== null && p.price > maxB) return false;
+      }
       if (minArea && p.area < +minArea) return false;
       if (maxArea && p.area > +maxArea) return false;
       if (minBaths !== 'Any' && p.baths < +minBaths) return false;
@@ -175,24 +210,29 @@ export default function PropertiesPage() {
     if (sort === 'newest') out = [...out].sort((a, b) => Date.parse(((b as ApiProperty).createdAt as string) || '') - Date.parse(((a as ApiProperty).createdAt as string) || ''));
     if (sort === 'pricePerSqft') out = [...out].sort((a, b) => (a.area > 0 ? a.price / a.area : Infinity) - (b.area > 0 ? b.price / b.area : Infinity));
     return out;
-  }, [q, homeCity, type, bhk, budget, minBudgetLakh, maxBudgetLakh, minArea, maxArea, minBaths, amenities, possession, postedSince, facing, floor, newProjects, furn, postedBy, reraOnly, sort, mounted, ALL]);
+  }, [q, homeCity, type, bhk, budget, minBudgetLakh, maxBudgetLakh, minRent, maxRent, minArea, maxArea, minBaths, amenities, possession, postedSince, facing, floor, newProjects, furn, postedBy, reraOnly, sort, mounted, ALL]);
 
   // Back to page 1 whenever the filters change.
-  useEffect(() => { setPage(1); }, [q, homeCity, type, bhk, budget, minBudgetLakh, maxBudgetLakh, minArea, maxArea, minBaths, amenities, possession, postedSince, facing, floor, newProjects, furn, postedBy, reraOnly, sort]);
+  useEffect(() => { setPage(1); }, [q, homeCity, type, bhk, budget, minBudgetLakh, maxBudgetLakh, minRent, maxRent, minArea, maxArea, minBaths, amenities, possession, postedSince, facing, floor, newProjects, furn, postedBy, reraOnly, sort]);
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pageSafe = Math.min(page, pageCount);
   const pageItems = list.slice((pageSafe - 1) * PAGE_SIZE, pageSafe * PAGE_SIZE);
 
   const sel = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25';
   const saveSearch = () => {
-    const parts = [type !== 'All' ? type : 'All types', homeCity || '', q ? `"${q}"` : '', bhk !== 'All' ? `${bhk} BHK` : '', budget !== 'All' ? budget : '', minBudgetLakh ? `min ₹${minBudgetLakh} L` : '', maxBudgetLakh ? `max ₹${maxBudgetLakh} L` : '', furn !== 'All' ? furn : '', reraOnly ? 'RERA only' : '', newProjects ? 'New projects' : '', postedSince !== 'All' ? `posted ${postedSince}` : ''].filter(Boolean).join(' · ');
+    const parts = [type !== 'All' ? type : 'All types', homeCity || '', q ? `"${q}"` : '', bhk !== 'All' ? `${bhk} BHK` : '', budget !== 'All' ? budget : '', isRentMode ? (minRent ? `min ₹${minRent}/mo` : '') : (minBudgetLakh ? `min ₹${minBudgetLakh} L` : ''), isRentMode ? (maxRent ? `max ₹${maxRent}/mo` : '') : (maxBudgetLakh ? `max ₹${maxBudgetLakh} L` : ''), furn !== 'All' ? furn : '', reraOnly ? 'RERA only' : '', newProjects ? 'New projects' : '', postedSince !== 'All' ? `posted ${postedSince}` : ''].filter(Boolean).join(' · ');
     const sp = new URLSearchParams();
     if (type !== 'All') sp.set('type', type);
     if (q) sp.set('q', q);
     if (homeCity) sp.set('city', homeCity);
     if (budget !== 'All') sp.set('budget', budget);
-    if (minBudgetLakh) sp.set('minBudget', String(+minBudgetLakh * 100000));
-    if (maxBudgetLakh) sp.set('maxBudget', String(+maxBudgetLakh * 100000));
+    if (isRentMode) {
+      if (minRent) sp.set('minBudget', minRent);
+      if (maxRent) sp.set('maxBudget', maxRent);
+    } else {
+      if (minBudgetLakh) sp.set('minBudget', String(+minBudgetLakh * 100000));
+      if (maxBudgetLakh) sp.set('maxBudget', String(+maxBudgetLakh * 100000));
+    }
     if (bhk !== 'All') sp.set('bhk', bhk);
     if (furn !== 'All') sp.set('furnishing', furn);
     if (reraOnly) sp.set('rera', '1');
@@ -228,18 +268,31 @@ export default function PropertiesPage() {
         <select id="f-city" className={sel} value={homeCity} onChange={(e) => setHomeCity(e.target.value)}><option value="">All cities</option>{CITIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
       </div>
       <div>
-        <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim">Budget</span>
+        <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim">{isRentMode ? 'Monthly rent' : 'Budget'}</span>
         <div className="flex flex-wrap gap-1.5">
-          {BUDGETS.map((b) => (
+          {activeBudgets.map((b) => (
             <button key={b} type="button" onClick={() => setBudget(b)} aria-pressed={budget === b} className={`rounded-full px-2.5 py-1.5 text-xs font-bold ${budget === b ? 'bg-navy text-white' : 'bg-surface2 text-dim hover:bg-line'}`}>{b}</button>
           ))}
         </div>
-        <div className="mt-2 flex items-center gap-2">
-          <input type="number" min={0} value={minBudgetLakh} onChange={(e) => setMinBudgetLakh(e.target.value)} placeholder="Min ₹ L" aria-label="Minimum budget in lakh rupees" className={sel} />
-          <span className="text-dim">–</span>
-          <input type="number" min={0} value={maxBudgetLakh} onChange={(e) => setMaxBudgetLakh(e.target.value)} placeholder="Max ₹ L" aria-label="Maximum budget in lakh rupees" className={sel} />
-        </div>
-        <p className="mt-1 text-[11px] text-faint">Type a range in ₹ lakh (e.g. 60 – 90). Works together with a preset above.</p>
+        {isRentMode ? (
+          <>
+            <div className="mt-2 flex items-center gap-2">
+              <input type="number" min={0} value={minRent} onChange={(e) => setMinRent(e.target.value)} placeholder="Min ₹ /mo" aria-label="Minimum monthly rent in rupees" className={sel} />
+              <span className="text-dim">–</span>
+              <input type="number" min={0} value={maxRent} onChange={(e) => setMaxRent(e.target.value)} placeholder="Max ₹ /mo" aria-label="Maximum monthly rent in rupees" className={sel} />
+            </div>
+            <p className="mt-1 text-[11px] text-faint">Type a range in ₹ per month (e.g. 15000 – 40000). Works together with a preset above.</p>
+          </>
+        ) : (
+          <>
+            <div className="mt-2 flex items-center gap-2">
+              <input type="number" min={0} value={minBudgetLakh} onChange={(e) => setMinBudgetLakh(e.target.value)} placeholder="Min ₹ L" aria-label="Minimum budget in lakh rupees" className={sel} />
+              <span className="text-dim">–</span>
+              <input type="number" min={0} value={maxBudgetLakh} onChange={(e) => setMaxBudgetLakh(e.target.value)} placeholder="Max ₹ L" aria-label="Maximum budget in lakh rupees" className={sel} />
+            </div>
+            <p className="mt-1 text-[11px] text-faint">Type a range in ₹ lakh (e.g. 60 – 90). Works together with a preset above.</p>
+          </>
+        )}
       </div>
       <div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-bhk">BHK</label>
@@ -335,7 +388,7 @@ export default function PropertiesPage() {
 
       <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Listing type">
         {TYPES.map((t) => (
-          <button key={t} onClick={() => setType(t)} aria-pressed={type === t} className={`rounded-full px-3.5 py-2 text-[13px] font-bold ${type === t ? 'bg-navy text-white' : 'bg-white text-dim hover:bg-surface2'}`}>{t === 'All' ? 'All types' : t}</button>
+          <button key={t} onClick={() => changeType(t)} aria-pressed={type === t} className={`rounded-full px-3.5 py-2 text-[13px] font-bold ${type === t ? 'bg-navy text-white' : 'bg-white text-dim hover:bg-surface2'}`}>{t === 'All' ? 'All types' : t}</button>
         ))}
         <button onClick={() => setNewProjects((v) => !v)} aria-pressed={newProjects} title="Builder-posted listings that are RERA registered" className={`rounded-full px-3.5 py-2 text-[13px] font-bold ${newProjects ? 'bg-coral text-white' : 'bg-white text-dim hover:bg-surface2'}`}>New projects</button>
       </div>
