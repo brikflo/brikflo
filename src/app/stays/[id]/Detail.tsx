@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { STAYS, CITY_COORDS, inr, type Stay } from '@/lib/data';
 import { store } from '@/lib/store';
 import { getStay, getReviews, type ApiStay } from '@/lib/api';
+import { PRICE_NOTE, PARTNER_LABELS, buildDirectSource, computePriceSummary, partnerSearchUrl, type PriceSource, type PriceSourceLabel } from '@/lib/priceSources';
 import ReviewsSection from '@/components/Reviews';
 
 // The two sample reviews shown for every stay (also passed to
@@ -56,6 +57,34 @@ export default function StayDetail({ params, initialItem }: { params: { id: stri
   }
   const tripParams = trip ? `&checkIn=${trip.checkIn}&checkOut=${trip.checkOut}&guests=${trip.guests}` : '';
   const unavailable = 'available' in s && !s.available;
+  // Compare prices — coded against the shared contract in src/lib/priceSources.ts.
+  // The API may attach priceSources / bestPrice / bestSource / priceRange to the
+  // stay (backend worker, in progress); all four are treated as possibly
+  // undefined. A price is shown ONLY when it is stored; a source without a
+  // stored price is a "Check price" search link, never a number.
+  type StayWithPrices = (ApiStay | Stay) & {
+    priceSources?: PriceSource[];
+    bestPrice?: number;
+    bestSource?: PriceSourceLabel;
+    priceRange?: { min: number; max: number | null } | null;
+  };
+  const pricedStay = s as StayWithPrices;
+  const storedSources = pricedStay.priceSources;
+  const partnerRows: PriceSource[] = PARTNER_LABELS.map((label) => {
+    const stored = storedSources?.find((p) => p.source === label);
+    if (stored) return stored;
+    return { id: `check-${s.id}-${label}`, stayId: s.id, source: label, price: null, currency: 'INR', bookingUrl: null, checkedAt: null, createdBy: null };
+  });
+  const compareRows: PriceSource[] = [buildDirectSource(s.id, s.price), ...partnerRows];
+  const computed = computePriceSummary(s.id, s.price, partnerRows);
+  const bestPrice = typeof pricedStay.bestPrice === 'number' && pricedStay.bestPrice > 0 ? pricedStay.bestPrice : computed.bestPrice;
+  const bestSource: PriceSourceLabel = pricedStay.bestSource ?? computed.bestSource;
+  const firstRoom = s.rooms[0];
+  const formatChecked = (iso: string | null): string | null => {
+    if (!iso) return null;
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
   // Map pin: the STAY's own coordinates when present. Otherwise the city
   // centre (labelled honestly below) — and no map at all when the city has
   // no coordinates either. Never silently pin the centre of India.
@@ -103,6 +132,60 @@ export default function StayDetail({ params, initialItem }: { params: { id: stri
           </div>
         ))}
       </div>
+      <section aria-label="Compare prices" className="mt-8">
+        <div className="bf-card bf-lift rounded-2xl p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold">Compare prices</h2>
+              <p className="mt-1 text-sm text-dim">Per night, in INR — the lowest price across sources for this stay.</p>
+            </div>
+            <div className="text-right">
+              <p className="text-2xl font-bold text-brand">{inr(bestPrice)} <span className="text-base font-normal text-faint">/ night</span></p>
+              <p className="mt-1"><span className="rounded-full bg-coral px-2.5 py-1 text-[11px] font-bold text-white">Best price</span> <span className="text-sm text-dim">on {bestSource}</span></p>
+            </div>
+          </div>
+          <ul className="mt-5 divide-y divide-line border-t border-line">
+            {compareRows.map((row) => {
+              const isBest = row.price != null && row.price === bestPrice && row.source === bestSource;
+              const checked = formatChecked(row.checkedAt);
+              const searchUrl = partnerSearchUrl(row.source, s.name, s.city);
+              const isDirect = row.source === 'Brikflo Direct';
+              return (
+                <li key={row.source} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">
+                      {row.source}
+                      {isBest && <span className="ml-2 rounded-full bg-coral/10 px-2 py-0.5 text-[11px] font-bold text-coral">Best price</span>}
+                    </span>
+                    <span className="block text-xs text-faint">
+                      {checked ? `Last checked ${checked}` : isDirect ? 'Brikflo\u2019s own price' : row.price != null ? 'Price on file' : 'No price stored'}
+                    </span>
+                  </span>
+                  {row.price != null ? (
+                    <span className="text-sm font-bold">{inr(row.price)} <span className="font-normal text-faint">/ night</span></span>
+                  ) : searchUrl ? (
+                    <a href={searchUrl} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-coral px-3.5 py-2 text-sm font-bold text-white hover:bg-coral-dark">Check price ↗</a>
+                  ) : (
+                    <span className="text-sm text-faint">—</span>
+                  )}
+                  {isDirect ? (
+                    unavailable ? (
+                      <span className="rounded-xl bg-surface2 px-3.5 py-2 text-sm font-semibold text-faint">Booking paused</span>
+                    ) : (
+                      <Link href={`/stays/checkout?stay=${s.id}${firstRoom ? `&room=${encodeURIComponent(firstRoom.name)}` : ''}${tripParams}`} className="rounded-xl bg-coral px-3.5 py-2 text-sm font-bold text-white hover:bg-coral-dark">Book</Link>
+                    )
+                  ) : row.bookingUrl ? (
+                    <a href={row.bookingUrl} target="_blank" rel="noopener noreferrer" className="rounded-xl border border-line px-3.5 py-2 text-sm font-bold hover:border-coral hover:text-coral">Visit ↗</a>
+                  ) : row.price != null && searchUrl ? (
+                    <a href={searchUrl} target="_blank" rel="noopener noreferrer" className="rounded-xl border border-line px-3.5 py-2 text-sm font-bold hover:border-coral hover:text-coral">Check price ↗</a>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-faint">{PRICE_NOTE}</p>
+      </section>
       <h2 className="mt-8 text-xl font-bold">Location</h2>
       <p className="mt-2 text-sm text-dim">{s.area}, {s.city}{hasCoords ? '.' : ' — approximate area shown.'}</p>
       {mapSrc && coords ? (
