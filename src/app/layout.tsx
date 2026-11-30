@@ -3,6 +3,8 @@ import './globals.css';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import MobileBar from '@/components/MobileBar';
+import InstallPrompt from '@/components/InstallPrompt';
+import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import { SavedProvider } from '@/lib/saved';
 
 export const metadata: Metadata = {
@@ -10,7 +12,10 @@ export const metadata: Metadata = {
   description: 'Buy, sell, rent and travel across India. Properties, marketplace and stays — all in one super-app.',
   keywords: ['properties India', 'buy home India', 'marketplace India', 'hotels India', 'stays Goa'],
   metadataBase: new URL('https://brikflo-eight.vercel.app'),
-  icons: { icon: '/favicon.svg' },
+  manifest: '/manifest.webmanifest',
+  themeColor: '#D92323',
+  appleWebApp: { capable: true, title: 'Brikflo', statusBarStyle: 'black-translucent' },
+  icons: { icon: '/favicon.svg', apple: '/icons/apple-touch-icon.png' },
   openGraph: {
     title: 'Brikflo — Properties, Marketplace & Stays',
     description: 'India’s super-app for properties, marketplace and stays.',
@@ -29,6 +34,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <main className="min-h-[60vh] pb-16 md:pb-0">{children}</main>
           <Footer />
           <MobileBar />
+          <InstallPrompt />
+          <ServiceWorkerRegister />
         </SavedProvider>
       </body>
     </html>
