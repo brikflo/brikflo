@@ -15,13 +15,28 @@ export default function LocalityPage({ params }: { params: { city: string; local
   const city = decodeURIComponent(params.city);
   const locality = decodeURIComponent(params.locality);
   const [apiProps, setApiProps] = useState<ApiProperty[] | null>(null);
+  const [pincodes, setPincodes] = useState<string[] | null>(null);
+  const [dirState, setDirState] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     getProperties(`?city=${encodeURIComponent(city)}&limit=200`)
       .then((items) => { if (!cancelled) setApiProps(items); })
       .catch(() => {});
+    // PIN code(s) from the official pincode directory — shown only when the
+    // directory knows this exact locality in this city; never guessed.
+    fetch(`/api/localities?q=${encodeURIComponent(locality)}&city=${encodeURIComponent(city)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (cancelled) return;
+        const rows = ((d.items ?? []) as { locality: string; pincode: string | null; state: string | null }[])
+          .filter((row) => row.locality.toLowerCase() === locality.toLowerCase());
+        const pins = [...new Set(rows.map((row) => row.pincode).filter((p): p is string => !!p))].sort();
+        setPincodes(pins);
+        setDirState(rows[0]?.state ?? null);
+      })
+      .catch(() => { if (!cancelled) setPincodes([]); });
     return () => { cancelled = true; };
-  }, [city]);
+  }, [city, locality]);
   const all = apiProps ?? PROPERTIES.filter((p) => p.city === city);
   const listings = useMemo(
     () => all.filter((p) => p.locality.toLowerCase() === locality.toLowerCase()),
@@ -38,7 +53,13 @@ export default function LocalityPage({ params }: { params: { city: string; local
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/localities" className="text-sm font-bold text-dim hover:text-coral">← All localities</Link>
       <h1 className="mt-4 text-3xl font-bold">{locality}</h1>
-      <p className="mt-1 text-dim">{city} · {listings.length} live listing{listings.length !== 1 ? 's' : ''} on Brikflo</p>
+      <p className="mt-1 text-dim">{city}{dirState ? `, ${dirState}` : ''} · {listings.length} live listing{listings.length !== 1 ? 's' : ''} on Brikflo</p>
+      {pincodes !== null && pincodes.length > 0 && (
+        <p className="mt-2 text-sm font-semibold text-text">
+          PIN code{pincodes.length !== 1 ? 's' : ''}: {pincodes.join(', ')}
+          <span className="ml-2 font-normal text-faint">— from the official All India Pincode Directory</span>
+        </p>
+      )}
 
       <div className="bf-card mt-6 rounded-2xl p-5">
         <h2 className="font-semibold">Asking price here</h2>

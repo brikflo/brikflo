@@ -1,7 +1,16 @@
-// GET /api/localities — distinct localities from APPROVED listings only,
-// for autocomplete in the properties search box. Brikflo's own localities
-// only; no external gazetteer. Optional ?q= filters by prefix/substring,
-// ?city= narrows to one city. Returns [{ locality, city, count }].
+// GET /api/localities — localities for autocomplete, merged from two sources
+// (listings first, then the postal directory):
+//  - Brikflo's own APPROVED listings (live counts; pincode attached from the
+//    directory when it knows that locality+city).
+//  - india_localities — the official All India Pincode Directory (Dept of
+//    Posts via data.gov.in, GODL-India, snapshot 2025-10-03): locality +
+//    pincode + district/city + state, count 0. This is what makes location
+//    search work pan-India even with 0 listings.
+// Optional ?q= filters by substring on locality (or a pincode prefix when
+// q is digits), ?city= narrows to one city, ?pincode= exact 6-digit match.
+// Returns [{ locality, city, count, pincode, state, source }] where source
+// is 'listing' | 'directory'. Directory rows that duplicate a listing
+// locality are excluded (the listing row wins).
 import { getSql, isDbConfigured } from '@/lib/db';
 import { fail, likePattern, ok, serverError } from '@/lib/http';
 
@@ -11,17 +20,43 @@ export async function GET(req: Request) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
     const sp = new URL(req.url).searchParams;
-    const q = sp.get('q') || null;
+    const q = (sp.get('q') || '').trim() || null;
     const city = sp.get('city') || null;
+    const pin = sp.get('pincode') || null;
+    if (pin !== null && !/^\d{6}$/.test(pin)) return fail('pincode must be 6 digits', 400);
     const like = q ? likePattern(q) : null;
+    // A numeric query also matches pincode prefixes (e.g. "5600" finds
+    // every locality whose PIN starts 5600).
+    const pinPrefix = q && /^\d+$/.test(q) ? `${q}%` : null;
     const sql = getSql();
     const rows = await sql`
-      SELECT locality, city, count(*)::int AS count FROM properties
-      WHERE status = 'approved' AND locality <> ''
-        AND (${like}::text IS NULL OR locality ILIKE ${like} ESCAPE '\')
-        AND (${city}::text IS NULL OR city = ${city})
-      GROUP BY locality, city
-      ORDER BY count DESC, locality ASC
+      SELECT locality, city, count, pincode, state, source FROM (
+        SELECT p.locality AS locality, p.city AS city, count(*)::int AS count,
+          (SELECT d.pincode FROM india_localities d
+            WHERE d.locality = p.locality AND d.city = p.city LIMIT 1) AS pincode,
+          (SELECT d.state FROM india_localities d
+            WHERE d.locality = p.locality AND d.city = p.city LIMIT 1) AS state,
+          'listing' AS source
+        FROM properties p
+        WHERE p.status = 'approved' AND p.locality <> ''
+          AND (${like}::text IS NULL OR p.locality ILIKE ${like} ESCAPE '\')
+          AND (${city}::text IS NULL OR p.city = ${city})
+          AND (${pin}::text IS NULL OR p.pincode = ${pin})
+        GROUP BY p.locality, p.city
+        UNION ALL
+        SELECT d.locality AS locality, d.city AS city, 0 AS count,
+          d.pincode AS pincode, d.state AS state, 'directory' AS source
+        FROM india_localities d
+        WHERE (${like}::text IS NULL OR d.locality ILIKE ${like} ESCAPE '\' OR d.pincode LIKE ${pinPrefix} ESCAPE '\')
+          AND (${city}::text IS NULL OR d.city = ${city})
+          AND (${pin}::text IS NULL OR d.pincode = ${pin})
+          AND NOT EXISTS (
+            SELECT 1 FROM properties p2
+            WHERE p2.status = 'approved' AND p2.locality = d.locality AND p2.city = d.city
+          )
+        LIMIT 50
+      ) AS merged
+      ORDER BY (source = 'listing') DESC, count DESC, locality ASC
       LIMIT 50`;
     return ok({ items: rows });
   } catch (err) {

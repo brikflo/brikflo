@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { priceLabel, type ListingType } from '@/lib/data';
 import { citiesByState, isValidPincode, listStates, localitiesByCity, OTHER_LOCALITY, stateForCity } from '@/lib/locations';
@@ -39,6 +39,8 @@ export default function PostPropertyPage() {
   const [locality, setLocality] = useState('');
   const [localityOther, setLocalityOther] = useState('');
   const [pincode, setPincode] = useState('');
+  const [dirSugg, setDirSugg] = useState<{ locality: string; city: string; pincode: string | null; state: string | null }[]>([]);
+  const [dirOpen, setDirOpen] = useState(false);
   const [detectedAt, setDetectedAt] = useState<{ city: string; locality: string; lat: number; lng: number } | null>(null);
   const [locNote, setLocNote] = useState('');
   const [type, setType] = useState('Apartment');
@@ -87,6 +89,43 @@ export default function PostPropertyPage() {
     if (!cs.includes(city)) { setCity(cs[0] ?? 'Other'); setLocality(''); setLocalityOther(''); }
   };
   const onCityChange = (next: string) => { setCity(next); setLocality(''); setLocalityOther(''); };
+
+  // Directory-backed locality suggestions (official pincode directory)
+  // for the free-text locality inputs — pan-India, with PIN codes.
+  // Picking one fills the locality and its PIN code.
+  const typedLocality = cityLocalities.length === 0 ? locality : locality === OTHER_LOCALITY ? localityOther : '';
+  useEffect(() => {
+    const q = typedLocality.trim();
+    if (q.length < 2) { setDirSugg([]); setDirOpen(false); return; }
+    const t = setTimeout(() => {
+      const cityParam = effectiveCity && effectiveCity !== 'Other' ? `&city=${encodeURIComponent(effectiveCity)}` : '';
+      fetch(`/api/localities?q=${encodeURIComponent(q)}${cityParam}`)
+        .then((r) => r.json())
+        .then((d) => { setDirSugg(((d.items ?? []) as typeof dirSugg).slice(0, 6)); setDirOpen(true); })
+        .catch(() => setDirSugg([]));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [typedLocality, effectiveCity, cityLocalities.length, locality]);
+  const pickDirLocality = (s: { locality: string; pincode: string | null }) => {
+    if (cityLocalities.length === 0) setLocality(s.locality);
+    else setLocalityOther(s.locality);
+    if (s.pincode) setPincode(s.pincode);
+    setDirSugg([]);
+    setDirOpen(false);
+  };
+  const dirSuggestList = dirOpen && dirSugg.length > 0 ? (
+    <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-line bg-white shadow-lift">
+      {dirSugg.map((s) => (
+        <li key={`${s.city}-${s.locality}-${s.pincode ?? ''}`}>
+          <button type="button" onMouseDown={() => pickDirLocality(s)} className="block w-full px-3 py-2 text-left text-sm hover:bg-surface2">
+            <span className="font-semibold">{s.locality}</span>
+            {s.pincode ? <span className="text-dim"> · PIN {s.pincode}</span> : null}
+            <span className="block text-xs text-dim">{s.city}{s.state ? `, ${s.state}` : ''}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  ) : null;
 
   // Fill State → City → Locality (+ PIN) from the device location. A city
   // the lookup cannot match stays as typed "Other" — accepted with no map
@@ -269,15 +308,23 @@ export default function PostPropertyPage() {
                   {cityLocalities.map((l) => <option key={l} value={l}>{l}</option>)}
                   <option value={OTHER_LOCALITY}>Other locality…</option>
                 </select>
-                {locality === OTHER_LOCALITY && <input id="pp-locality-other" required value={localityOther} onChange={(e) => setLocalityOther(e.target.value)} placeholder="Type your locality" className={`${input} mt-2`} />}
+                {locality === OTHER_LOCALITY && (
+                  <div className="relative">
+                    <input id="pp-locality-other" required value={localityOther} onChange={(e) => setLocalityOther(e.target.value)} placeholder="Type your locality" className={`${input} mt-2`} autoComplete="off" />
+                    {dirSuggestList}
+                  </div>
+                )}
               </>
             ) : (
-              <input id="pp-locality" required value={locality} onChange={(e) => setLocality(e.target.value)} placeholder="e.g. Andheri West" className={input} />
+              <div className="relative">
+                <input id="pp-locality" required value={locality} onChange={(e) => setLocality(e.target.value)} placeholder="e.g. Andheri West" className={input} autoComplete="off" />
+                {dirSuggestList}
+              </div>
             )}
           </div>
           <div><label className={label} htmlFor="pp-pincode">PIN code (optional)</label>
             <input id="pp-pincode" inputMode="numeric" maxLength={6} value={pincode} onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="e.g. 400053" className={input} />
-            <p className="mt-1 text-xs text-faint">6-digit Indian PIN code, if you know it.</p>
+            <p className="mt-1 text-xs text-faint">6-digit Indian PIN code — filled automatically when you pick a directory suggestion.</p>
           </div>
         </div>
         <div>

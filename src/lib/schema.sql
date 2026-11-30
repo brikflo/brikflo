@@ -497,3 +497,28 @@ CREATE TABLE IF NOT EXISTS push_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_push_tokens_platform ON push_tokens (platform);
 CREATE INDEX IF NOT EXISTS idx_push_tokens_last_seen ON push_tokens (last_seen DESC);
+-- Pan-India localities + pincodes (feature/india-localities-pincodes, 30 Nov 2026):
+-- the official All India Pincode Directory (Department of Posts, via
+-- data.gov.in, GODL-India), snapshot 2025-10-03. One row per post office
+-- (locality + pincode + district + state). Powers /api/localities and the
+-- /localities index so location search works pan-India with 0 listings.
+-- No prices, no photos, no listings data — just the postal directory.
+-- `city` is the site city mapped from the district (see
+-- scripts/import-india-localities.ts); it falls back to the district name.
+CREATE TABLE IF NOT EXISTS india_localities (
+  id SERIAL PRIMARY KEY,
+  locality TEXT NOT NULL,
+  pincode CHAR(6) NOT NULL CHECK (pincode ~ '^[0-9]{6}$'),
+  district TEXT NOT NULL,
+  city TEXT NOT NULL,
+  state TEXT NOT NULL,
+  office_type TEXT NOT NULL DEFAULT '',
+  delivery_status TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'india-post-ogd-2025-10-03',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (locality, pincode, district, state)
+);
+CREATE INDEX IF NOT EXISTS idx_india_localities_locality ON india_localities (locality);
+CREATE INDEX IF NOT EXISTS idx_india_localities_pincode ON india_localities (pincode);
+CREATE INDEX IF NOT EXISTS idx_india_localities_city ON india_localities (city);
+CREATE INDEX IF NOT EXISTS idx_india_localities_state ON india_localities (state);
