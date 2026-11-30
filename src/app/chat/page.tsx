@@ -4,11 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { CHATS } from '@/lib/data';
 import { store } from '@/lib/store';
 
-const SEED: Record<string, { from: string; text: string }[]> = {
-  c1: [{ from: 'them', text: 'Yes, bill and box both available.' }, { from: 'me', text: 'Great — can I see it tomorrow evening?' }],
-  c2: [{ from: 'them', text: 'Visit possible this Saturday at 11 AM.' }, { from: 'me', text: 'Saturday 11 AM works for me.' }],
-  c3: [{ from: 'them', text: 'Early check-in is confirmed.' }],
-};
+const SEED: Record<string, { from: string; text: string }[]> = {};
 
 type Thread = { id: string; name: string; item: string; unread?: number };
 

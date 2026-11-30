@@ -54,12 +54,9 @@ const CITIES_SHOWCASE = [
   { name: 'Pune', state: 'Maharashtra', img: 'https://images.unsplash.com/photo-1567157577867-05ccb1388e66?w=800&q=80', href: '/properties?city=Pune' },
 ];
 
-const TESTIMONIALS = [
-  { quote: 'Found our 3 BHK in Powai without paying a rupee in brokerage. The RERA badge made it easy to trust.', name: 'Priya Sharma', role: 'Buyer · Mumbai', initials: 'PS', color: '#D92323' },
-  { quote: 'Sold my iPhone in two days. The buyer came through chat and everything we agreed was on record.', name: 'Rahul Mehta', role: 'Seller · Bengaluru', initials: 'RM', color: '#141414' },
-  { quote: 'Booked Casa Palmera for our Goa trip — the price shown was the price paid. No surprises at all.', name: 'Ananya Iyer', role: 'Traveller · Chennai', initials: 'AI', color: '#9B1C1C' },
-  { quote: 'Our PG filled up in a week. Genuine leads, no spam calls, and the dashboard kept it all tidy.', name: 'Kabir Shah', role: 'Owner · Delhi', initials: 'KS', color: '#595963' },
-];
+// Testimonials removed 30 Nov 2026 (dummy-data cleanup): all four
+// quotes were invented, attributed to invented people. Real
+// testimonials only when real users supply them.
 
 const BLOG_IMG: Record<string, string> = {
   b1: 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=800&q=80',
@@ -549,29 +546,6 @@ export default function HomePage() {
         <p className="relative mx-auto mt-6 max-w-7xl px-4 text-center text-[12px] text-white/45">Live catalogue counts — they grow as new listings are approved.</p>
       </section>
 
-      {/* Testimonials — collapsed on mobile */}
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
-        <SectionHead kicker="Testimonials" title="What India says about Brikflo" sub="Buyers, sellers, owners and travellers — in their own words." />
-        <MobileFold label="Testimonials">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {TESTIMONIALS.map((t) => (
-            <div key={t.name} className="bf-card bf-lift flex flex-col rounded-2xl p-5">
-              <p className="text-sm leading-none tracking-wide" aria-label="5 out of 5 stars">
-                {[1, 2, 3, 4, 5].map((i) => <span key={i} style={{ color: '#D92323' }}>★</span>)}
-              </p>
-              <p className="mt-3 flex-1 text-[13.5px] leading-relaxed text-dim">&ldquo;{t.quote}&rdquo;</p>
-              <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
-                <span className="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-white" style={{ background: t.color }}>{t.initials}</span>
-                <span>
-                  <span className="block text-sm font-bold text-text">{t.name}</span>
-                  <span className="block text-xs text-faint">{t.role}</span>
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-        </MobileFold>
-      </section>
 
       {/* Blog preview — collapsed on mobile */}
       <section className="mt-8 bg-bgsoft py-8 sm:mt-14 sm:py-16">
@@ -627,8 +601,9 @@ export default function HomePage() {
                   <div className="space-y-2.5 p-3">
                     <div className="rounded-xl bg-surface2 px-3 py-2 text-[11px] font-semibold text-dim">Search homes, finds &amp; stays…</div>
                     {[
-                      { img: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=200&q=70', t: 'Sunrise Heights 3 BHK', p: '₹2.85 Cr' },
-                      { img: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=200&q=70', t: 'Casa Palmera Resort', p: '₹6,499/night' },
+                      // Live data only (was hardcoded deleted listings until 30 Nov 2026).
+                      ...visibleProps.slice(0, 1).map((pp) => ({ img: pp.img, t: pp.title, p: pp.priceLabel })),
+                      ...visibleStays.slice(0, 1).map((ss) => ({ img: ss.img, t: ss.name, p: `₹${ss.price.toLocaleString('en-IN')}/night` })),
                     ].map((r) => (
                       <div key={r.t} className="flex items-center gap-2.5 rounded-xl border border-line p-2">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
