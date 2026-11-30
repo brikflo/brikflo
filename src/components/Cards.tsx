@@ -1,29 +1,44 @@
 'use client';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Property, Product, Stay, inr } from '@/lib/data';
 import type { PriceSource } from '@/lib/priceSources';
 import { useSaved } from '@/lib/saved';
 import { localityHref } from '@/lib/locality';
 
+/** Stagger delay for list entrances: --i is the card's index in its grid
+ * (bf-rise caps the delay at 11 items in globals.css). */
+function riseStyle(index?: number): CSSProperties | undefined {
+  return index === undefined ? undefined : { '--i': index } as CSSProperties;
+}
+
 /** Card image with a shimmer placeholder until it loads, and a graceful
- * fallback if the URL is dead (never shows a broken-image icon). */
+ * fallback if the URL is dead (never shows a broken-image icon).
+ * Unsplash photos (the whole seed catalogue) go through next/image — AVIF /
+ * WebP + responsive sizes, explicitly 800x600 so the aspect box is reserved
+ * before the bytes arrive. Any other URL (user uploads, data: previews)
+ * renders as a plain <img> with explicit width/height + lazy + async decode,
+ * so next/image never 400s on an unlisted host. */
 function CardImg({ src, alt }: { src: string; alt: string }) {
   const [loaded, setLoaded] = useState(false);
   const [broken, setBroken] = useState(false);
+  const imgClass = `h-full w-full object-cover transition duration-500 group-hover:scale-105 ${loaded ? 'opacity-100' : 'opacity-0'}`;
   return (
     <>
-      {!loaded && !broken && <div className="absolute inset-0 animate-pulse bg-surface2" aria-hidden />}
+      {!loaded && !broken && <div className="bf-shimmer absolute inset-0" aria-hidden />}
       {broken ? (
         <div className="flex h-full w-full items-center justify-center bg-surface2 text-faint" role="img" aria-label={alt}>
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" />
           </svg>
         </div>
+      ) : src.startsWith('https://images.unsplash.com/') ? (
+        <Image src={src} alt={alt} width={800} height={600} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" loading="lazy" onLoad={() => setLoaded(true)} onError={() => setBroken(true)} className={imgClass} />
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={alt} loading="lazy" onLoad={() => setLoaded(true)} onError={() => setBroken(true)} className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${loaded ? 'opacity-100' : 'opacity-0'}`} />
+        <img src={src} alt={alt} width={800} height={600} loading="lazy" decoding="async" onLoad={() => setLoaded(true)} onError={() => setBroken(true)} className={imgClass} />
       )}
     </>
   );
@@ -76,12 +91,12 @@ function propertyBadge(p: Property): string {
   return p.rera ? 'Featured' : 'New launch';
 }
 
-export function PropertyCard({ p, className = '' }: { p: Property; className?: string }) {
+export function PropertyCard({ p, className = '', index }: { p: Property; className?: string; index?: number }) {
   const router = useRouter();
   const isRental = p.listingType === 'Rent' || p.listingType === 'PG';
   const priceNote = isRental ? 'per month' : `₹${Math.round(p.price / p.area).toLocaleString('en-IN')} / sq.ft.`;
   return (
-    <Link href={`/properties/${p.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
+    <Link href={`/properties/${p.id}`} style={riseStyle(index)} className={`bf-card bf-lift bf-rise bf-press group block overflow-hidden ${className}`}>
       <div className="relative aspect-[4/3] overflow-hidden bg-surface2">
         <CardImg src={p.img} alt={p.title} />
         <span className="absolute left-3 top-3 rounded-full bg-segprop px-2.5 py-1 text-[11px] font-bold text-white">{propertyBadge(p)}</span>
@@ -117,10 +132,10 @@ export function PropertyCard({ p, className = '' }: { p: Property; className?: s
   );
 }
 
-export function ProductCard({ m, className = '' }: { m: Product; className?: string }) {
+export function ProductCard({ m, className = '', index }: { m: Product; className?: string; index?: number }) {
   const used = m.condition !== 'New';
   return (
-    <Link href={`/marketplace/${m.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
+    <Link href={`/marketplace/${m.id}`} style={riseStyle(index)} className={`bf-card bf-lift bf-rise bf-press group block overflow-hidden ${className}`}>
       <div className="relative aspect-[4/3] overflow-hidden bg-surface2">
         <CardImg src={m.img} alt={m.title} />
         <span className="absolute left-3 top-3 rounded-full bg-segmarket px-2.5 py-1 text-[11px] font-bold text-white">{m.condition}</span>
@@ -143,7 +158,7 @@ export function ProductCard({ m, className = '' }: { m: Product; className?: str
   );
 }
 
-export function StayCard({ s, className = '' }: { s: Stay & { bestPrice?: number; priceSources?: PriceSource[] }; className?: string }) {
+export function StayCard({ s, className = '', index }: { s: Stay & { bestPrice?: number; priceSources?: PriceSource[] }; className?: string; index?: number }) {
   // Displayed price is the best (lowest) price when the API compared sources;
   // filtering/sorting elsewhere still uses the stay's own Direct price.
   const bestPrice = typeof s.bestPrice === 'number' && s.bestPrice > 0 ? s.bestPrice : s.price;
@@ -156,7 +171,7 @@ export function StayCard({ s, className = '' }: { s: Stay & { bestPrice?: number
   const showBestTag = bestPrice < s.price && (s.priceSources === undefined || hasPartnerPrice);
   const taxes = Math.round(bestPrice * 0.12);
   return (
-    <Link href={`/stays/${s.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
+    <Link href={`/stays/${s.id}`} style={riseStyle(index)} className={`bf-card bf-lift bf-rise bf-press group block overflow-hidden ${className}`}>
       <div className="relative aspect-[4/3] overflow-hidden bg-surface2">
         <CardImg src={s.img} alt={s.name} />
         <span className="absolute left-3 top-3 rounded-full bg-segstay px-2.5 py-1 text-[11px] font-bold text-white">{s.type}</span>

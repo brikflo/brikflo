@@ -41,7 +41,7 @@ export default function BlogPage() {
           <Link key={b.id} href={`/blog/${b.id}`} className="bf-card group block overflow-hidden transition hover:-translate-y-1 hover:shadow-lift">
             <div className="h-44 overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={(b as ApiBlogPost).img || BLOG_IMG[b.id] || BLOG_IMG.b1} alt={b.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+              <img src={(b as ApiBlogPost).img || BLOG_IMG[b.id] || BLOG_IMG.b1} alt={b.title} width={800} height={450} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
             </div>
             <div className="p-5">
               <div className="flex items-center gap-2">

@@ -470,3 +470,30 @@ CREATE INDEX IF NOT EXISTS idx_promotion_requests_status_listing
 -- Allowed 3–5, default 5; PATCH /api/admin/settings rejects values
 -- outside 3–5 with a 400 (never silently clamped).
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS featured_limit INTEGER NOT NULL DEFAULT 5 CHECK (featured_limit >= 3 AND featured_limit <= 5);
+-- Remote app config (Android Phase 2, 30 Nov 2026): one row per key, so the
+-- admin dashboard can change app behaviour with NO new app release. The
+-- Capacitor app loads the live site via serverUrl, so the web app reads the
+-- same /api/app-config on every load and applies it (see src/lib/appConfig.ts).
+-- Keys are flat dot-names (theme.accent, home.hero_banner.title, ...);
+-- value is always JSONB so booleans, strings, objects and arrays all fit.
+-- GET /api/app-config merges stored rows over the defaults in code — a GET
+-- never writes, and a key with no row simply resolves to its default.
+CREATE TABLE IF NOT EXISTS app_config (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Push notifications (Android Phase 2, 30 Nov 2026): FCM device tokens.
+-- Registered by the Capacitor app on launch (POST /api/push-tokens);
+-- the admin push composer (POST /api/admin/push/send) dispatches via FCM.
+-- token is the FCM registration token (unique per app install); platform
+-- is 'android' | 'ios' | 'web'. last_seen refreshes on every re-register
+-- so stale tokens can be pruned. No user account is attached to a token.
+CREATE TABLE IF NOT EXISTS push_tokens (
+  token TEXT PRIMARY KEY,
+  platform TEXT NOT NULL DEFAULT 'android' CHECK (platform IN ('android', 'ios', 'web')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_push_tokens_platform ON push_tokens (platform);
+CREATE INDEX IF NOT EXISTS idx_push_tokens_last_seen ON push_tokens (last_seen DESC);

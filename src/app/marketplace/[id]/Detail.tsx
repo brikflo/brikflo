@@ -124,7 +124,7 @@ export default function ProductDetail({ params, initialItem }: { params: { id: s
       <div className="mt-4 grid gap-8 lg:grid-cols-2">
         <div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={m.img} alt={m.title} onError={(e) => { const t = e.currentTarget; if (t.src !== FALLBACK_IMG) t.src = FALLBACK_IMG; }} className="h-96 w-full rounded-3xl object-cover" />
+          <img src={m.img} alt={m.title} width={1200} height={900} fetchPriority="high" decoding="async" onError={(e) => { const t = e.currentTarget; if (t.src !== FALLBACK_IMG) t.src = FALLBACK_IMG; }} className="h-96 w-full rounded-3xl object-cover" />
           <div className="mt-4 flex flex-wrap gap-2">
             <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{m.category}</span>
             <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{m.condition}</span>

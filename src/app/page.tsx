@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { PROPERTIES, PRODUCTS, STAYS, CITIES, BLOG_POSTS } from '@/lib/data';
 import { store } from '@/lib/store';
 import { getProperties, getProducts, getStays, getBlogPosts, getSettings, mergeLocal, markMine, type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost, type ApiSettings } from '@/lib/api';
+import { applyAccent, DEFAULT_APP_CONFIG, fetchAppConfig, type AppConfig, type HomeSectionId } from '@/lib/appConfig';
 import { useMounted } from '@/lib/useMounted';
 import { PropertyCard, ProductCard, StayCard } from '@/components/Cards';
 import { AdSlot } from '@/components/AdSlot';
@@ -163,11 +164,16 @@ export default function HomePage() {
   const [siteSettings, setSiteSettings] = useState<ApiSettings | null>(null);
   // Effective featured ids (public endpoint) — see below.
   const [featured, setFeatured] = useState<{ ids: string[]; limit: number }>({ ids: [], limit: 5 });
+  // Remote app config (Admin → App Settings): banners, section order and
+  // toggles, theme accent, maintenance mode, force-update. Fetched on every
+  // load so an admin change reaches the app with no release. Until it loads
+  // the defaults apply, so the page never waits on it.
+  const [appConfig, setAppConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [props, prods, stays, blog, settings, feat] = await Promise.allSettled([
-        getProperties(), getProducts(), getStays(), getBlogPosts(), getSettings(), fetchFeatured(),
+      const [props, prods, stays, blog, settings, feat, appCfg] = await Promise.allSettled([
+        getProperties(), getProducts(), getStays(), getBlogPosts(), getSettings(), fetchFeatured(), fetchAppConfig(),
       ]);
       if (cancelled) return;
       if (props.status === 'fulfilled') setApiProps(props.value);
@@ -176,6 +182,10 @@ export default function HomePage() {
       if (blog.status === 'fulfilled') setApiBlog(blog.value);
       if (settings.status === 'fulfilled') setSiteSettings(settings.value);
       if (feat.status === 'fulfilled') setFeatured(feat.value);
+      if (appCfg.status === 'fulfilled') {
+        setAppConfig(appCfg.value);
+        applyAccent(appCfg.value.theme.accent);
+      }
     })();
     return () => { cancelled = true; };
   }, []);
@@ -233,6 +243,12 @@ export default function HomePage() {
   });
 
   const copy = HERO_COPY[segment];
+  // Remote-config section order/toggles: the root div is a flex column, so
+  // each section gets an explicit `order` from home.section_order; a hidden
+  // section is not rendered at all. Hero + marquee always stay on top.
+  const showSection = (id: HomeSectionId) => appConfig.home.sections[id];
+  const sectionOrder = (id: HomeSectionId) => 1 + appConfig.home.sectionOrder.indexOf(id);
+  const accent = appConfig.theme.accent;
   // Properties hero line carries the live homes count (no invented scale).
   const heroSub = segment === 'properties'
     ? `${visibleProps.length} homes, PGs and plots across India — RERA-checked, owner-verified, zero surprises.`
@@ -283,18 +299,38 @@ export default function HomePage() {
   const fieldInput = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-[14.5px] font-medium text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25';
 
   return (
-    <div>
+    <div className="flex flex-col">
+      {/* Remote-config bars (Admin → App Settings). Announcement uses the
+          configured accent; maintenance is amber; force-update is navy. */}
+      {appConfig.home.announcementBar.enabled && appConfig.home.announcementBar.text && (
+        <div className="px-4 py-2.5 text-center text-[13.5px] font-bold text-white" style={{ background: accent, order: -3 }}>
+          {appConfig.home.announcementBar.text}
+        </div>
+      )}
+      {appConfig.maintenance.enabled && (
+        <div className="bg-amber-500 px-4 py-2.5 text-center text-[13.5px] font-bold text-white" style={{ order: -3 }}>
+          {appConfig.maintenance.message || 'Brikflo is under maintenance — some features may be slow.'}
+        </div>
+      )}
+      {appConfig.app.forceUpdate.enabled && (
+        <div className="bg-navy px-4 py-2.5 text-center text-[13.5px] font-bold text-white" style={{ order: -3 }}>
+          Please update Brikflo to version {appConfig.app.forceUpdate.minVersion} or newer to continue.
+          {appConfig.app.forceUpdate.updateUrl && (
+            <a href={appConfig.app.forceUpdate.updateUrl} target="_blank" rel="noreferrer" className="ml-2 underline">Update now →</a>
+          )}
+        </div>
+      )}
       {/* Maintenance banner set by the admin (settings.maintenanceBanner). */}
       {siteSettings?.maintenanceBanner && (
-        <div className="bg-coral px-4 py-2.5 text-center text-[13.5px] font-bold text-white">
+        <div className="bg-coral px-4 py-2.5 text-center text-[13.5px] font-bold text-white" style={{ order: -2 }}>
           {siteSettings.maintenanceBanner}
         </div>
       )}
       {/* HERO — full-bleed Mumbai dusk photo + black gradient (artifact spec) */}
-      <section className="relative overflow-hidden bg-navy">
+      <section className="relative overflow-hidden bg-navy" style={{ order: -1 }}>
         <div className="absolute inset-0" style={{ transform: `translateY(${scrollY * 0.22}px) scale(1.18)`, transformOrigin: 'center top' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={HERO_IMG} alt="Mumbai skyline at dusk" className="h-full w-full object-cover" />
+          <img src={HERO_IMG} alt="Mumbai skyline at dusk" width={2000} height={1125} fetchPriority="high" decoding="async" className="h-full w-full object-cover" />
         </div>
         <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/45 to-black/85" />
         <div className="relative mx-auto max-w-7xl px-4 pb-8 pt-6 sm:pb-20 sm:pt-16">
@@ -412,9 +448,29 @@ export default function HomePage() {
         </div>
       </div>
 
+      {/* Home banner — remote config (Admin → App Settings → Home banner).
+          Shows only when enabled; CTA only when both label and link are set. */}
+      {appConfig.home.heroBanner.enabled && (appConfig.home.heroBanner.title || appConfig.home.heroBanner.subtitle) && (
+        <section className="mx-auto w-full max-w-7xl px-4 pt-8 sm:pt-12" style={{ order: 0 }}>
+          <div className="rounded-3xl px-6 py-6 text-white sm:px-8" style={{ background: `linear-gradient(120deg, ${accent}, #0a0a0a 130%)` }}>
+            {appConfig.home.heroBanner.title && (
+              <h2 className="font-display text-2xl font-extrabold sm:text-3xl">{appConfig.home.heroBanner.title}</h2>
+            )}
+            {appConfig.home.heroBanner.subtitle && (
+              <p className="mt-2 max-w-2xl text-[15px] text-white/80">{appConfig.home.heroBanner.subtitle}</p>
+            )}
+            {appConfig.home.heroBanner.ctaLabel && appConfig.home.heroBanner.ctaHref && (
+              <Link href={appConfig.home.heroBanner.ctaHref} className="mt-4 inline-block rounded-xl bg-white px-5 py-2.5 text-sm font-bold" style={{ color: accent }}>
+                {appConfig.home.heroBanner.ctaLabel} →
+              </Link>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Featured listings — picked by the admin in Settings. */}
-      {featuredItems.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12">
+      {showSection('featured') && featuredItems.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12" style={{ order: sectionOrder('featured') }}>
           <SectionHead kicker="Handpicked" title="Featured on Brikflo" sub="Listings the Brikflo team picked out for you." />
           <Rail label="Featured on Brikflo">
             {featuredItems.map((f) => (
@@ -435,12 +491,14 @@ export default function HomePage() {
       </section>
 
       {/* Featured homes rail */}
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12">
+      {showSection('properties') && (
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12" style={{ order: sectionOrder('properties') }}>
         <SectionHead kicker="Properties" title="Featured homes this week" sub="RERA-verified projects and owner-listed homes, refreshed daily." actionLabel="View all properties" actionHref="/properties" />
         <Rail label="Featured homes">
-          {visibleProps.slice(0, 8).map((p) => <PropertyCard key={p.id} p={p} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
+          {visibleProps.slice(0, 8).map((p, i) => <PropertyCard key={p.id} p={p} index={i} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
         </Rail>
       </section>
+      )}
 
       {/* Verified RERA projects — registration records only: no prices, no photos. */}
       <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
@@ -459,7 +517,8 @@ export default function HomePage() {
       </section>
 
       {/* Category grid — 6 on mobile, all 12 on tap / desktop */}
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
+      {showSection('categories') && (
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14" style={{ order: sectionOrder('categories') }}>
         <SectionHead kicker="Browse" title="Everything, under one roof" sub="Eleven launch categories across homes, pre-loved finds and getaways." />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
           {CATEGORIES.map((c, i) => (
@@ -477,17 +536,21 @@ export default function HomePage() {
           {allCats ? 'Show fewer categories ▲' : 'Show all 11 categories ▼'}
         </button>
       </section>
+      )}
 
       {/* Marketplace rail */}
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
+      {showSection('marketplace') && (
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14" style={{ order: sectionOrder('marketplace') }}>
         <SectionHead kicker="Marketplace" title="Fresh finds near you" sub="Pre-loved and new, from KYC-verified sellers in your city." actionLabel="View all" actionHref="/marketplace" />
         <Rail label="Marketplace picks">
-          {visibleProds.slice(0, 8).map((m) => <ProductCard key={m.id} m={m} className="w-[240px] shrink-0 snap-start sm:w-[264px]" />)}
+          {visibleProds.slice(0, 8).map((m, i) => <ProductCard key={m.id} m={m} index={i} className="w-[240px] shrink-0 snap-start sm:w-[264px]" />)}
         </Rail>
       </section>
+      )}
 
       {/* How it works — collapsed on mobile */}
-      <section className="mt-8 bg-bgsoft py-8 sm:mt-14 sm:py-16">
+      {showSection('how_it_works') && (
+      <section className="mt-8 bg-bgsoft py-8 sm:mt-14 sm:py-16" style={{ order: sectionOrder('how_it_works') }}>
         <div className="mx-auto max-w-7xl px-4">
           <SectionHead kicker="How it works" title="From search to keys in four steps" />
           <MobileFold label="How it works">
@@ -514,24 +577,28 @@ export default function HomePage() {
           </MobileFold>
         </div>
       </section>
+      )}
 
       {/* Stays rail */}
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
+      {showSection('stays') && (
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14" style={{ order: sectionOrder('stays') }}>
         <SectionHead kicker="Stays" title="Stays travellers keep rebooking" sub="Transparent per-night pricing — taxes shown upfront, always." actionLabel="View all stays" actionHref="/stays" />
         <Rail label="Trending stays">
-          {visibleStays.map((s) => <StayCard key={s.id} s={s} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
+          {visibleStays.map((s, i) => <StayCard key={s.id} s={s} index={i} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
         </Rail>
       </section>
+      )}
 
       {/* Trending cities — collapsed on mobile */}
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
+      {showSection('cities') && (
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14" style={{ order: sectionOrder('cities') }}>
         <SectionHead kicker="Explore" title="Trending cities" sub="Where India is moving, buying and holidaying right now." />
         <MobileFold label="Trending cities">
         <Rail label="Trending cities">
           {CITIES_SHOWCASE.map((c) => (
             <Link key={c.name} href={c.href} className="bf-tilt group relative block h-44 w-[210px] shrink-0 snap-start overflow-hidden rounded-2xl sm:h-52 sm:w-[240px]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={c.img} alt={c.name} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+              <img src={c.img} alt={c.name} width={800} height={600} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
               <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
               <span className="absolute bottom-0 left-0 p-4 text-white">
                 <span className="block font-display text-lg font-extrabold">{c.name}</span>
@@ -543,9 +610,11 @@ export default function HomePage() {
         </Rail>
         </MobileFold>
       </section>
+      )}
 
       {/* Stats band */}
-      <section className="relative mt-8 overflow-hidden bg-navy py-8 sm:mt-14 sm:py-12">
+      {showSection('stats') && (
+      <section className="relative mt-8 overflow-hidden bg-navy py-8 sm:mt-14 sm:py-12" style={{ order: sectionOrder('stats') }}>
         <span className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-coral/20 blur-3xl" />
         <span className="pointer-events-none absolute -bottom-24 -left-10 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
         <div className="relative mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 text-center lg:grid-cols-4">
@@ -563,10 +632,13 @@ export default function HomePage() {
         </div>
         <p className="relative mx-auto mt-6 max-w-7xl px-4 text-center text-[12px] text-white/45">Live catalogue counts — they grow as new listings are approved.</p>
       </section>
+      )}
+
 
 
       {/* Blog preview — collapsed on mobile */}
-      <section className="mt-8 bg-bgsoft py-8 sm:mt-14 sm:py-16">
+      {showSection('blog') && (
+      <section className="mt-8 bg-bgsoft py-8 sm:mt-14 sm:py-16" style={{ order: sectionOrder('blog') }}>
         <div className="mx-auto max-w-7xl px-4">
           <SectionHead kicker="Blog" title="From the Brikflo blog" sub="Plain-English guides for buyers, sellers and travellers." actionLabel="View all posts" actionHref="/blog" />
           <MobileFold label="Blog posts">
@@ -575,7 +647,7 @@ export default function HomePage() {
               <Link key={b.id} href={`/blog/${b.id}`} className="bf-card bf-lift group block overflow-hidden">
                 <div className="h-44 overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={(b as ApiBlogPost).img || BLOG_IMG[b.id] || BLOG_IMG.b1} alt={b.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                  <img src={(b as ApiBlogPost).img || BLOG_IMG[b.id] || BLOG_IMG.b1} alt={b.title} width={800} height={450} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
                 </div>
                 <div className="p-5">
                   <div className="flex items-center gap-2">
@@ -591,9 +663,11 @@ export default function HomePage() {
           </MobileFold>
         </div>
       </section>
+      )}
 
       {/* App CTA */}
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
+      {showSection('app_cta') && (
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14" style={{ order: sectionOrder('app_cta') }}>
         <div className="relative overflow-hidden rounded-3xl bg-navy px-6 py-8 sm:px-10 sm:py-12">
           <span className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-coral/25 blur-3xl" />
           <span className="pointer-events-none absolute -bottom-24 -left-10 h-64 w-64 rounded-full bg-coral/15 blur-3xl" />
@@ -625,7 +699,7 @@ export default function HomePage() {
                     ].map((r) => (
                       <div key={r.t} className="flex items-center gap-2.5 rounded-xl border border-line p-2">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={r.img} alt={r.t} className="h-11 w-11 rounded-lg object-cover" />
+                        <img src={r.img} alt={r.t} width={200} height={200} loading="lazy" decoding="async" className="h-11 w-11 rounded-lg object-cover" />
                         <span>
                           <span className="block text-[11.5px] font-bold text-text">{r.t}</span>
                           <span className="block text-[11px] font-semibold text-coral">{r.p}</span>
@@ -640,6 +714,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }

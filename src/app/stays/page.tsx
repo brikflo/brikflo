@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { STAYS, CITIES, mergeLocalApproved } from '@/lib/data';
 import { StayCard } from '@/components/Cards';
@@ -7,6 +7,7 @@ import { store } from '@/lib/store';
 import { getStays, markMine, type ApiStay } from '@/lib/api';
 import { AdSlot } from '@/components/AdSlot';
 import { useMounted } from '@/lib/useMounted';
+import { PullToRefresh } from '@/components/Motion';
 
 const PAGE_SIZE = 12;
 
@@ -59,6 +60,10 @@ export default function StaysPage() {
   // API is the source of truth; seed data is the offline fallback. Local
   // mirror items only surface when the API knows them (approved) — see
   // mergeLocalApproved — so pending stays stay off public lists.
+  // Re-fetch used by pull-to-refresh (same call as the mount effect).
+  const reload = useCallback(() => {
+    getStays('?limit=200').then((items) => setApiStays(items)).catch(() => {});
+  }, []);
   useEffect(() => {
     let cancelled = false;
     getStays('?limit=200').then((items) => { if (!cancelled) setApiStays(items); }).catch(() => {});
@@ -124,6 +129,7 @@ export default function StaysPage() {
   };
 
   return (
+    <PullToRefresh onRefresh={reload}>
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
       <h1 className="mt-3 font-display text-3xl font-extrabold text-text">Stays</h1>
@@ -191,7 +197,7 @@ export default function StaysPage() {
       {/* Sponsored slot — one live house ad at most, above the organic grid.
           Renders nothing when no live ad exists. */}
       <AdSlot placement="stays" className="mt-4" />
-      <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{pageItems.map((s) => <StayCard key={s.id} s={s} className="w-full" />)}</div>
+      <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{pageItems.map((s, i) => <StayCard key={s.id} s={s} index={i} className="w-full" />)}</div>
       {pageCount > 1 && (
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
           <button disabled={pageSafe === 1} onClick={() => setPage(pageSafe - 1)} className="rounded-xl border border-line bg-white px-3.5 py-2 text-sm font-bold disabled:opacity-40">← Prev</button>
@@ -203,5 +209,6 @@ export default function StaysPage() {
       )}
       {list.length === 0 && <p className="mt-8 rounded-2xl bg-bgsoft p-8 text-center text-dim">No stays match. Try a higher budget or another destination.</p>}
     </div>
+    </PullToRefresh>
   );
 }

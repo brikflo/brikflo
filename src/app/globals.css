@@ -1,4 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
+/* Fonts are self-hosted via next/font in layout.tsx (Plus Jakarta Sans +
+ * Inter, display=swap) — no render-blocking Google Fonts @import, so first
+ * paint no longer waits on a fonts.googleapis.com round-trip. */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -86,9 +88,45 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .bf-float { animation: bf-float 5s ease-in-out infinite; }
 @keyframes bf-pop { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
 .bf-pop { animation: bf-pop 0.35s ease; }
+
+/* ---- Motion system (Worker C — speed + animated design) ----
+ * Everything below is transform/opacity only (GPU-composited). Entrance
+ * animations use fill mode `backwards` — never `both` — so once an entrance
+ * finishes it stops overriding :hover/:active transforms (bf-lift etc.). */
+@keyframes bf-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+/* Staggered list entrance. --i is the item index (set inline by Cards);
+ * delay caps at 11 items so long grids never stagger past ~0.5s. */
+.bf-rise { animation: bf-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: calc(min(var(--i, 0), 11) * 45ms); }
+@keyframes bf-page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.bf-page-in { animation: bf-page-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+/* Scroll-triggered reveal (driven by .bf-reveal-in from Motion.tsx). */
+.bf-reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1); will-change: opacity, transform; }
+.bf-reveal-in { opacity: 1; transform: translateY(0); }
+/* Skeleton shimmer: a single gradient sliding on transform only. */
+.bf-shimmer { position: relative; overflow: hidden; background: #f4f4f5; }
+.bf-shimmer::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent); animation: bf-shimmer 1.4s infinite; }
+@keyframes bf-shimmer { to { transform: translateX(100%); } }
+/* Pull-to-refresh: indicator sits above the content and is revealed by the
+ * content's translateY; the spinner is a bordered circle (transform-only). */
+.bf-ptr { position: relative; }
+.bf-ptr-indicator { position: absolute; left: 0; right: 0; top: -44px; display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; font-size: 13px; font-weight: 600; color: #595963; pointer-events: none; transition: opacity 0.2s ease; }
+.bf-ptr-spinner { display: inline-block; width: 16px; height: 16px; border-radius: 9999px; border: 2px solid rgba(217, 35, 35, 0.25); border-top-color: #d92323; }
+.bf-ptr-content { will-change: transform; }
+/* Animated bottom nav: the active pill slides on transform only. */
+.bf-nav-pill { transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease; will-change: transform; }
+.bf-nav-item { transition: color 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+.bf-nav-item:active { transform: scale(0.92); }
+/* Press feedback on cards and buttons (transform only, no layout shift). */
+.bf-press { transition: transform 0.15s ease; }
+.bf-press:active { transform: scale(0.98); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .bf-float, .bf-marquee-track, .bf-fade-up, .bf-pop, .animate-pulse { animation: none; }
   .bf-lift, .bf-tilt { transition: none; }
+  .bf-rise, .bf-page-in { animation: none; }
+  .bf-reveal { opacity: 1; transform: none; transition: none; }
+  .bf-shimmer::after { animation: none; }
+  .bf-nav-pill, .bf-nav-item, .bf-press { transition: none; }
+  .bf-ptr-content { transition: none; }
   .group:hover .group-hover\:scale-105 { transition: none; transform: none; }
 }

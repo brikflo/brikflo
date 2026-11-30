@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { PROPERTIES, CITIES, mergeLocalApproved, type ListingType } from '@/lib/data';
 import { PropertyCard } from '@/components/Cards';
@@ -7,6 +7,7 @@ import PropertyMap from '@/components/PropertyMap';
 import { store } from '@/lib/store';
 import { getProperties, markMine, type ApiProperty } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
+import { PullToRefresh } from '@/components/Motion';
 
 const TYPES: ('All' | ListingType)[] = ['All', 'Buy', 'Rent', 'PG', 'Plot', 'Commercial'];
 const BUDGETS = ['All', 'Under 50L', '50L–1 Cr', 'Under 1 Cr', '1–2 Cr', 'Above 2 Cr'];
@@ -73,6 +74,10 @@ export default function PropertiesPage() {
   // API is the source of truth; seed data is the offline fallback. Local
   // mirror items only surface when the API knows them (approved) — see
   // mergeLocalApproved — so pending posts stay off public lists.
+  // Re-fetch used by pull-to-refresh (same call as the mount effect).
+  const reload = useCallback(() => {
+    getProperties('?limit=200').then((items) => setApiProps(items)).catch(() => {});
+  }, []);
   useEffect(() => {
     let cancelled = false;
     getProperties('?limit=200').then((items) => { if (!cancelled) setApiProps(items); }).catch(() => {});
@@ -312,6 +317,7 @@ export default function PropertiesPage() {
   );
 
   return (
+    <PullToRefresh onRefresh={reload}>
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
       <h1 className="mt-3 font-display text-3xl font-extrabold text-text">Properties in India</h1>
@@ -376,14 +382,14 @@ export default function PropertiesPage() {
           )}
 
           {view === 'grid' && (
-            <div className="mt-4 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{pageItems.map((p) => <PropertyCard key={p.id} p={p} className="w-full" />)}</div>
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{pageItems.map((p, i) => <PropertyCard key={p.id} p={p} index={i} className="w-full" />)}</div>
           )}
           {view === 'list' && (
             <div className="mt-4 space-y-3">
               {pageItems.map((p) => (
                 <a key={p.id} href={`/properties/${p.id}`} className="bf-card flex flex-col gap-4 p-4 transition hover:shadow-lift sm:flex-row">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={p.img} alt={p.title} className="h-36 w-full rounded-xl object-cover sm:w-56" />
+                  <img src={p.img} alt={p.title} width={800} height={600} loading="lazy" decoding="async" className="h-36 w-full rounded-xl object-cover sm:w-56" />
                   <div className="flex-1">
                     <p className="font-display text-lg font-extrabold text-coral">{p.priceLabel} <span className="ml-2 rounded-full bg-surface2 px-2 py-0.5 text-xs font-semibold text-dim">{p.listingType}</span></p>
                     <h3 className="mt-1 font-semibold text-text">{p.title}</h3>
@@ -400,5 +406,6 @@ export default function PropertiesPage() {
         </div>
       </div>
     </div>
+    </PullToRefresh>
   );
 }

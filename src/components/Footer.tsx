@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import SupportLinks from '@/components/SupportLinks';
 
 const COLS: { title: string; links: [string, string][] }[] = [
   { title: 'Properties', links: [['Buy a home', '/properties?type=Buy'], ['Rent a home', '/properties?type=Rent'], ['PG & Co-living', '/properties?type=PG'], ['Plots & Land', '/properties?type=Plot'], ['Commercial', '/properties?type=Commercial']] },
@@ -22,6 +23,7 @@ export default function Footer() {
           </p>
           <p className="mt-3 max-w-xs text-[13.5px] leading-relaxed text-white/60">India&apos;s home for homes, pre-loved finds and getaways. Buy, rent, sell and stay — verified, transparent, and all in one app.</p>
           <p className="mt-3 text-[12.5px] text-white/45">Made in India · Bengaluru · Mumbai · Delhi</p>
+          <SupportLinks />
         </div>
         {COLS.map((c) => (
           <div key={c.title}>

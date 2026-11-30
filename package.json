@@ -3,6 +3,7 @@
     "@capacitor/android": "^8.6.3",
     "@capacitor/cli": "^8.6.3",
     "@capacitor/core": "^8.6.3",
+    "@capacitor/push-notifications": "8.0.0",
     "@neondatabase/serverless": "^1.2.2",
     "leaflet": "^1.9.4",
     "next": "14.2.18",

@@ -21,13 +21,15 @@ import {
   type AdminSearchResult, type ApiAd, type ApiPromotion,
 } from '@/lib/api';
 import { PARTNER_LABELS, type PriceSourceLabel } from '@/lib/priceSources';
+import PushNotificationComposer from '@/components/admin/PushNotificationComposer';
+import AppSettings from '@/components/admin/AppSettings';
 import {
   createPriceSource, deletePriceSource, getPriceSources, todayIso,
   updatePriceSource, validatePriceSourceInput, type PriceSource,
 } from '@/lib/priceSourcesApi';
 import { RentomojoAdmin } from '@/components/admin/RentomojoAdmin';
 
-const TABS = ['Overview', 'Approvals', 'Analytics', 'Verified Projects', 'Properties', 'Marketplace', 'Rentomojo', 'Stays', 'Bookings', 'Orders', 'Offers & Enquiries', 'Reports', 'Reviews', 'Messages', 'Blog', 'Users', 'Coupons', 'Ads', 'Notifications', 'Settings', 'Audit'] as const;
+const TABS = ['Overview', 'Approvals', 'Analytics', 'Verified Projects', 'Properties', 'Marketplace', 'Rentomojo', 'Stays', 'Bookings', 'Orders', 'Offers & Enquiries', 'Reports', 'Reviews', 'Messages', 'Blog', 'Users', 'Coupons', 'Ads', 'Notifications', 'Settings', 'Audit', 'App Settings'] as const;
 type Tab = (typeof TABS)[number];
 
 const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral disabled:opacity-40';
@@ -679,7 +681,7 @@ export default function AdminPortal() {
             </div>
           ) : (
           <>
-          {tab !== 'Overview' && tab !== 'Approvals' && tab !== 'Analytics' && tab !== 'Verified Projects' && tab !== 'Coupons' && tab !== 'Ads' && tab !== 'Notifications' && tab !== 'Settings' && tab !== 'Audit' && (
+          {tab !== 'Overview' && tab !== 'Approvals' && tab !== 'Analytics' && tab !== 'Verified Projects' && tab !== 'Coupons' && tab !== 'Ads' && tab !== 'Notifications' && tab !== 'Settings' && tab !== 'Audit' && tab !== 'App Settings' && (
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${tab.toLowerCase()}…`} className="w-full rounded-xl border border-line bg-white px-4 py-2.5 text-sm text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" />
           )}
 
@@ -1479,6 +1481,7 @@ export default function AdminPortal() {
                   <button type="submit" className={btnPrimary} disabled={busy === 'bc-send'}>{busy === 'bc-send' ? 'Sending…' : 'Broadcast to all users'}</button>
                 </form>
               </div>
+              <PushNotificationComposer />
               <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
                 <h2 className="font-semibold text-text">Recent notices</h2>
                 {!notifs ? <p className="mt-3 text-sm text-dim">Notifications need the API — it is unreachable right now.</p> : notifs.length === 0 ? <p className="mt-3 text-sm text-dim">No notices yet.</p> : (
@@ -1718,6 +1721,10 @@ export default function AdminPortal() {
                 </table>
               )}
             </div>
+          )}
+
+          {tab === 'App Settings' && (
+            <AppSettings />
           )}
           </>
           )}
