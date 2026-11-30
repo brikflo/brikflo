@@ -75,11 +75,11 @@ async function main() {
     await sql`INSERT INTO properties
       (id, title, city, locality, price, price_label, bhk, baths, area, type,
        furnishing, posted_by, rera, img, amenities, description, rating, views,
-       listing_type, status, source, created_at, updated_at)
+       listing_type, lat, lng, status, source, created_at, updated_at)
       VALUES (${p.id}, ${p.title}, ${p.city}, ${p.locality}, ${p.price}, ${p.priceLabel},
         ${p.bhk}, ${p.baths}, ${p.area}, ${p.type}, ${p.furnishing}, ${p.postedBy},
         ${p.rera}, ${p.img}, ${JSON.stringify(p.amenities)}, ${p.desc}, ${p.rating},
-        ${p.views}, ${p.listingType}, 'approved', 'seed', ${created}, ${created})
+        ${p.views}, ${p.listingType}, ${p.lat ?? null}, ${p.lng ?? null}, 'approved', 'seed', ${created}, ${created})
       ON CONFLICT (id) DO NOTHING`;
   }
 
@@ -88,10 +88,10 @@ async function main() {
     const m = PRODUCTS[i];
     const created = new Date(seedBase + i * 1000).toISOString();
     await sql`INSERT INTO products
-      (id, title, category, price, mrp, condition, city, seller, verified, img,
+      (id, title, category, price, mrp, condition, city, locality, seller, verified, img,
        description, rating, status, source, created_at, updated_at)
       VALUES (${m.id}, ${m.title}, ${m.category}, ${m.price}, ${m.mrp}, ${m.condition},
-        ${m.city}, ${m.seller}, ${m.verified}, ${m.img}, ${m.desc}, ${m.rating},
+        ${m.city}, ${m.locality ?? null}, ${m.seller}, ${m.verified}, ${m.img}, ${m.desc}, ${m.rating},
         'approved', 'seed', ${created}, ${created})
       ON CONFLICT (id) DO NOTHING`;
   }
@@ -102,10 +102,10 @@ async function main() {
     const created = new Date(seedBase + i * 1000).toISOString();
     await sql`INSERT INTO stays
       (id, name, city, area, price, rating, reviews, type, img, description,
-       amenities, available, status, source, created_at, updated_at)
+       amenities, lat, lng, available, status, source, created_at, updated_at)
       VALUES (${s.id}, ${s.name}, ${s.city}, ${s.area}, ${s.price}, ${s.rating},
         ${s.reviews}, ${s.type}, ${s.img}, ${s.desc}, ${JSON.stringify(s.amenities)},
-        true, 'approved', 'seed', ${created}, ${created})
+        ${s.lat ?? null}, ${s.lng ?? null}, true, 'approved', 'seed', ${created}, ${created})
       ON CONFLICT (id) DO NOTHING`;
     for (let j = 0; j < s.rooms.length; j++) {
       const r = s.rooms[j];

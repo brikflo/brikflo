@@ -58,14 +58,23 @@ export interface ApiProperty {
   id: string; title: string; city: string; locality: string; price: number;
   priceLabel: string; bhk: number; baths: number; area: number; type: string;
   furnishing: string; postedBy: string; rera: boolean; img: string;
+  images: string[]; floorPlan: string | null;
   amenities: string[]; desc: string; rating: number; views: number;
-  listingType: string; status: ListingStatus; source: 'seed' | 'user';
+  listingType: string; lat: number | null; lng: number | null; state: string | null; pincode: string | null;
+  status: ListingStatus; source: 'seed' | 'user';
   createdAt: string;
+  // Round 4 wave 2 — all optional, null when the poster did not enter them.
+  deposit: number | null; maintenanceMonthly: number | null; brokerage: string | null;
+  availability: string | null; possessionStatus: string | null; possessionDate: string | null;
+  floorNo: number | null; facing: string | null; ageYears: number | null;
+  pgOccupancy: string | null; pgFood: boolean | null; pgGender: string | null;
+  commercialSeats: number | null; commercialPreleased: boolean | null; commercialParking: string | null;
+  landmarks: string | null;
 }
 
 export interface ApiProduct {
   id: string; title: string; category: string; price: number; mrp: number;
-  condition: string; city: string; seller: string; verified: boolean;
+  condition: string; city: string; locality: string | null; state: string | null; pincode: string | null; seller: string; verified: boolean;
   img: string; desc: string; rating: number;
   status: ListingStatus; source: 'seed' | 'user'; createdAt: string;
 }
@@ -74,8 +83,9 @@ export interface ApiRoom { id: string; name: string; price: number; sleeps: numb
 
 export interface ApiStay {
   id: string; name: string; city: string; area: string; price: number;
-  rating: number; reviews: number; type: string; img: string; desc: string;
+  rating: number; reviews: number; type: string; img: string; images: string[]; desc: string;
   amenities: string[]; rooms: ApiRoom[]; available: boolean;
+  lat: number | null; lng: number | null; state: string | null; pincode: string | null;
   status: ListingStatus; source: 'seed' | 'user'; createdAt: string;
 }
 
@@ -99,12 +109,14 @@ export interface ApiEnquiry {
 }
 
 export interface ApiReview {
-  id: string; itemId: string; itemType: 'stay' | 'property' | 'product';
+  id: string; itemId: string; itemType: 'stay' | 'property' | 'product' | 'locality';
   name: string; rating: number; text: string; date: string; createdAt: string;
+  hidden: boolean;
 }
 
 export interface ApiReport {
-  id: string; productId: string; title: string; reason: string;
+  id: string; productId: string; itemType: 'product' | 'property' | 'stay';
+  title: string; reason: string;
   date: string; status: 'open' | 'dismissed' | 'actioned'; createdAt: string;
 }
 
@@ -178,11 +190,33 @@ export function mapProperty(r: Row): ApiProperty {
     price: num(r.price), priceLabel: str(r.price_label), bhk: num(r.bhk),
     baths: num(r.baths), area: num(r.area), type: str(r.type),
     furnishing: str(r.furnishing), postedBy: str(r.posted_by), rera: bool(r.rera),
-    img: str(r.img), amenities: arr(r.amenities), desc: str(r.description),
+    img: str(r.img), images: arr(r.images),
+    floorPlan: (r.floor_plan as string | null) ?? null,
+    amenities: arr(r.amenities), desc: str(r.description),
     rating: num(r.rating), views: num(r.views), listingType: str(r.listing_type),
+    lat: r.lat == null ? null : num(r.lat),
+    lng: r.lng == null ? null : num(r.lng),
+    state: (r.state as string | null) ?? null,
+    pincode: (r.pincode as string | null) ?? null,
     status: (str(r.status, 'approved') as ListingStatus),
     source: (str(r.source, 'seed') as 'seed' | 'user'),
     createdAt: isoStr(r.created_at),
+    deposit: r.deposit == null ? null : num(r.deposit),
+    maintenanceMonthly: r.maintenance_monthly == null ? null : num(r.maintenance_monthly),
+    brokerage: (r.brokerage as string | null) ?? null,
+    availability: (r.availability as string | null) ?? null,
+    possessionStatus: (r.possession_status as string | null) ?? null,
+    possessionDate: r.possession_date ? dateStr(r.possession_date) : null,
+    floorNo: r.floor_no == null ? null : num(r.floor_no),
+    facing: (r.facing as string | null) ?? null,
+    ageYears: r.age_years == null ? null : num(r.age_years),
+    pgOccupancy: (r.pg_occupancy as string | null) ?? null,
+    pgFood: r.pg_food == null ? null : bool(r.pg_food),
+    pgGender: (r.pg_gender as string | null) ?? null,
+    commercialSeats: r.commercial_seats == null ? null : num(r.commercial_seats),
+    commercialPreleased: r.commercial_preleased == null ? null : bool(r.commercial_preleased),
+    commercialParking: (r.commercial_parking as string | null) ?? null,
+    landmarks: (r.landmarks as string | null) ?? null,
   };
 }
 
@@ -190,7 +224,7 @@ export function mapProduct(r: Row): ApiProduct {
   return {
     id: str(r.id), title: str(r.title), category: str(r.category),
     price: num(r.price), mrp: num(r.mrp), condition: str(r.condition),
-    city: str(r.city), seller: str(r.seller), verified: bool(r.verified),
+    city: str(r.city), locality: (r.locality as string | null) ?? null, state: (r.state as string | null) ?? null, pincode: (r.pincode as string | null) ?? null, seller: str(r.seller), verified: bool(r.verified),
     img: str(r.img), desc: str(r.description), rating: num(r.rating),
     status: (str(r.status, 'approved') as ListingStatus),
     source: (str(r.source, 'seed') as 'seed' | 'user'),
@@ -206,8 +240,12 @@ export function mapStay(r: Row, rooms: ApiRoom[] = []): ApiStay {
   return {
     id: str(r.id), name: str(r.name), city: str(r.city), area: str(r.area),
     price: num(r.price), rating: num(r.rating), reviews: num(r.reviews),
-    type: str(r.type), img: str(r.img), desc: str(r.description),
+    type: str(r.type), img: str(r.img), images: arr(r.images), desc: str(r.description),
     amenities: arr(r.amenities), rooms, available: bool(r.available),
+    lat: r.lat == null ? null : num(r.lat),
+    lng: r.lng == null ? null : num(r.lng),
+    state: (r.state as string | null) ?? null,
+    pincode: (r.pincode as string | null) ?? null,
     status: (str(r.status, 'approved') as ListingStatus),
     source: (str(r.source, 'seed') as 'seed' | 'user'),
     createdAt: isoStr(r.created_at),
@@ -255,12 +293,15 @@ export function mapReview(r: Row): ApiReview {
     itemType: (str(r.item_type) as ApiReview['itemType']),
     name: str(r.name), rating: num(r.rating), text: str(r.text_content),
     date: dateStr(r.review_date), createdAt: isoStr(r.created_at),
+    hidden: bool(r.hidden),
   };
 }
 
 export function mapReport(r: Row): ApiReport {
   return {
-    id: str(r.id), productId: str(r.product_id), title: str(r.title),
+    id: str(r.id), productId: str(r.product_id),
+    itemType: (['product', 'property', 'stay'].includes(str(r.item_type)) ? str(r.item_type) : 'product') as ApiReport['itemType'],
+    title: str(r.title),
     reason: str(r.reason), date: dateStr(r.report_date),
     status: (str(r.status, 'open') as ApiReport['status']),
     createdAt: isoStr(r.created_at),

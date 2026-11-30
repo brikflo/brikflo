@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS properties (
   title TEXT NOT NULL,
   city TEXT NOT NULL,
   locality TEXT NOT NULL DEFAULT '',
+  state TEXT,
+  pincode TEXT,
   price BIGINT NOT NULL CHECK (price > 0),
   price_label TEXT NOT NULL DEFAULT '',
   bhk INTEGER NOT NULL DEFAULT 0 CHECK (bhk >= 0),
@@ -28,11 +30,15 @@ CREATE TABLE IF NOT EXISTS properties (
   posted_by TEXT NOT NULL DEFAULT 'Owner',
   rera BOOLEAN NOT NULL DEFAULT FALSE,
   img TEXT NOT NULL DEFAULT '',
+  images TEXT[] NOT NULL DEFAULT '{}',
+  floor_plan TEXT NOT NULL DEFAULT '',
   amenities JSONB NOT NULL DEFAULT '[]'::jsonb,
   description TEXT NOT NULL DEFAULT '',
   rating NUMERIC(3,1) NOT NULL DEFAULT 0 CHECK (rating >= 0 AND rating <= 5),
   views INTEGER NOT NULL DEFAULT 0 CHECK (views >= 0),
   listing_type TEXT NOT NULL DEFAULT 'Buy',
+  lat DOUBLE PRECISION,
+  lng DOUBLE PRECISION,
   status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending','approved','rejected','hidden')),
   source TEXT NOT NULL DEFAULT 'seed' CHECK (source IN ('seed','user')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -55,6 +61,9 @@ CREATE TABLE IF NOT EXISTS products (
   img TEXT NOT NULL DEFAULT '',
   description TEXT NOT NULL DEFAULT '',
   rating NUMERIC(3,1) NOT NULL DEFAULT 0 CHECK (rating >= 0 AND rating <= 5),
+  locality TEXT,
+  state TEXT,
+  pincode TEXT,
   status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending','approved','rejected','hidden')),
   source TEXT NOT NULL DEFAULT 'seed' CHECK (source IN ('seed','user')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -69,11 +78,16 @@ CREATE TABLE IF NOT EXISTS stays (
   name TEXT NOT NULL,
   city TEXT NOT NULL,
   area TEXT NOT NULL DEFAULT '',
+  state TEXT,
+  pincode TEXT,
   price BIGINT NOT NULL CHECK (price > 0),
   rating NUMERIC(3,1) NOT NULL DEFAULT 0 CHECK (rating >= 0 AND rating <= 5),
   reviews INTEGER NOT NULL DEFAULT 0 CHECK (reviews >= 0),
   type TEXT NOT NULL DEFAULT 'Homestay',
+  lat DOUBLE PRECISION,
+  lng DOUBLE PRECISION,
   img TEXT NOT NULL DEFAULT '',
+  images TEXT[] NOT NULL DEFAULT '{}',
   description TEXT NOT NULL DEFAULT '',
   amenities JSONB NOT NULL DEFAULT '[]'::jsonb,
   available BOOLEAN NOT NULL DEFAULT TRUE,
@@ -149,10 +163,11 @@ CREATE INDEX IF NOT EXISTS idx_enquiries_item ON enquiries (item);
 CREATE TABLE IF NOT EXISTS reviews (
   id TEXT PRIMARY KEY,
   item_id TEXT NOT NULL,
-  item_type TEXT NOT NULL CHECK (item_type IN ('stay','property','product')),
+  item_type TEXT NOT NULL CHECK (item_type IN ('stay','property','product','locality')),
   name TEXT NOT NULL,
   rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
   text_content TEXT NOT NULL,
+  hidden BOOLEAN NOT NULL DEFAULT false,
   review_date DATE NOT NULL DEFAULT CURRENT_DATE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -161,6 +176,7 @@ CREATE INDEX IF NOT EXISTS idx_reviews_item ON reviews (item_id, item_type);
 CREATE TABLE IF NOT EXISTS reports (
   id TEXT PRIMARY KEY,
   product_id TEXT NOT NULL,
+  item_type TEXT NOT NULL DEFAULT 'product' CHECK (item_type IN ('product','property','stay')),
   title TEXT NOT NULL,
   reason TEXT NOT NULL,
   report_date DATE NOT NULL DEFAULT CURRENT_DATE,
@@ -244,6 +260,26 @@ ALTER TABLE settings ADD COLUMN IF NOT EXISTS featured_listing_ids JSONB NOT NUL
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS maintenance_banner TEXT;
 CREATE INDEX IF NOT EXISTS idx_bookings_coupon_code ON bookings (coupon_code);
 
+-- Round 4 wave 2 (30 Nov 2026): optional listing attributes, all nullable —
+-- posters enter them; seed rows keep them NULL (shown as "Not specified").
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS deposit INTEGER;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS maintenance_monthly INTEGER;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS brokerage TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS availability TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS possession_status TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS possession_date DATE;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS floor_no INTEGER;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS facing TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS age_years INTEGER;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS pg_occupancy TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS pg_food BOOLEAN;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS pg_gender TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS commercial_seats INTEGER;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS commercial_preleased BOOLEAN;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS commercial_parking TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS landmarks TEXT;
+CREATE INDEX IF NOT EXISTS idx_properties_created ON properties (created_at DESC);
+
 -- Contact form messages (POST /api/contact, public; GET /api/contact admin-only).
 CREATE TABLE IF NOT EXISTS contact_messages (
   id TEXT PRIMARY KEY,
@@ -278,3 +314,36 @@ CREATE TABLE IF NOT EXISTS orders (
 CREATE INDEX IF NOT EXISTS idx_orders_code ON orders (code);
 CREATE INDEX IF NOT EXISTS idx_orders_created ON orders (created_at DESC);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT;
+
+-- Round 4 (30 Nov 2026): per-listing coordinates. Nullable: listings
+-- posted before coordinates were captured have none, and the detail pages
+-- must say so honestly instead of pinning a wrong place.
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
+ALTER TABLE stays ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
+ALTER TABLE stays ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
+-- Optional pickup locality for marketplace products (new posts only;
+-- seed products have none — never invented).
+ALTER TABLE products ADD COLUMN IF NOT EXISTS locality TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS state TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS pincode TEXT;
+ALTER TABLE stays ADD COLUMN IF NOT EXISTS state TEXT;
+ALTER TABLE stays ADD COLUMN IF NOT EXISTS pincode TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS state TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS pincode TEXT;
+
+-- Round 4 wave 2 (30 Nov 2026): server-side notification reads + review hiding.
+-- notification_reads records, per device, which broadcast notifications
+-- have been read, so read state follows the device instead of living only
+-- in localStorage. device_id is generated client-side and stored in
+-- localStorage (brikflo-device-id); it is not a user account id.
+CREATE TABLE IF NOT EXISTS notification_reads (
+  device_id TEXT NOT NULL,
+  notification_id TEXT NOT NULL,
+  read_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (device_id, notification_id)
+);
+CREATE INDEX IF NOT EXISTS idx_notification_reads_device ON notification_reads (device_id);
+-- Reviews: hidden pulls a review from public lists without deleting it
+-- (admin Hide/Show in the Reviews tab; PATCH /api/reviews/[id]).
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT false;
