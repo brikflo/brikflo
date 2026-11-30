@@ -6,6 +6,19 @@ import type { DetectedLocation } from '@/lib/geolocate';
 import UseMyLocationButton from '@/components/UseMyLocationButton';
 import type { MyStay } from '@/lib/store';
 import { ApiError, publishStay } from '@/lib/api';
+import { PARTNER_LABELS, type PriceSourceLabel } from '@/lib/priceSources';
+import { createPriceSource, todayIso, validatePriceSourceInput } from '@/lib/priceSourcesApi';
+
+/** One compare-prices row in the post-a-stay form. All fields optional
+ *  as a group: the row is only saved when it has a price or a link. */
+type PriceRow = { key: string; source: PriceSourceLabel; price: string; bookingUrl: string; checkedAt: string };
+const newPriceRow = (): PriceRow => ({
+  key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  source: 'Booking.com',
+  price: '',
+  bookingUrl: '',
+  checkedAt: todayIso(),
+});
 
 const TYPE_IMG: Record<string, string> = {
   Hotel: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&q=80',
@@ -37,6 +50,13 @@ export default function HostStayPage() {
   const [photoError, setPhotoError] = useState('');
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
+  // Compare prices (optional): partner prices the host also lists this
+  // stay at. Never required, never pre-filled — a platform with no row
+  // shows as a "Check price" link instead of a price.
+  const [priceRows, setPriceRows] = useState<PriceRow[]>([]);
+  // Shown on the success screen when a price row could not be saved —
+  // the stay itself still went through.
+  const [priceSaveNote, setPriceSaveNote] = useState('');
 
   const effectiveCity = city === 'Other' ? cityOther.trim() : city;
   const stateCities = citiesByState(stateName);
@@ -111,6 +131,19 @@ export default function HostStayPage() {
     if (!effectiveCity) { setError('Please pick a city (or type one under “Other”).'); return; }
     if (pincode.trim() && !isValidPincode(pincode.trim())) { setError('PIN code must be 6 digits (or leave it blank).'); return; }
     if (!(+price > 0)) { setError('Please add a price per night above ₹0.'); return; }
+    // Compare prices: blank rows (no price, no link) are dropped
+    // silently — the section is optional. Anything else must pass the
+    // same rules the server enforces before the stay is created.
+    const enteredRows = priceRows.filter((r) => r.price.trim() !== '' || r.bookingUrl.trim() !== '');
+    for (const r of enteredRows) {
+      const bad = validatePriceSourceInput({
+        source: r.source,
+        price: r.price.trim() === '' ? null : Number(r.price),
+        bookingUrl: r.bookingUrl.trim() === '' ? null : r.bookingUrl.trim(),
+        checkedAt: r.checkedAt,
+      });
+      if (bad) { setError(`Compare prices — ${r.source}: ${bad}`); return; }
+    }
     // The room carries the stay price, so the price shown after saving is
     // always the price just entered. No fake rating: a new stay is unrated
     // (rating 0) until reviewed — never a fabricated ★5.
@@ -124,12 +157,41 @@ export default function HostStayPage() {
       rooms: [{ name: roomName.trim() || 'Standard Room', price: +price, sleeps: Math.max(1, sleeps) }],
       mine: true, available: true,
     };
+    let stayId = s.id;
+    let offline = false;
     try {
-      await publishStay(s, { images: gallery });
+      const res = await publishStay(s, { images: gallery });
+      stayId = res.id;
+      offline = res.offline;
     } catch (err) {
       // A server rejection must be shown, never swallowed as a success.
       setError(err instanceof ApiError ? err.message : 'Could not publish your stay. Please try again.');
       return;
+    }
+    // Compare prices are saved after the stay exists, one POST per row.
+    // A failed price-source save must NOT fail the stay creation — the
+    // stay is already in, and the host is told which rows did not save.
+    if (enteredRows.length > 0) {
+      if (offline) {
+        setPriceSaveNote('Your stay was saved on this device (you appear to be offline), so the compare prices you entered were not saved. Please add them again once you are back online.');
+      } else {
+        let failed = 0;
+        for (const r of enteredRows) {
+          try {
+            await createPriceSource(stayId, {
+              source: r.source,
+              price: r.price.trim() === '' ? null : Number(r.price),
+              bookingUrl: r.bookingUrl.trim() === '' ? null : r.bookingUrl.trim(),
+              checkedAt: r.checkedAt,
+            });
+          } catch {
+            failed += 1;
+          }
+        }
+        if (failed > 0) {
+          setPriceSaveNote(`Your stay was submitted, but ${failed} of ${enteredRows.length} compare price${enteredRows.length === 1 ? '' : 's'} could not be saved. You can add ${failed === 1 ? 'it' : 'them'} again from the Host dashboard.`);
+        }
+      }
     }
     setDone(true);
   };
@@ -143,6 +205,7 @@ export default function HostStayPage() {
         <p className="text-5xl">🎉</p>
         <h1 className="mt-4 text-3xl font-bold">Your stay is submitted for review</h1>
         <p className="mt-2 text-dim">{name} — {effectiveArea}, {effectiveCity} at ₹{Number(price).toLocaleString('en-IN')}/night. Room “{roomName.trim() || 'Standard Room'}” sleeps {sleeps} at the same ₹{Number(price).toLocaleString('en-IN')}/night. Our team reviews new stays before they go live — it will appear in Stays once approved. Manage price and availability from the Hotel Host dashboard.</p>
+        {priceSaveNote && <p className="mx-auto mt-4 max-w-xl rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">{priceSaveNote}</p>}
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/stays" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse stays</Link>
           <Link href="/dashboard/host" className="rounded-full border border-line px-5 py-2.5 font-semibold">Host dashboard</Link>
@@ -248,6 +311,39 @@ export default function HostStayPage() {
           )}
           {galleryError && <p className="mt-2 text-sm text-amber-700">{galleryError}</p>}
           <p className="mt-1 text-xs text-faint">Each photo must be an image under 1 MB. Only photos you took of this stay.</p>
+        </div>
+        <div className="rounded-2xl border border-line bg-bgsoft p-4">
+          <h2 className="text-sm font-bold">Compare prices <span className="font-normal text-faint">(optional)</span></h2>
+          <p className="mt-1 text-[13px] text-dim">Add the prices you also list this stay at on other platforms — optional, helps guests compare. Only add prices you actually list at, with the date you last checked them; never guess. A platform you leave out shows as a “Check price” link instead of a price.</p>
+          {priceRows.map((r, i) => (
+            <div key={r.key} className="mt-3 rounded-xl border border-line bg-white p-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={label} htmlFor={`hs-ps-source-${i}`}>Platform</label>
+                  <select id={`hs-ps-source-${i}`} value={r.source} onChange={(e) => setPriceRows((rows) => rows.map((x) => (x.key === r.key ? { ...x, source: e.target.value as PriceSourceLabel } : x)))} className={input}>
+                    {PARTNER_LABELS.map((s) => <option key={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className={label} htmlFor={`hs-ps-price-${i}`}>Price / night (₹) <span className="font-normal text-faint">(optional)</span></label>
+                  <input id={`hs-ps-price-${i}`} type="number" min={1} step={1} value={r.price} onChange={(e) => setPriceRows((rows) => rows.map((x) => (x.key === r.key ? { ...x, price: e.target.value } : x)))} placeholder="e.g. 5200" className={input} />
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={label} htmlFor={`hs-ps-url-${i}`}>Booking link <span className="font-normal text-faint">(optional)</span></label>
+                  <input id={`hs-ps-url-${i}`} type="url" inputMode="url" value={r.bookingUrl} onChange={(e) => setPriceRows((rows) => rows.map((x) => (x.key === r.key ? { ...x, bookingUrl: e.target.value } : x)))} placeholder="https://…" className={input} />
+                </div>
+                <div>
+                  <label className={label} htmlFor={`hs-ps-date-${i}`}>Price checked on</label>
+                  <input id={`hs-ps-date-${i}`} type="date" value={r.checkedAt} onChange={(e) => setPriceRows((rows) => rows.map((x) => (x.key === r.key ? { ...x, checkedAt: e.target.value } : x)))} className={input} />
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-faint">At least a price or a booking link per row — a row with neither is ignored.</p>
+              <button type="button" onClick={() => setPriceRows((rows) => rows.filter((x) => x.key !== r.key))} className="mt-2 text-xs font-bold text-red-700 hover:underline">Remove this row</button>
+            </div>
+          ))}
+          <button type="button" onClick={() => setPriceRows((rows) => [...rows, newPriceRow()])} className="mt-3 rounded-full border border-line bg-white px-4 py-2 text-xs font-bold text-text hover:border-coral hover:text-coral">+ Add a platform price</button>
         </div>
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
         <button type="submit" className="bf-btn-3d w-full rounded-xl px-5 py-3 font-bold text-white">Publish stay — FREE</button>
