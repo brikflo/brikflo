@@ -144,7 +144,7 @@ export default function MarketplaceCheckoutPage() {
                   return (
                     <li key={l.productId} className="flex items-center gap-4">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={p.img} alt={p.title} className="h-16 w-16 rounded-xl object-cover" />
+                      <img src={p.img} alt={p.title} width={64} height={64} loading="lazy" decoding="async" className="h-16 w-16 rounded-xl object-cover" />
                       <div className="flex-1">
                         <p className="font-semibold">{p.title}</p>
                         <p className="text-sm text-dim">{inr(p.price)} each · {p.city} · {p.seller}</p>

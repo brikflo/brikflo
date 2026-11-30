@@ -108,7 +108,7 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
               <p className="mt-1 text-sm text-dim">Plan image provided by the poster.</p>
               <div className="mt-3 overflow-hidden rounded-2xl border border-line">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={attrs.floorPlan} alt={`Floor plan of ${p.title}`} className="w-full object-contain" />
+                <img src={attrs.floorPlan} alt={`Floor plan of ${p.title}`} width={1200} height={900} loading="lazy" decoding="async" className="w-full object-contain" />
               </div>
             </>
           ) : null}

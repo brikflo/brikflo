@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { PropertyCard, ProductCard, StayCard } from '@/components/Cards';
 import { SectionHead } from '@/components/Rail';
+import { SearchSkeleton } from '@/components/Skeletons';
 import { ALL_CITIES } from '@/lib/locations';
 import type { DetectedLocation } from '@/lib/geolocate';
 import UseMyLocationButton from '@/components/UseMyLocationButton';
@@ -122,7 +123,7 @@ function SearchInner() {
           Type at least 2 characters to search across properties, marketplace, stays and the blog.
         </p>
       ) : loading ? (
-        <p className="mt-8 text-[15px] text-dim" role="status">Searching for “{q.trim()}”…</p>
+        <SearchSkeleton />
       ) : error ? (
         <div className="mt-8 rounded-2xl border border-line bg-bgsoft p-6">
           <p className="text-[15px] font-bold text-text">Search is unavailable right now.</p>
@@ -161,7 +162,7 @@ function SearchInner() {
             <section id="results-properties" className="mt-8">
               <SectionHead kicker="Properties" title={`Properties (${display.counts.properties})`} actionLabel="View all in Properties" actionHref={sections[0].href} />
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {display.properties.map((p) => <PropertyCard key={p.id} p={p} />)}
+                {display.properties.map((p, i) => <PropertyCard key={p.id} p={p} index={i} />)}
               </div>
             </section>
           )}
@@ -169,7 +170,7 @@ function SearchInner() {
             <section id="results-products" className="mt-10">
               <SectionHead kicker="Marketplace" title={`Marketplace (${display.counts.products})`} actionLabel="View all in Marketplace" actionHref={sections[1].href} />
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {display.products.map((m) => <ProductCard key={m.id} m={m} />)}
+                {display.products.map((m, i) => <ProductCard key={m.id} m={m} index={i} />)}
               </div>
             </section>
           )}
@@ -177,7 +178,7 @@ function SearchInner() {
             <section id="results-stays" className="mt-10">
               <SectionHead kicker="Stays" title={`Stays (${display.counts.stays})`} actionLabel="View all stays" actionHref={sections[2].href} />
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {display.stays.map((s) => <StayCard key={s.id} s={s} />)}
+                {display.stays.map((s, i) => <StayCard key={s.id} s={s} index={i} />)}
               </div>
             </section>
           )}

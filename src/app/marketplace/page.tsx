@@ -1,11 +1,12 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { PRODUCTS, CATEGORIES, CITIES, mergeLocalApproved } from '@/lib/data';
 import { ProductCard } from '@/components/Cards';
 import { store } from '@/lib/store';
 import { getProducts, markMine, type ApiProduct } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
+import { PullToRefresh } from '@/components/Motion';
 
 const PAGE_SIZE = 12;
 
@@ -38,6 +39,10 @@ export default function MarketplacePage() {
   // API is the source of truth; seed data is the offline fallback. Local
   // mirror items only surface when the API knows them (approved) — see
   // mergeLocalApproved — so pending ads stay off public lists.
+  // Re-fetch used by pull-to-refresh (same call as the mount effect).
+  const reload = useCallback(() => {
+    getProducts('?limit=200').then((items) => setApiProds(items)).catch(() => {});
+  }, []);
   useEffect(() => {
     let cancelled = false;
     getProducts('?limit=200').then((items) => { if (!cancelled) setApiProds(items); }).catch(() => {});
@@ -77,6 +82,7 @@ export default function MarketplacePage() {
 
   const sel = 'rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25';
   return (
+    <PullToRefresh onRefresh={reload}>
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
       <h1 className="mt-3 font-display text-3xl font-extrabold text-text">Marketplace</h1>
@@ -116,9 +122,9 @@ export default function MarketplacePage() {
       </div>
       <p className="mt-4 text-sm text-dim">{list.length} results{mine.length > 0 ? ` — including ${mine.length} ad${mine.length !== 1 ? 's' : ''} you posted` : ''}{pageCount > 1 ? ` · page ${pageSafe} of ${pageCount}` : ''}</p>
       <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {pageItems.map((m) => (
+        {pageItems.map((m, i) => (
           <div key={m.id} className="flex flex-col">
-            <ProductCard m={m} className="w-full flex-1" />
+            <ProductCard m={m} index={i} className="w-full flex-1" />
             <button
               onClick={() => { store.addToCart(m.id, 1); setAddedId(m.id); }}
               className="mt-2 rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold hover:border-coral hover:text-coral"
@@ -139,5 +145,6 @@ export default function MarketplacePage() {
       )}
       {list.length === 0 && <p className="mt-8 rounded-2xl bg-bgsoft p-8 text-center text-dim">No products match. Try another search.</p>}
     </div>
+    </PullToRefresh>
   );
 }

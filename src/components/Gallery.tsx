@@ -23,6 +23,10 @@ export default function Gallery({ images, main, alt, fallback }: {
         <img
           src={src}
           alt={alt}
+          width={1200}
+          height={900}
+          fetchPriority="high"
+          decoding="async"
           onError={(e) => { const t = e.currentTarget; if (t.src !== fb) { t.src = fb; } else setBroken(true); }}
           className="h-72 w-full rounded-3xl object-cover sm:h-96"
         />
@@ -44,7 +48,7 @@ export default function Gallery({ images, main, alt, fallback }: {
               className={`h-16 w-20 shrink-0 overflow-hidden rounded-xl border-2 ${active === i ? 'border-coral' : 'border-transparent opacity-70 hover:opacity-100'}`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={im} alt={`${alt} — photo ${i + 1}`} onError={(e) => { const t = e.currentTarget; if (t.src !== fb) t.src = fb; }} className="h-full w-full object-cover" />
+              <img src={im} alt={`${alt} — photo ${i + 1}`} width={80} height={64} loading="lazy" decoding="async" onError={(e) => { const t = e.currentTarget; if (t.src !== fb) t.src = fb; }} className="h-full w-full object-cover" />
             </button>
           ))}
         </div>

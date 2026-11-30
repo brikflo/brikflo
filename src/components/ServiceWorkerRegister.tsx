@@ -15,9 +15,27 @@ export default function ServiceWorkerRegister() {
     if (!window.isSecureContext) return;
 
     const register = () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {
-        // Registration failure is non-fatal — the site works without it.
-      });
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then((registration) => {
+          // When a new worker (e.g. brikflo-v2) is waiting, tell it to take
+          // over immediately instead of waiting for all tabs to close — the
+          // app-shell precache then applies on the next navigation.
+          const waiting = registration.waiting;
+          if (waiting) waiting.postMessage({ type: 'SKIP_WAITING' });
+          registration.addEventListener('updatefound', () => {
+            const worker = registration.installing;
+            if (!worker) return;
+            worker.addEventListener('statechange', () => {
+              if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                worker.postMessage({ type: 'SKIP_WAITING' });
+              }
+            });
+          });
+        })
+        .catch(() => {
+          // Registration failure is non-fatal — the site works without it.
+        });
     };
 
     if (document.readyState === 'complete') {
