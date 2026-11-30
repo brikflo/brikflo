@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { PROPERTIES, PRODUCTS, STAYS, BLOG_POSTS, inr } from '@/lib/data';
 import { store } from '@/lib/store';
@@ -19,6 +19,11 @@ import {
   type ApiReview, type ApiContactMessage, type ApiOrder,
   type AdminSearchResult,
 } from '@/lib/api';
+import { PARTNER_LABELS, type PriceSourceLabel } from '@/lib/priceSources';
+import {
+  createPriceSource, deletePriceSource, getPriceSources, todayIso,
+  updatePriceSource, validatePriceSourceInput, type PriceSource,
+} from '@/lib/priceSourcesApi';
 
 const TABS = ['Overview', 'Approvals', 'Analytics', 'Properties', 'Marketplace', 'Stays', 'Bookings', 'Orders', 'Offers & Enquiries', 'Reports', 'Reviews', 'Messages', 'Blog', 'Users', 'Coupons', 'Notifications', 'Settings', 'Audit'] as const;
 type Tab = (typeof TABS)[number];
@@ -136,6 +141,19 @@ export default function AdminPortal() {
   const [banner, setBanner] = useState('');
   const [featPick, setFeatPick] = useState('');
   const [auditFilter, setAuditFilter] = useState('');
+  // Compare prices (Stays tab): per-stay partner price sources. One
+  // panel open at a time; rows are host/admin-entered only, never
+  // invented or scraped, and Brikflo Direct is derived, never stored.
+  const [psStayId, setPsStayId] = useState<string | null>(null);
+  const [psSources, setPsSources] = useState<PriceSource[] | null>(null);
+  const [psNewSource, setPsNewSource] = useState<PriceSourceLabel>('Booking.com');
+  const [psNewPrice, setPsNewPrice] = useState('');
+  const [psNewUrl, setPsNewUrl] = useState('');
+  const [psNewDate, setPsNewDate] = useState(todayIso());
+  const [psEditId, setPsEditId] = useState<string | null>(null);
+  const [psEditPrice, setPsEditPrice] = useState('');
+  const [psEditUrl, setPsEditUrl] = useState('');
+  const [psEditDate, setPsEditDate] = useState('');
 
   // Auth failed on the server (wrong/expired passcode): drop the stored
   // passcode and send the admin back to the sign-in screen.
@@ -362,6 +380,75 @@ export default function AdminPortal() {
     if (kind === 'product') setSelProds(new Set());
     if (kind === 'stay') setSelStays(new Set());
     await refresh(`Bulk ${action}: ${res.affected} of ${ids.length} ${kind} listings updated.`);
+  };
+  // ---- Compare prices (Stays tab) ----
+  const openPsPanel = (stayId: string) => {
+    if (psStayId === stayId) { setPsStayId(null); setPsSources(null); setPsEditId(null); return; }
+    setPsStayId(stayId);
+    setPsSources(null);
+    setPsEditId(null);
+    setPsNewSource('Booking.com');
+    setPsNewPrice('');
+    setPsNewUrl('');
+    setPsNewDate(todayIso());
+    run(`ps-load-${stayId}`, async () => { setPsSources(await getPriceSources(stayId)); });
+  };
+  const psAdd = async (stayId: string) => {
+    // If the selected platform already has a row (e.g. the panel was
+    // opened before the list loaded), fall back to the first free one.
+    const used = new Set((psSources ?? []).map((r) => r.source));
+    const source = used.has(psNewSource) ? (PARTNER_LABELS.find((l) => !used.has(l)) ?? psNewSource) : psNewSource;
+    const bad = validatePriceSourceInput({
+      source,
+      price: psNewPrice.trim() === '' ? null : Number(psNewPrice),
+      bookingUrl: psNewUrl.trim() === '' ? null : psNewUrl.trim(),
+      checkedAt: psNewDate,
+    });
+    if (bad) {
+      setNoticeError(true);
+      setNotice(`Compare prices: ${bad === 'blank' ? 'add a price or a booking link.' : bad}`);
+      return;
+    }
+    await run(`ps-add-${stayId}`, async () => {
+      await createPriceSource(stayId, {
+        source,
+        price: psNewPrice.trim() === '' ? null : Number(psNewPrice),
+        bookingUrl: psNewUrl.trim() === '' ? null : psNewUrl.trim(),
+        checkedAt: psNewDate,
+      }, { admin: true });
+      setPsNewPrice('');
+      setPsNewUrl('');
+      setPsNewDate(todayIso());
+      setPsSources(await getPriceSources(stayId));
+      setNoticeError(false);
+      setNotice('Compare price added.');
+    });
+  };
+  const psSaveEdit = async (stayId: string, row: PriceSource) => {
+    const price = psEditPrice.trim() === '' ? null : Number(psEditPrice);
+    const url = psEditUrl.trim() === '' ? null : psEditUrl.trim();
+    const bad = validatePriceSourceInput({ source: row.source, price, bookingUrl: url, checkedAt: psEditDate });
+    if (bad) {
+      setNoticeError(true);
+      setNotice(`Compare prices: ${bad === 'blank' ? 'a row needs a price or a booking link.' : bad}`);
+      return;
+    }
+    await run(`ps-save-${row.id}`, async () => {
+      await updatePriceSource(stayId, row.id, { price, bookingUrl: url, checkedAt: psEditDate }, { admin: true });
+      setPsEditId(null);
+      setPsSources(await getPriceSources(stayId));
+      setNoticeError(false);
+      setNotice('Compare price updated.');
+    });
+  };
+  const psDelete = (stayId: string, row: PriceSource) => {
+    if (!window.confirm(`Remove the ${row.source} compare price for this stay? This cannot be undone.`)) return;
+    run(`ps-del-${row.id}`, async () => {
+      await deletePriceSource(stayId, row.id);
+      setPsSources(await getPriceSources(stayId));
+      setNoticeError(false);
+      setNotice(`${row.source} compare price removed.`);
+    });
   };
   const toggleSel = (set: Set<string>, setter: (s: Set<string>) => void, id: string) => {
     const next = new Set(set);
@@ -719,7 +806,8 @@ export default function AdminPortal() {
                       const paused = 'available' in s && !s.available;
                       const status = statusOf(s as ApiStay);
                       return (
-                        <tr key={s.id} className="border-t border-line">
+                        <Fragment key={s.id}>
+                        <tr className="border-t border-line">
                           <td className={td}><input type="checkbox" aria-label={`Select ${s.name}`} checked={selStays.has(s.id)} onChange={() => toggleSel(selStays, setSelStays, s.id)} /></td>
                           <td className={td}><Link href={`/stays/${s.id}`} className="font-semibold text-coral hover:underline">{s.name}</Link><span className="block text-xs text-faint">{s.area}{mine ? ' · Your listing' : ''}</span></td>
                           <td className={td}>{s.city}</td>
@@ -728,6 +816,7 @@ export default function AdminPortal() {
                           <td className={td}>{s.rating} ★ ({s.reviews})</td>
                           <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : paused ? 'bg-amber-100 text-amber-800' : status === 'pending' ? 'bg-amber-100 text-amber-800' : status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : paused ? 'Paused by host' : status === 'pending' ? 'Pending' : status === 'rejected' ? 'Rejected' : 'Live'}</span></td>
                           <td className={td}><div className="flex gap-2">
+                            <button className={btn} disabled={busy === `ps-load-${s.id}`} onClick={() => openPsPanel(s.id)}>{psStayId === s.id ? 'Hide prices' : 'Prices'}</button>
                             {status === 'pending' && <button className={btn} disabled={busy === `ap-${s.id}`} onClick={() => run(`ap-${s.id}`, () => approveReject('stay', s.id, s.name, true))}>{busy === `ap-${s.id}` ? '…' : 'Approve'}</button>}
                             {hidden
                               ? <button className={btn} disabled={busy === `hs-${s.id}`} onClick={() => run(`hs-${s.id}`, () => hideShow('stay', s.id, s.name, true))}>{busy === `hs-${s.id}` ? '…' : 'Show'}</button>
@@ -735,6 +824,66 @@ export default function AdminPortal() {
                             {mine && <button className={btnDanger} disabled={busy === `rm-${s.id}`} onClick={() => { if (window.confirm(`Permanently remove "${s.name}"? This cannot be undone.`)) run(`rm-${s.id}`, () => removeListing('stay', s.id, s.name)); }}>{busy === `rm-${s.id}` ? '…' : 'Remove'}</button>}
                           </div></td>
                         </tr>
+                        {psStayId === s.id && (
+                          <tr className="border-t border-line bg-bgsoft">
+                            <td colSpan={8} className={td}>
+                              <p className="font-bold">Compare prices — {s.name}</p>
+                              <p className="mt-1 text-xs text-dim">Partner prices entered by a host or admin, with the date last checked. “Brikflo Direct” is the stay’s own price above and is never entered here. A row with no stored price shows as a “Check price” link on the stay page, never as a price.</p>
+                              {psSources === null ? (
+                                <p className="mt-2 text-sm text-dim">{busy === `ps-load-${s.id}` ? 'Loading…' : 'Could not load compare prices — close and reopen this panel to retry.'}</p>
+                              ) : psSources.length === 0 ? (
+                                <p className="mt-2 text-sm text-dim">No compare prices yet for this stay.</p>
+                              ) : (
+                                <ul className="mt-2 space-y-2">
+                                  {psSources.map((row) => (
+                                    <li key={row.id} className="rounded-xl border border-line bg-white p-3 text-sm">
+                                      {psEditId === row.id ? (
+                                        <div className="flex flex-wrap items-end gap-2">
+                                          <label className="text-xs text-faint">Price / night ₹<input type="number" min={1} step={1} value={psEditPrice} onChange={(e) => setPsEditPrice(e.target.value)} placeholder="e.g. 5200" className="ml-1 w-28 rounded border border-line bg-white px-2 py-1 text-sm text-text" /></label>
+                                          <label className="text-xs text-faint">Booking link<input type="url" inputMode="url" value={psEditUrl} onChange={(e) => setPsEditUrl(e.target.value)} placeholder="https://…" className="ml-1 w-56 rounded border border-line bg-white px-2 py-1 text-sm text-text" /></label>
+                                          <label className="text-xs text-faint">Checked on<input type="date" value={psEditDate} onChange={(e) => setPsEditDate(e.target.value)} className="ml-1 rounded border border-line bg-white px-2 py-1 text-sm text-text" /></label>
+                                          <button className={btn} disabled={busy === `ps-save-${row.id}`} onClick={() => psSaveEdit(s.id, row)}>{busy === `ps-save-${row.id}` ? 'Saving…' : 'Save'}</button>
+                                          <button className={btn} onClick={() => setPsEditId(null)}>Cancel</button>
+                                        </div>
+                                      ) : (
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                          <strong>{row.source}</strong>
+                                          <span>{row.price !== null ? `${inr(row.price)}/night` : 'No price — check link'}</span>
+                                          {row.bookingUrl && <a href={row.bookingUrl} target="_blank" rel="noreferrer" className="font-semibold text-coral hover:underline">Booking link ↗</a>}
+                                          {row.checkedAt && <span className="text-xs text-faint">Checked {row.checkedAt.slice(0, 10)}</span>}
+                                          <span className="flex gap-2">
+                                            <button className={btn} onClick={() => { setPsEditId(row.id); setPsEditPrice(row.price === null ? '' : String(row.price)); setPsEditUrl(row.bookingUrl ?? ''); setPsEditDate(row.checkedAt ? row.checkedAt.slice(0, 10) : todayIso()); }}>Edit</button>
+                                            <button className={btnDanger} disabled={busy === `ps-del-${row.id}`} onClick={() => psDelete(s.id, row)}>{busy === `ps-del-${row.id}` ? 'Deleting…' : 'Delete'}</button>
+                                          </span>
+                                        </div>
+                                      )}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                              {(() => {
+                                const used = new Set((psSources ?? []).map((r) => r.source));
+                                const free = PARTNER_LABELS.filter((l) => !used.has(l));
+                                if (psSources !== null && free.length === 0) return <p className="mt-3 text-xs text-dim">Every platform already has a row for this stay.</p>;
+                                return (
+                                  <div className="mt-3 flex flex-wrap items-end gap-2 rounded-xl border border-line bg-white p-3">
+                                    <label className="text-xs text-faint">Platform
+                                      <select value={free.includes(psNewSource) ? psNewSource : (free[0] ?? psNewSource)} onChange={(e) => setPsNewSource(e.target.value as PriceSourceLabel)} className="ml-1 rounded border border-line bg-white px-2 py-1 text-sm text-text">
+                                        {free.map((l) => <option key={l}>{l}</option>)}
+                                      </select>
+                                    </label>
+                                    <label className="text-xs text-faint">Price / night ₹<input type="number" min={1} step={1} value={psNewPrice} onChange={(e) => setPsNewPrice(e.target.value)} placeholder="e.g. 5200" className="ml-1 w-28 rounded border border-line bg-white px-2 py-1 text-sm text-text" /></label>
+                                    <label className="text-xs text-faint">Booking link<input type="url" inputMode="url" value={psNewUrl} onChange={(e) => setPsNewUrl(e.target.value)} placeholder="https://…" className="ml-1 w-56 rounded border border-line bg-white px-2 py-1 text-sm text-text" /></label>
+                                    <label className="text-xs text-faint">Checked on<input type="date" value={psNewDate} onChange={(e) => setPsNewDate(e.target.value)} className="ml-1 rounded border border-line bg-white px-2 py-1 text-sm text-text" /></label>
+                                    <button className={btn} disabled={busy === `ps-add-${s.id}`} onClick={() => psAdd(s.id)}>{busy === `ps-add-${s.id}` ? 'Adding…' : 'Add price'}</button>
+                                    <span className="w-full text-xs text-faint">At least a price or a booking link per row. Only enter prices you (or the host) actually verified — never guess.</span>
+                                  </div>
+                                );
+                              })()}
+                            </td>
+                          </tr>
+                        )}
+                        </Fragment>
                       );
                     })}
                   </tbody>
