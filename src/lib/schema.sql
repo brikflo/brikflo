@@ -368,3 +368,50 @@ CREATE TABLE IF NOT EXISTS stay_price_sources (
   UNIQUE (stay_id, source)
 );
 CREATE INDEX IF NOT EXISTS idx_stay_price_sources_stay_id ON stay_price_sources (stay_id);
+
+-- BEGIN verified_projects
+-- Verified RERA projects (feature/real-property-data, 30 Nov 2026).
+-- Genuine RERA records imported by Worker 1 (metro-first). Id is
+-- '<STATE>-<rera_id>' (e.g. 'MH-P51900012345'). RERA records carry NO
+-- sale prices and NO photos — this section must never show a price or a
+-- project photo (neutral placeholder only). The table is read-only for
+-- the public API: no POST/PATCH/DELETE routes exist for it.
+CREATE TABLE IF NOT EXISTS verified_projects (
+  id TEXT PRIMARY KEY,
+  state TEXT NOT NULL,
+  district TEXT NOT NULL DEFAULT '',
+  taluka TEXT NOT NULL DEFAULT '',
+  locality TEXT NOT NULL DEFAULT '',
+  pincode TEXT,
+  rera_id TEXT NOT NULL,
+  project_name TEXT NOT NULL,
+  promoter_name TEXT NOT NULL DEFAULT '',
+  project_type TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '',
+  registration_date DATE,
+  proposed_completion DATE,
+  total_units INTEGER,
+  source TEXT NOT NULL DEFAULT '',
+  source_url TEXT,
+  last_synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_vp_state ON verified_projects (state);
+CREATE INDEX IF NOT EXISTS idx_vp_state_district ON verified_projects (state, district);
+CREATE INDEX IF NOT EXISTS idx_vp_district ON verified_projects (district);
+CREATE INDEX IF NOT EXISTS idx_vp_locality ON verified_projects (locality);
+CREATE INDEX IF NOT EXISTS idx_vp_pincode ON verified_projects (pincode);
+CREATE INDEX IF NOT EXISTS idx_vp_status ON verified_projects (status);
+CREATE INDEX IF NOT EXISTS idx_vp_project_name ON verified_projects (project_name);
+CREATE INDEX IF NOT EXISTS idx_vp_rera_id ON verified_projects (rera_id);
+-- END verified_projects
+
+-- Sync bookkeeping per source (one row per source file/portal).
+CREATE TABLE IF NOT EXISTS rera_sync_state (
+  source TEXT PRIMARY KEY,
+  last_sync_at TIMESTAMPTZ,
+  records_total INT NOT NULL DEFAULT 0,
+  credit_used INT NOT NULL DEFAULT 0,
+  credit_limit INT NOT NULL DEFAULT 0,
+  notes TEXT
+);

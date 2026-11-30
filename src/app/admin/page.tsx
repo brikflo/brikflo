@@ -7,7 +7,7 @@ import {
   getProperties, getProducts, getStays, getBlogPosts, getBookings, getOffers,
   getEnquiries, getReports, getUsers, getStats, getAudit, getCoupons, getSettings,
   getNotifications, getAllReviews, getContactMessages, getOrders, adminSearch,
-  getAdminPasscode, setAdminPasscode, clearAdminPasscode, isAuthError,
+  getAdminPasscode, setAdminPasscode, clearAdminPasscode, isAuthError, adminHeaders, ApiError,
   patchListingStatus, deleteListing, cancelBooking, deleteOfferApi,
   deleteEnquiryApi, deleteReportApi, deleteReview, patchReviewHidden,
   cancelOrder, createBlogPost, deleteBlogPost, deleteCoupon,
@@ -25,7 +25,7 @@ import {
   updatePriceSource, validatePriceSourceInput, type PriceSource,
 } from '@/lib/priceSourcesApi';
 
-const TABS = ['Overview', 'Approvals', 'Analytics', 'Properties', 'Marketplace', 'Stays', 'Bookings', 'Orders', 'Offers & Enquiries', 'Reports', 'Reviews', 'Messages', 'Blog', 'Users', 'Coupons', 'Notifications', 'Settings', 'Audit'] as const;
+const TABS = ['Overview', 'Approvals', 'Analytics', 'Verified Projects', 'Properties', 'Marketplace', 'Stays', 'Bookings', 'Orders', 'Offers & Enquiries', 'Reports', 'Reviews', 'Messages', 'Blog', 'Users', 'Coupons', 'Notifications', 'Settings', 'Audit'] as const;
 type Tab = (typeof TABS)[number];
 
 const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral disabled:opacity-40';
@@ -65,6 +65,50 @@ function downloadCsv(filename: string, header: string[], rows: (string | number)
 }
 
 type AuditEntry = { id: string; actor: string; action: string; entityType: string; entityId: string; detail: string | null; createdAt: string };
+
+// Verified Projects (real RERA data) — status payload from
+// GET /api/admin/verified-projects. RERA records carry NO prices, so
+// there is deliberately no price field anywhere in these types.
+type VpSourceStatus = {
+  key: string; label: string; kind: 'csv' | 'api'; free: boolean;
+  lastSyncAt: string | null; recordsTotal: number;
+  creditUsed: number | null; creditLimit: number | null; creditRemaining: number | null;
+  notes: string | null;
+};
+type VerifiedProjectsStatus = {
+  tablesReady: boolean; totalRecords: number;
+  states: { state: string; count: number }[];
+  metros: { metro: string; count: number }[];
+  sources: VpSourceStatus[];
+  credit: { used: number; limit: number; remaining: number; exhausted: boolean };
+  lastSyncAt: string | null;
+};
+type VpSyncResult = {
+  ok: boolean; source: string; runCsv: boolean; runIpr: boolean;
+  iprSkippedReason: string | null;
+  credit: { used: number; limit: number; remaining: number; exhausted: boolean };
+  runnerInstalled: boolean; message: string;
+};
+
+async function fetchVerifiedProjectsStatus(): Promise<VerifiedProjectsStatus> {
+  const res = await fetch('/api/admin/verified-projects', { headers: adminHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error || `Request failed (${res.status})`);
+  return data as VerifiedProjectsStatus;
+}
+
+async function triggerVerifiedProjectsSync(source: 'csv' | 'ipr'): Promise<VpSyncResult> {
+  const res = await fetch('/api/admin/verified-projects/sync', {
+    method: 'POST',
+    headers: { ...adminHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ source }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error || (data as { message?: string }).message || `Request failed (${res.status})`);
+  return data as VpSyncResult;
+}
+
+const fmtSyncDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN') : 'Never synced');
 
 export default function AdminPortal() {
   const [authed, setAuthed] = useState(false);
@@ -154,6 +198,9 @@ export default function AdminPortal() {
   const [psEditPrice, setPsEditPrice] = useState('');
   const [psEditUrl, setPsEditUrl] = useState('');
   const [psEditDate, setPsEditDate] = useState('');
+  // Verified Projects (real RERA data) sync status.
+  const [vpStatus, setVpStatus] = useState<VerifiedProjectsStatus | null>(null);
+  const [vpError, setVpError] = useState('');
 
   // Auth failed on the server (wrong/expired passcode): drop the stored
   // passcode and send the admin back to the sign-in screen.
@@ -169,14 +216,14 @@ export default function AdminPortal() {
   // API is the source of truth; seed data + local store are the offline fallback.
   const loadAll = async () => {
     setLoading(true);
-    const [props, prods, stays, blog, bks, ofs, enq, rep, usr, st, aud, cps, setg, nts, rv, msgs, ords] = await Promise.allSettled([
+    const [props, prods, stays, blog, bks, ofs, enq, rep, usr, st, aud, cps, setg, nts, rv, msgs, ords, vp] = await Promise.allSettled([
       getProperties('?status=all', { admin: true }), getProducts('?status=all', { admin: true }), getStays('?status=all', { admin: true }),
       getBlogPosts('?status=all', { admin: true }), getBookings(), getOffers(), getEnquiries(), getReports(),
       getUsers(), getStats(), getAudit(), getCoupons(), getSettings(), getNotifications(),
-      getAllReviews(), getContactMessages(), getOrders(),
+      getAllReviews(), getContactMessages(), getOrders(), fetchVerifiedProjectsStatus(),
     ]);
     // A 401/503 from an admin call means the passcode was rejected.
-    if ([st, aud, setg, rv, msgs].some((r) => r.status === 'rejected' && isAuthError(r.reason))) {
+    if ([st, aud, setg, rv, msgs, vp].some((r) => r.status === 'rejected' && isAuthError(r.reason))) {
       setLoading(false);
       authFailed();
       return;
@@ -241,6 +288,8 @@ export default function AdminPortal() {
     else setApiMessages(null);
     if (ords.status === 'fulfilled') setApiOrders(ords.value);
     else setApiOrders(null);
+    if (vp.status === 'fulfilled') { setVpStatus(vp.value); setVpError(''); }
+    else { setVpStatus(null); setVpError('Verified-projects status is unavailable right now — the API did not return it. No figures are shown rather than guessed ones.'); }
     setMyListings(store.getListings());
     setMyProps(store.getMyProperties());
     setMyStays(store.getMyStays());
@@ -522,7 +571,7 @@ export default function AdminPortal() {
             </div>
           ) : (
           <>
-          {tab !== 'Overview' && tab !== 'Approvals' && tab !== 'Analytics' && tab !== 'Coupons' && tab !== 'Notifications' && tab !== 'Settings' && tab !== 'Audit' && (
+          {tab !== 'Overview' && tab !== 'Approvals' && tab !== 'Analytics' && tab !== 'Verified Projects' && tab !== 'Coupons' && tab !== 'Notifications' && tab !== 'Settings' && tab !== 'Audit' && (
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${tab.toLowerCase()}…`} className="w-full rounded-xl border border-line bg-white px-4 py-2.5 text-sm text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" />
           )}
 
@@ -648,6 +697,80 @@ export default function AdminPortal() {
                   <p className="mt-3 text-xs text-faint">Conversion = confirmed stay bookings ÷ total recorded property-listing views ({stats.viewsTotal.toLocaleString('en-IN')} views). All figures are computed from database rows — nothing here is estimated or invented.</p>
                 </>
               )}
+            </>
+          )}
+
+          {tab === 'Verified Projects' && (
+            <>
+              <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
+                <h2 className="font-semibold text-text">Verified Projects — genuine RERA records</h2>
+                <p className="mt-1 text-[13px] leading-relaxed text-dim">Projects imported from free public RERA lists (MahaRERA CSV, state RERA portals, IndiaPropertyRegister). RERA records carry no prices — this section never shows one. A weekly sync runs automatically every Sunday 02:00 UTC: the free CSV re-import always runs; the IndiaPropertyRegister sync only while free credit remains.</p>
+                {!vpStatus ? (
+                  <>
+                    <p className="mt-4 text-sm text-dim">{vpError || 'Loading verified-projects status…'}</p>
+                    <button className={btn + ' mt-3'} disabled={busy === 'vp-retry'} onClick={() => run('vp-retry', async () => { await loadAll(); })}>{busy === 'vp-retry' ? 'Retrying…' : 'Retry'}</button>
+                  </>
+                ) : (
+                  <>
+                    {!vpStatus.tablesReady && (
+                      <p className="mt-3 rounded-xl bg-amber-50 p-3 text-[13px] leading-relaxed text-amber-900">The verified-projects tables are not set up in the database yet — run the migration (scripts/verified-projects-migrate.ts) and the first import before syncing. The source list and free-credit balance below are still shown.</p>
+                    )}
+                    <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+                      {([
+                        ['Verified projects', String(vpStatus.totalRecords)],
+                        ['States covered', String(vpStatus.states.length)],
+                        ['Metro cities covered', String(vpStatus.metros.length)],
+                        ['Free credit remaining', `${vpStatus.credit.remaining} / ${vpStatus.credit.limit}`],
+                      ] as [string, string][]).map(([label, value]) => (
+                        <div key={label} className="rounded-2xl bg-bgsoft p-4">
+                          <p className="font-display text-2xl font-extrabold text-text">{value}</p>
+                          <p className="text-[13px] text-dim">{label}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                      <div>
+                        <h3 className="font-semibold text-text">Records per state</h3>
+                        {vpStatus.states.length === 0
+                          ? <p className="mt-2 text-sm text-dim">No verified records yet — run the first sync below.</p>
+                          : <div className="mt-3"><BarChart data={vpStatus.states.slice(0, 8).map((s) => [s.state, s.count])} /></div>}
+                      </div>
+                      <div>
+                        <h3 className="font-semibold text-text">Records per metro city</h3>
+                        {vpStatus.metros.length === 0
+                          ? <p className="mt-2 text-sm text-dim">No metro records yet — run the first sync below.</p>
+                          : <div className="mt-3"><BarChart data={vpStatus.metros.map((m) => [m.metro, m.count])} /></div>}
+                      </div>
+                    </div>
+                    <h3 className="mt-5 font-semibold text-text">Sources</h3>
+                    <div className="mt-2 overflow-x-auto">
+                      <table className="w-full min-w-[640px]">
+                        <thead><tr className="border-b border-line"><th className={th}>Source</th><th className={th}>Type</th><th className={th}>Last sync</th><th className={th}>Records</th><th className={th}>Free credit</th><th className={th}>Notes</th></tr></thead>
+                        <tbody>
+                          {vpStatus.sources.map((s) => (
+                            <tr key={s.key} className="border-t border-line">
+                              <td className={td}><strong>{s.label}</strong>{s.free ? <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-800">Free</span> : null}</td>
+                              <td className={td}>{s.kind === 'api' ? 'API' : 'CSV import'}</td>
+                              <td className={td}>{fmtSyncDate(s.lastSyncAt)}</td>
+                              <td className={td}>{s.recordsTotal}</td>
+                              <td className={td}>{s.creditRemaining === null ? '—' : `${s.creditRemaining} left (${s.creditUsed ?? 0}/${s.creditLimit ?? 0} used)`}</td>
+                              <td className={td}>{s.notes ?? <span className="text-faint">—</span>}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <p className="mt-3 text-xs text-faint">Last sync across all sources: {fmtSyncDate(vpStatus.lastSyncAt)}.</p>
+                    <h3 className="mt-5 font-semibold text-text">Re-run sync</h3>
+                    <p className="mt-1 text-[13px] text-dim">The CSV re-import is free and always allowed. The IndiaPropertyRegister sync spends free credit and is refused by the server once the allowance ({vpStatus.credit.limit} calls) is used up — no call is made.</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button className={btnPrimary} disabled={busy === 'vp-sync-csv' || !vpStatus.tablesReady} onClick={() => run('vp-sync-csv', async () => { const r = await triggerVerifiedProjectsSync('csv'); await refresh(r.message); })}>{busy === 'vp-sync-csv' ? 'Syncing…' : 'Re-run CSV re-import (free)'}</button>
+                      <button className={btnPrimary} disabled={busy === 'vp-sync-ipr' || !vpStatus.tablesReady || vpStatus.credit.exhausted} onClick={() => run('vp-sync-ipr', async () => { const r = await triggerVerifiedProjectsSync('ipr'); await refresh(r.message); })}>{busy === 'vp-sync-ipr' ? 'Syncing…' : vpStatus.credit.exhausted ? 'IndiaPropertyRegister sync — credit exhausted' : `Run IndiaPropertyRegister sync (${vpStatus.credit.remaining} free calls left)`}</button>
+                    </div>
+                    {!vpStatus.tablesReady && <p className="mt-2 text-[13px] text-dim">Sync is disabled until the tables are set up.</p>}
+                  </>
+                )}
+              </div>
             </>
           )}
 
