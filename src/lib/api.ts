@@ -57,7 +57,60 @@ export type ApiOrder = {
 export type ApiUser = { id: string; name: string; email: string | null; role: string; status: 'active' | 'blocked'; createdAt: string };
 export type ApiNotification = { id: string; title: string; body: string; time: string; unread: boolean };
 export type ApiCoupon = { code: string; percentOff: number; active: boolean; description: string | null; usageCount?: number };
-export type ApiSettings = { id: string; siteName: string; supportEmail: string | null; maintenanceMode: boolean; allowNewListings: boolean; platformFeePercent: number; featuredListingIds: string[]; maintenanceBanner: string | null };
+export type ApiSettings = { id: string; siteName: string; supportEmail: string | null; maintenanceMode: boolean; allowNewListings: boolean; platformFeePercent: number; featuredListingIds: string[]; maintenanceBanner: string | null; featuredLimit?: number | null };
+// ---------------------------------------------------------------- ads & promotions
+// (Advertisements feature — server routes by Worker A:
+//   GET    /api/ads                      (admin list; admin header)
+//   POST   /api/ads                      (admin)
+//   PATCH  /api/ads/[id]                 (admin — incl. status pause/resume)
+//   DELETE /api/ads/[id]                 (admin)
+//   POST   /api/promotions               (owner: request featuring for own listing)
+//   GET    /api/promotions               (owner: own requests; optional
+//                                          ?listingType=&listingId= filter)
+//   GET    /api/admin/promotions         (admin: full queue)
+//   PATCH  /api/admin/promotions/[id]    (admin: { status: 'approved' |
+//                                          'rejected' } — approve features the
+//                                          listing until the end date)
+//  featured_limit lives on settings (3–5, default 5) via patchSettings.
+//  Response shapes are read tolerantly ({ items } or a bare array;
+//  { item } or a bare object) so a small server-side shape difference
+//  does not break the UI. No impressions/clicks exist anywhere — counts
+//  only, never invented engagement numbers.
+export type AdStatus = 'active' | 'paused' | 'expired';
+export type AdType = 'hotel' | 'product' | 'banner';
+export type AdPlacement = 'homepage' | 'marketplace' | 'stays' | 'properties';
+export type ApiAd = {
+  id: string; title: string; type: AdType | string; placement: AdPlacement | string;
+  startDate: string | null; endDate: string | null;
+  /** Same values as startDate/endDate (server aliases). */
+  startAt?: string | null; endAt?: string | null;
+  price: number | null; status: AdStatus | string;
+  /** Server-side computed liveness: status='active' AND now inside
+   *  [start_at, end_at]. Never trust the stored status alone. */
+  isLive?: boolean;
+  advertiser?: string | null; createdBy?: string | null;
+  targetType?: 'property' | 'stay' | 'product' | 'none' | null; targetId?: string | null;
+  imageUrl?: string | null; linkUrl?: string | null;
+  createdAt?: string;
+};
+export type AdInput = {
+  title: string; type: AdType | string; placement: AdPlacement | string;
+  startDate?: string | null; endDate?: string | null; price?: number | null;
+  advertiser?: string | null; imageUrl?: string | null; linkUrl?: string | null;
+  targetType?: 'property' | 'stay' | 'product' | 'none' | null; targetId?: string | null;
+};
+export type PromotionStatus = 'pending' | 'approved' | 'rejected';
+export type PromotionListingType = 'property' | 'stay' | 'product';
+export type ApiPromotion = {
+  id: string; listingType: PromotionListingType | string; listingId: string;
+  listingTitle?: string | null; durationDays: number; note?: string | null;
+  status: PromotionStatus | string; featuredUntil?: string | null;
+  createdAt?: string;
+};
+export type PromotionInput = {
+  listingType: PromotionListingType; listingId: string;
+  durationDays: 7 | 14 | 30; note?: string;
+};
 export type ApiAuditEntry = { id: string; actor: string; action: string; entityType: string; entityId: string; detail: string | null; createdAt: string };
 export type AdminStats = {
   counts: Record<string, number>;
@@ -212,6 +265,96 @@ export const getStats = () => api<AdminStats>('/api/admin/stats', { headers: adm
 export const getSettings = () => one<ApiSettings>('/api/admin/settings', { headers: adminHeaders() });
 export const getCoupons = () => list<ApiCoupon>('/api/coupons');
 export const adminSearch = (q: string) => api<AdminSearchResult>(`/api/admin/search?q=${encodeURIComponent(q)}`, { headers: adminHeaders() });
+
+// ---------------------------------------------------------------- ads & promotions
+/** Read a list that may arrive as { items } or as a bare array. */
+function readItems<T>(data: unknown): T[] {
+  if (Array.isArray(data)) return data as T[];
+  return ((data as { items?: T[] })?.items ?? []) as T[];
+}
+
+/** Read one row that may arrive as { item } or as a bare object. */
+function readItem<T>(data: unknown): T {
+  return (((data as { item?: T })?.item ?? data) as T);
+}
+
+/** Admin: all ads, newest first (server order). HTTP errors throw. */
+export async function getAds(): Promise<ApiAd[]> {
+  const data = await api<unknown>('/api/ads', { headers: adminHeaders() });
+  return readItems<ApiAd>(data);
+}
+
+/** Admin: create an ad. Every ad renders on the site with an "Ad" /
+ *  "Sponsored" label (slot component, Worker C) — the admin form says
+ *  so, and nothing here lets an ad run unlabelled. */
+export async function createAd(input: AdInput): Promise<ApiAd> {
+  const data = await api<unknown>('/api/ads', {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: adminHeaders(),
+  });
+  return readItem<ApiAd>(data);
+}
+
+/** Admin: edit an ad, incl. pause/resume via { status: 'paused' | 'active' }. */
+export async function patchAd(id: string, patch: Partial<AdInput> & { status?: AdStatus | string }): Promise<ApiAd> {
+  const data = await api<unknown>(`/api/ads/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+    headers: adminHeaders(),
+  });
+  return readItem<ApiAd>(data);
+}
+
+/** Admin: permanently remove an ad. HTTP errors throw. */
+export async function deleteAd(id: string): Promise<void> {
+  await api(`/api/ads/${encodeURIComponent(id)}`, { method: 'DELETE', headers: adminHeaders() });
+}
+
+/** Owner: request featuring for one of their own listings. FREE for now
+ *  (demo) — no payment is collected and no payment UI is involved. */
+export async function createPromotion(input: PromotionInput): Promise<ApiPromotion> {
+  const data = await api<unknown>('/api/promotions', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return readItem<ApiPromotion>(data);
+}
+
+/** Owner: their own promotion requests, optionally filtered to one
+ *  listing. A 404 (route not deployed yet) returns [] so the dashboard
+ *  still renders; other HTTP errors throw. */
+export async function getPromotions(params?: { listingType?: string; listingId?: string }): Promise<ApiPromotion[]> {
+  const qs = new URLSearchParams();
+  if (params?.listingType) qs.set('listingType', params.listingType);
+  if (params?.listingId) qs.set('listingId', params.listingId);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  try {
+    const data = await api<unknown>(`/api/promotions${suffix}`);
+    return readItems<ApiPromotion>(data);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return [];
+    throw err;
+  }
+}
+
+/** Admin: the full promotion-request queue (pending first, server order). */
+export async function getAdminPromotions(): Promise<ApiPromotion[]> {
+  const data = await api<unknown>('/api/admin/promotions', { headers: adminHeaders() });
+  return readItems<ApiPromotion>(data);
+}
+
+/** Admin: approve or reject a promotion request. Approving features the
+ *  listing until the end date (server computes featuredUntil from the
+ *  requested duration). HTTP errors throw. */
+export async function reviewPromotion(id: string, status: 'approved' | 'rejected'): Promise<ApiPromotion> {
+  const data = await api<unknown>(`/api/admin/promotions/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+    headers: adminHeaders(),
+  });
+  return readItem<ApiPromotion>(data);
+}
 
 export async function validateCoupon(code: string): Promise<{ valid: boolean; percentOff: number }> {
   try {
@@ -570,7 +713,7 @@ export async function patchUserStatus(id: string, status: 'active' | 'blocked'):
  *  listings and the maintenance banner. (siteName, supportEmail,
  *  maintenanceMode and allowNewListings were saved but never enforced
  *  anywhere, so they are no longer sent from the Settings form.) */
-export async function patchSettings(patch: { platformFeePercent?: number; featuredListingIds?: string[]; maintenanceBanner?: string }): Promise<void> {
+export async function patchSettings(patch: { platformFeePercent?: number; featuredListingIds?: string[]; maintenanceBanner?: string; featuredLimit?: number }): Promise<void> {
   await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify(patch), headers: adminHeaders() });
 }
 

@@ -13,11 +13,12 @@ import {
   cancelOrder, createBlogPost, deleteBlogPost, deleteCoupon,
   deleteContactMessage, patchUserStatus, patchReport,
   createCoupon, patchCoupon, patchSettings, broadcastNotification, bulkAdmin,
+  getAds, createAd, patchAd, deleteAd, getAdminPromotions, reviewPromotion,
   type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost,
   type ApiBooking, type ApiOffer, type ApiEnquiry, type ApiReport, type ApiUser,
   type ApiCoupon, type ApiSettings, type ApiNotification, type AdminStats,
   type ApiReview, type ApiContactMessage, type ApiOrder,
-  type AdminSearchResult,
+  type AdminSearchResult, type ApiAd, type ApiPromotion,
 } from '@/lib/api';
 import { PARTNER_LABELS, type PriceSourceLabel } from '@/lib/priceSources';
 import {
@@ -26,7 +27,7 @@ import {
 } from '@/lib/priceSourcesApi';
 import { RentomojoAdmin } from '@/components/admin/RentomojoAdmin';
 
-const TABS = ['Overview', 'Approvals', 'Analytics', 'Verified Projects', 'Properties', 'Marketplace', 'Rentomojo', 'Stays', 'Bookings', 'Orders', 'Offers & Enquiries', 'Reports', 'Reviews', 'Messages', 'Blog', 'Users', 'Coupons', 'Notifications', 'Settings', 'Audit'] as const;
+const TABS = ['Overview', 'Approvals', 'Analytics', 'Verified Projects', 'Properties', 'Marketplace', 'Rentomojo', 'Stays', 'Bookings', 'Orders', 'Offers & Enquiries', 'Reports', 'Reviews', 'Messages', 'Blog', 'Users', 'Coupons', 'Ads', 'Notifications', 'Settings', 'Audit'] as const;
 type Tab = (typeof TABS)[number];
 
 const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral disabled:opacity-40';
@@ -202,6 +203,25 @@ export default function AdminPortal() {
   // Verified Projects (real RERA data) sync status.
   const [vpStatus, setVpStatus] = useState<VerifiedProjectsStatus | null>(null);
   const [vpError, setVpError] = useState('');
+  // Advertisements (Ads tab): API rows (null = API unreachable or the
+  // ads routes are not deployed yet — the tab says so, never fakes rows).
+  const [apiAds, setApiAds] = useState<ApiAd[] | null>(null);
+  const [adsError, setAdsError] = useState('');
+  const [apiPromos, setApiPromos] = useState<ApiPromotion[] | null>(null);
+  const [promosError, setPromosError] = useState('');
+  // Ad create/edit form (one form; editingAd set = editing that ad).
+  const [editingAd, setEditingAd] = useState<ApiAd | null>(null);
+  const [adTitle, setAdTitle] = useState('');
+  const [adType, setAdType] = useState('banner');
+  const [adPlacement, setAdPlacement] = useState('homepage');
+  const [adAdvertiser, setAdAdvertiser] = useState('');
+  const [adPrice, setAdPrice] = useState('');
+  const [adStart, setAdStart] = useState('');
+  const [adEnd, setAdEnd] = useState('');
+  const [adImageUrl, setAdImageUrl] = useState('');
+  const [adLinkUrl, setAdLinkUrl] = useState('');
+  // Featured-limit control (Ads tab): 3–5, default 5; synced from settings.
+  const [featLimit, setFeatLimit] = useState('5');
 
   // Auth failed on the server (wrong/expired passcode): drop the stored
   // passcode and send the admin back to the sign-in screen.
@@ -217,14 +237,14 @@ export default function AdminPortal() {
   // API is the source of truth; seed data + local store are the offline fallback.
   const loadAll = async () => {
     setLoading(true);
-    const [props, prods, stays, blog, bks, ofs, enq, rep, usr, st, aud, cps, setg, nts, rv, msgs, ords, vp] = await Promise.allSettled([
+    const [props, prods, stays, blog, bks, ofs, enq, rep, usr, st, aud, cps, setg, nts, rv, msgs, ords, vp, ads, prm] = await Promise.allSettled([
       getProperties('?status=all', { admin: true }), getProducts('?status=all', { admin: true }), getStays('?status=all', { admin: true }),
       getBlogPosts('?status=all', { admin: true }), getBookings(), getOffers(), getEnquiries(), getReports(),
       getUsers(), getStats(), getAudit(), getCoupons(), getSettings(), getNotifications(),
-      getAllReviews(), getContactMessages(), getOrders(), fetchVerifiedProjectsStatus(),
+      getAllReviews(), getContactMessages(), getOrders(), fetchVerifiedProjectsStatus(), getAds(), getAdminPromotions(),
     ]);
     // A 401/503 from an admin call means the passcode was rejected.
-    if ([st, aud, setg, rv, msgs, vp].some((r) => r.status === 'rejected' && isAuthError(r.reason))) {
+    if ([st, aud, setg, rv, msgs, vp, ads, prm].some((r) => r.status === 'rejected' && isAuthError(r.reason))) {
       setLoading(false);
       authFailed();
       return;
@@ -280,6 +300,7 @@ export default function AdminPortal() {
       setSettings(setg.value);
       setFeePct(String(setg.value.platformFeePercent ?? 0));
       setBanner(setg.value.maintenanceBanner ?? '');
+      setFeatLimit(String(setg.value.featuredLimit ?? 5));
     }
     if (nts.status === 'fulfilled') setNotifs(nts.value);
     else setNotifs(null);
@@ -291,6 +312,16 @@ export default function AdminPortal() {
     else setApiOrders(null);
     if (vp.status === 'fulfilled') { setVpStatus(vp.value); setVpError(''); }
     else { setVpStatus(null); setVpError('Verified-projects status is unavailable right now — the API did not return it. No figures are shown rather than guessed ones.'); }
+    if (ads.status === 'fulfilled') { setApiAds(ads.value); setAdsError(''); }
+    else {
+      setApiAds(null);
+      setAdsError(ads.reason instanceof Error ? ads.reason.message : 'Ads could not be loaded.');
+    }
+    if (prm.status === 'fulfilled') { setApiPromos(prm.value); setPromosError(''); }
+    else {
+      setApiPromos(null);
+      setPromosError(prm.reason instanceof Error ? prm.reason.message : 'Promotion requests could not be loaded.');
+    }
     setMyListings(store.getListings());
     setMyProps(store.getMyProperties());
     setMyStays(store.getMyStays());
@@ -500,6 +531,82 @@ export default function AdminPortal() {
       setNotice(`${row.source} compare price removed.`);
     });
   };
+  // ---- Advertisements (Ads tab) ----
+  const resetAdForm = () => {
+    setEditingAd(null);
+    setAdTitle(''); setAdType('banner'); setAdPlacement('homepage');
+    setAdAdvertiser(''); setAdPrice(''); setAdStart(''); setAdEnd('');
+    setAdImageUrl(''); setAdLinkUrl('');
+  };
+  const startAdEdit = (ad: ApiAd) => {
+    setEditingAd(ad);
+    setAdTitle(ad.title); setAdType(ad.type); setAdPlacement(ad.placement);
+    setAdAdvertiser(ad.advertiser ?? ''); setAdPrice(ad.price == null ? '' : String(ad.price));
+    setAdStart(ad.startDate ?? ''); setAdEnd(ad.endDate ?? '');
+    setAdImageUrl(ad.imageUrl ?? ''); setAdLinkUrl(ad.linkUrl ?? '');
+  };
+  /** Client-side validation mirroring the server rules. Returns an error
+   *  message, or null when the form is valid. */
+  const adFormError = (): string | null => {
+    if (!adTitle.trim()) return 'Give the ad a title.';
+    if (!adType.trim()) return 'Choose an ad type.';
+    if (!adPlacement.trim()) return 'Choose a placement.';
+    if (adPrice.trim() !== '' && !(+adPrice >= 0)) return 'Price must be ₹0 or more.';
+    if (adStart && adEnd && adEnd < adStart) return 'End date must be on or after the start date.';
+    if (adImageUrl.trim() !== '' && !/^https?:\/\//.test(adImageUrl.trim())) return 'Image URL must start with http:// or https://.';
+    if (adLinkUrl.trim() !== '' && !/^https?:\/\//.test(adLinkUrl.trim())) return 'Link URL must start with http:// or https://.';
+    return null;
+  };
+  const saveAd = () => {
+    const bad = adFormError();
+    if (bad) { setNoticeError(true); setNotice(`Ad: ${bad}`); return; }
+    const body = {
+      title: adTitle.trim(), type: adType, placement: adPlacement.trim(),
+      advertiser: adAdvertiser.trim() || undefined,
+      price: adPrice.trim() === '' ? null : Math.round(+adPrice),
+      startDate: adStart || null, endDate: adEnd || null,
+      imageUrl: adImageUrl.trim() || undefined, linkUrl: adLinkUrl.trim() || undefined,
+    };
+    if (editingAd) {
+      run(`ad-save-${editingAd.id}`, async () => {
+        await patchAd(editingAd.id, body);
+        resetAdForm();
+        await refresh(`Ad "${body.title}" updated.`);
+      });
+    } else {
+      run('ad-create', async () => {
+        await createAd(body);
+        resetAdForm();
+        await refresh(`Ad "${body.title}" created.`);
+      });
+    }
+  };
+  const toggleAdPause = (ad: ApiAd) => {
+    const toPaused = ad.status === 'active';
+    run(`ad-toggle-${ad.id}`, async () => {
+      await patchAd(ad.id, { status: toPaused ? 'paused' : 'active' });
+      await refresh(toPaused ? `Ad "${ad.title}" paused — it no longer shows on the site.` : `Ad "${ad.title}" resumed — it shows on the site again.`);
+    });
+  };
+  const removeAd = (ad: ApiAd) => {
+    if (!window.confirm(`Permanently delete the ad "${ad.title}"? This cannot be undone.`)) return;
+    run(`ad-del-${ad.id}`, async () => {
+      await deleteAd(ad.id);
+      if (editingAd?.id === ad.id) resetAdForm();
+      await refresh(`Ad "${ad.title}" deleted.`);
+    });
+  };
+  // Pending promotion requests, for the Ads tab badge.
+  const pendingPromos = (apiPromos ?? []).filter((p) => p.status === 'pending').length;
+  // Honest ad counts only — no impressions or clicks exist (no tracking).
+  const adsByStatus = (apiAds ?? []).reduce<Record<string, number>>((m, a) => { m[a.status] = (m[a.status] ?? 0) + 1; return m; }, {});
+  const adsByPlacement = (apiAds ?? []).reduce<Record<string, number>>((m, a) => { m[a.placement] = (m[a.placement] ?? 0) + 1; return m; }, {});
+  const promosByStatus = (apiPromos ?? []).reduce<Record<string, number>>((m, p) => { m[p.status] = (m[p.status] ?? 0) + 1; return m; }, {});
+  const sortedPromos = [...(apiPromos ?? [])].sort((a, b) => {
+    const rank = (s: string) => (s === 'pending' ? 0 : s === 'approved' ? 1 : 2);
+    return rank(a.status) - rank(b.status) || String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''));
+  });
+
   const toggleSel = (set: Set<string>, setter: (s: Set<string>) => void, id: string) => {
     const next = new Set(set);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -529,7 +636,7 @@ export default function AdminPortal() {
       <div className="mt-5 grid gap-5 lg:grid-cols-[230px_1fr]">
         <aside className="bf-card flex h-fit gap-1 overflow-x-auto rounded-2xl p-2 lg:sticky lg:top-24 lg:block">
           {TABS.map((t) => (
-            <button key={t} onClick={() => { setTab(t); setQ(''); setNotice(''); setGq(''); }} className={`shrink-0 rounded-xl px-3.5 py-2.5 text-left text-[13.5px] font-bold lg:block lg:w-full ${t === tab ? 'bg-coral text-white' : 'text-dim hover:bg-surface2'}`}>{t}{t === 'Approvals' && pendingTotal > 0 ? ` (${pendingTotal})` : ''}{t === 'Reports' && (openReports ? openReports.length : reports.length) > 0 ? ` (${openReports ? openReports.length : reports.length})` : ''}</button>
+            <button key={t} onClick={() => { setTab(t); setQ(''); setNotice(''); setGq(''); }} className={`shrink-0 rounded-xl px-3.5 py-2.5 text-left text-[13.5px] font-bold lg:block lg:w-full ${t === tab ? 'bg-coral text-white' : 'text-dim hover:bg-surface2'}`}>{t}{t === 'Approvals' && pendingTotal > 0 ? ` (${pendingTotal})` : ''}{t === 'Ads' && pendingPromos > 0 ? ` (${pendingPromos})` : ''}{t === 'Reports' && (openReports ? openReports.length : reports.length) > 0 ? ` (${openReports ? openReports.length : reports.length})` : ''}</button>
           ))}
           <div className="mt-2 hidden shrink-0 border-t border-line px-3.5 py-3 lg:block">
             <p className="text-xs font-bold text-dim">Quick links</p>
@@ -572,7 +679,7 @@ export default function AdminPortal() {
             </div>
           ) : (
           <>
-          {tab !== 'Overview' && tab !== 'Approvals' && tab !== 'Analytics' && tab !== 'Verified Projects' && tab !== 'Coupons' && tab !== 'Notifications' && tab !== 'Settings' && tab !== 'Audit' && (
+          {tab !== 'Overview' && tab !== 'Approvals' && tab !== 'Analytics' && tab !== 'Verified Projects' && tab !== 'Coupons' && tab !== 'Ads' && tab !== 'Notifications' && tab !== 'Settings' && tab !== 'Audit' && (
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${tab.toLowerCase()}…`} className="w-full rounded-xl border border-line bg-white px-4 py-2.5 text-sm text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" />
           )}
 
@@ -1383,6 +1490,159 @@ export default function AdminPortal() {
                       </li>
                     ))}
                   </ul>
+                )}
+              </div>
+            </>
+          )}
+
+          {tab === 'Ads' && (
+            <>
+              {/* (a) Create / edit ad. Every ad renders on the site with an
+                  "Ad" / "Sponsored" label — no ad runs unlabelled. Only
+                  real advertisers: no invented brands or house copy
+                  beyond the Brikflo house seed ads. */}
+              <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
+                <h2 className="font-semibold text-text">{editingAd ? `Edit ad — ${editingAd.title}` : 'Create an ad'}</h2>
+                <p className="mt-1 text-[13px] text-dim">Ads always render with an “Ad” / “Sponsored” label on the site. Use a real advertiser name — never invent a brand. Price is what the advertiser pays (₹, 0 = house ad).</p>
+                <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); saveAd(); }}>
+                  <div><label className={labelCls} htmlFor="ad-title">Title *</label><input id="ad-title" value={adTitle} onChange={(e) => setAdTitle(e.target.value)} placeholder="e.g. Brikflo — Zero brokerage weekend" className={inputCls} /></div>
+                  <div><label className={labelCls} htmlFor="ad-advertiser">Advertiser (optional)</label><input id="ad-advertiser" value={adAdvertiser} onChange={(e) => setAdAdvertiser(e.target.value)} placeholder="Real advertiser name, or blank for a Brikflo house ad" className={inputCls} /></div>
+                  <div>
+                    <label className={labelCls} htmlFor="ad-type">Type *</label>
+                    <select id="ad-type" value={adType} onChange={(e) => setAdType(e.target.value)} className={inputCls}>
+                      <option value="banner">Banner</option>
+                      <option value="hotel">Hotel (stay)</option>
+                      <option value="product">Product (marketplace)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls} htmlFor="ad-placement">Placement *</label>
+                    <select id="ad-placement" value={adPlacement} onChange={(e) => setAdPlacement(e.target.value)} className={inputCls}>
+                      <option value="homepage">Homepage</option>
+                      <option value="marketplace">Marketplace</option>
+                      <option value="stays">Stays</option>
+                      <option value="properties">Properties</option>
+                    </select>
+                  </div>
+                  <div><label className={labelCls} htmlFor="ad-price">Price ₹ (optional)</label><input id="ad-price" type="number" min={0} value={adPrice} onChange={(e) => setAdPrice(e.target.value)} placeholder="0" className={inputCls} /></div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div><label className={labelCls} htmlFor="ad-start">Start date</label><input id="ad-start" type="date" value={adStart} onChange={(e) => setAdStart(e.target.value)} className={inputCls} /></div>
+                    <div><label className={labelCls} htmlFor="ad-end">End date</label><input id="ad-end" type="date" value={adEnd} onChange={(e) => setAdEnd(e.target.value)} className={inputCls} /></div>
+                  </div>
+                  <div><label className={labelCls} htmlFor="ad-image">Image URL (optional)</label><input id="ad-image" value={adImageUrl} onChange={(e) => setAdImageUrl(e.target.value)} placeholder="https://…" className={inputCls} /></div>
+                  <div><label className={labelCls} htmlFor="ad-link">Link URL (optional)</label><input id="ad-link" value={adLinkUrl} onChange={(e) => setAdLinkUrl(e.target.value)} placeholder="https://…" className={inputCls} /></div>
+                  <div className="flex items-end gap-2 sm:col-span-2">
+                    <button type="submit" className={btnPrimary} disabled={busy === 'ad-create' || (editingAd != null && busy === `ad-save-${editingAd.id}`)}>{editingAd ? (busy === `ad-save-${editingAd.id}` ? 'Saving…' : 'Save changes') : (busy === 'ad-create' ? 'Creating…' : 'Create ad')}</button>
+                    {editingAd && <button type="button" className={btn} onClick={resetAdForm}>Cancel edit</button>}
+                  </div>
+                </form>
+              </div>
+
+              {/* (a) Ads table */}
+              <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
+                <h2 className="px-4 pt-4 font-semibold text-text">All ads</h2>
+                <p className="px-4 pt-1 text-[13px] text-dim">Pause hides an ad at once; resume shows it again. Deleting is permanent.</p>
+                {!apiAds ? <p className="p-4 text-sm text-dim">Ads need the ads API — it is unreachable right now{adsError ? ` (${adsError})` : ''}. The table will load once the /api/ads route is deployed.</p> : apiAds.length === 0 ? <p className="p-4 text-sm text-dim">No ads yet — create the first one above.</p> : (
+                  <table className="w-full min-w-[760px]">
+                    <thead><tr className="border-b border-line"><th className={th}>Title</th><th className={th}>Type</th><th className={th}>Placement</th><th className={th}>Dates</th><th className={th}>Price</th><th className={th}>Status</th><th className={th}>Actions</th></tr></thead>
+                    <tbody>
+                      {apiAds.filter((a) => match(a.title) || match(a.placement) || match(a.advertiser ?? '')).map((a) => (
+                        <tr key={a.id} className="border-t border-line">
+                          <td className={td}><strong>{a.title}</strong>{a.advertiser ? <span className="block text-xs text-faint">{a.advertiser}</span> : <span className="block text-xs text-faint">Brikflo house ad</span>}</td>
+                          <td className={td}>{a.type}</td>
+                          <td className={td}>{a.placement}</td>
+                          <td className={td}>{a.startDate ?? '—'} → {a.endDate ?? '—'}</td>
+                          <td className={td}>{a.price == null ? '—' : inr(a.price)}</td>
+                          <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${a.status === 'active' ? 'bg-coral/10 text-coral' : a.status === 'paused' ? 'bg-amber-100 text-amber-800' : 'bg-surface2 text-dim'}`}>{a.status}</span>{a.isLive ? <span className="ml-1 rounded-full bg-green-100 px-2 py-1 text-xs font-semibold text-green-800">live now</span> : null}</td>
+                          <td className={td}>
+                            <div className="flex flex-wrap gap-2">
+                              <button className={btn} onClick={() => startAdEdit(a)}>Edit</button>
+                              {a.status === 'active'
+                                ? <button className={btn} disabled={busy === `ad-toggle-${a.id}`} onClick={() => toggleAdPause(a)}>{busy === `ad-toggle-${a.id}` ? '…' : 'Pause'}</button>
+                                : <button className={btn} disabled={busy === `ad-toggle-${a.id}`} onClick={() => toggleAdPause(a)}>{busy === `ad-toggle-${a.id}` ? '…' : 'Resume'}</button>}
+                              <button className={btnDanger} disabled={busy === `ad-del-${a.id}`} onClick={() => removeAd(a)}>{busy === `ad-del-${a.id}` ? 'Deleting…' : 'Delete'}</button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              {/* (b) Promotion-request queue — pending first */}
+              <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
+                <h2 className="px-4 pt-4 font-semibold text-text">Promotion requests {pendingPromos > 0 ? `(${pendingPromos} pending)` : ''}</h2>
+                <p className="px-4 pt-1 text-[13px] text-dim">Owners ask to feature one of their own listings (free while in demo). Approving features the listing until the end date; rejecting keeps it unfeatured.</p>
+                {!apiPromos ? <p className="p-4 text-sm text-dim">Promotion requests need the promotions API — it is unreachable right now{promosError ? ` (${promosError})` : ''}. The queue will load once the /api/admin/promotions route is deployed.</p> : apiPromos.length === 0 ? <p className="p-4 text-sm text-dim">No promotion requests yet.</p> : (
+                  <table className="w-full min-w-[720px]">
+                    <thead><tr className="border-b border-line"><th className={th}>Listing</th><th className={th}>Duration</th><th className={th}>Note</th><th className={th}>Status</th><th className={th}>Actions</th></tr></thead>
+                    <tbody>
+                      {sortedPromos.map((p) => (
+                        <tr key={p.id} className="border-t border-line">
+                          <td className={td}><strong>{p.listingTitle ?? p.listingId}</strong><span className="block text-xs text-faint">{p.listingType} · {p.listingId}</span>{p.createdAt ? <span className="block text-xs text-faint">{new Date(p.createdAt).toLocaleString('en-IN')}</span> : null}</td>
+                          <td className={td}>{p.durationDays} days{p.featuredUntil ? <span className="block text-xs text-faint">Featured until {p.featuredUntil}</span> : null}</td>
+                          <td className={td}>{p.note ? p.note : <span className="text-faint">—</span>}</td>
+                          <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${p.status === 'approved' ? 'bg-green-100 text-green-800' : p.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>{p.status}</span></td>
+                          <td className={td}>
+                            {p.status === 'pending' ? (
+                              <div className="flex flex-wrap gap-2">
+                                <button className={btn} disabled={busy === `promo-ok-${p.id}`} onClick={() => run(`promo-ok-${p.id}`, async () => { await reviewPromotion(p.id, 'approved'); await refresh(`Promotion approved — the listing is featured until its end date.`); })}>{busy === `promo-ok-${p.id}` ? '…' : 'Approve'}</button>
+                                <button className={btnDanger} disabled={busy === `promo-no-${p.id}`} onClick={() => run(`promo-no-${p.id}`, async () => { await reviewPromotion(p.id, 'rejected'); await refresh('Promotion rejected.'); })}>{busy === `promo-no-${p.id}` ? '…' : 'Reject'}</button>
+                              </div>
+                            ) : <span className="text-xs text-faint">Decided</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              {/* (c) Ad stats — honest counts only. There is no impression
+                  or click tracking, so no such numbers are shown anywhere. */}
+              <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
+                <h2 className="font-semibold text-text">Ad stats — counts only</h2>
+                <p className="mt-1 text-[13px] text-dim">No impression or click tracking exists, so only real counts are shown — never invented engagement numbers.</p>
+                {!apiAds && !apiPromos ? <p className="mt-3 text-sm text-dim">Stats need the ads API — it is unreachable right now.</p> : (
+                  <div className="mt-3 grid gap-4 sm:grid-cols-3">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-dim">Ads by status</p>
+                      <ul className="mt-2 space-y-1 text-sm">
+                        {Object.keys(adsByStatus).length === 0 ? <li className="text-dim">No ads yet.</li> : Object.entries(adsByStatus).map(([s, n]) => <li key={s} className="flex justify-between"><span>{s}</span><strong>{n}</strong></li>)}
+                        <li className="flex justify-between border-t border-line pt-1"><span>Total ads</span><strong>{(apiAds ?? []).length}</strong></li>
+                      </ul>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-dim">Ads by placement</p>
+                      <ul className="mt-2 space-y-1 text-sm">
+                        {Object.keys(adsByPlacement).length === 0 ? <li className="text-dim">No ads yet.</li> : Object.entries(adsByPlacement).map(([s, n]) => <li key={s} className="flex justify-between"><span>{s}</span><strong>{n}</strong></li>)}
+                      </ul>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-dim">Promotion requests</p>
+                      <ul className="mt-2 space-y-1 text-sm">
+                        {(['pending', 'approved', 'rejected'] as const).map((s) => <li key={s} className="flex justify-between"><span>{s}</span><strong>{promosByStatus[s] ?? 0}</strong></li>)}
+                        <li className="flex justify-between border-t border-line pt-1"><span>Total requests</span><strong>{(apiPromos ?? []).length}</strong></li>
+                      </ul>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* (d) Featured limit — at most N featured posts shown at once. */}
+              <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
+                <h2 className="font-semibold text-text">Featured limit</h2>
+                <p className="mt-1 text-[13px] text-dim">At most {settings?.featuredLimit ?? 5} featured posts are shown at once — the featured rail never shows more than this, however many listings are approved for featuring.</p>
+                {!settings ? <p className="mt-3 text-sm text-dim">The limit needs the API — it is unreachable right now.</p> : (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <label className={labelCls} htmlFor="feat-limit">Max featured posts at once</label>
+                    <select id="feat-limit" value={featLimit} onChange={(e) => setFeatLimit(e.target.value)} className="rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-text outline-none focus:border-coral" aria-label="Max featured posts at once">
+                      {['3', '4', '5'].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    <button className={btnPrimary} disabled={busy === 'feat-limit-save'} onClick={() => run('feat-limit-save', async () => { await patchSettings({ featuredLimit: +featLimit }); await refresh(`Featured limit set to ${featLimit} — at most ${featLimit} featured posts show at once.`); })}>{busy === 'feat-limit-save' ? 'Saving…' : 'Save limit'}</button>
+                    <span className="text-xs text-faint">Current: {settings.featuredLimit ?? 5} (allowed 3–5, default 5).</span>
+                  </div>
                 )}
               </div>
             </>
