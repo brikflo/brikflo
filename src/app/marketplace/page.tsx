@@ -87,6 +87,18 @@ export default function MarketplacePage() {
           <Link href="/marketplace/post" className="bf-btn-3d rounded-xl px-4 py-2.5 text-sm font-bold text-white">+ Post an ad — FREE</Link>
         </div>
       </div>
+      {/* NEW — Rentomojo rentals: monthly furniture & appliance rentals via Rentomojo. */}
+      <Link href="/marketplace/rentomojo" className="bf-card bf-lift mt-6 flex flex-col gap-4 overflow-hidden p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <span className="rounded-full bg-coral px-2.5 py-1 text-[11px] font-bold text-white">NEW · RENTALS</span>
+          <h2 className="mt-2 font-display text-xl font-extrabold text-text">Rent furniture &amp; appliances</h2>
+          <p className="mt-1 max-w-xl text-sm text-dim">
+            Sofas, beds, TVs, fridges &amp; full home packages by the month via Rentomojo — free delivery,
+            installation &amp; maintenance, 100% refundable deposit. Prices indicative.
+          </p>
+        </div>
+        <span className="bf-btn-3d shrink-0 rounded-xl px-5 py-3 text-center text-sm font-bold text-white">Browse rentals →</span>
+      </Link>
       <div className="mt-6 flex flex-wrap gap-2">
         {['All', ...CATEGORIES].map((c) => (
           <button key={c} onClick={() => setCat(c)} className={`rounded-full px-3.5 py-2 text-[13px] font-bold ${cat === c ? 'bg-navy text-white' : 'bg-white text-dim hover:bg-surface2'}`}>{c}</button>
