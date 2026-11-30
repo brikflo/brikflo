@@ -500,22 +500,6 @@ export default function HomePage() {
       </section>
       )}
 
-      {/* Verified RERA projects — registration records only: no prices, no photos. */}
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
-        <Link href="/verified-projects" className="bf-card bf-lift block rounded-2xl p-5 sm:p-6">
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-coral/10 text-coral" aria-hidden>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>
-            </span>
-            <div className="min-w-0 flex-1">
-              <h2 className="font-display text-xl font-extrabold text-text">Verified RERA Projects</h2>
-              <p className="mt-1 text-sm text-dim">Real project registrations from official state RERA portals — promoter, RERA number, status and dates. No prices, no photos: these are registration records, not homes for sale.</p>
-            </div>
-            <span className="bf-btn-3d rounded-xl px-4 py-2.5 text-sm font-bold text-white">Browse projects →</span>
-          </div>
-        </Link>
-      </section>
-
       {/* Category grid — 6 on mobile, all 12 on tap / desktop */}
       {showSection('categories') && (
       <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14" style={{ order: sectionOrder('categories') }}>
