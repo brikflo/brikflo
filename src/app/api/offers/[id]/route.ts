@@ -5,8 +5,10 @@
 //   State machine: Sent → Accepted|Declined|Countered;
 //   Countered → Accepted|Declined; Accepted/Declined are terminal.
 //   A counter_amount set on Countered is KEPT on later changes (never wiped).
-// DELETE /api/offers/[id] — remove the offer (owner/admin remove; no admin
-// header — the dashboard and admin both call it without one).
+// DELETE /api/offers/[id] — remove the offer. Admin only (Round 4: the
+// open flow let any anonymous caller delete any offer). Buyers withdraw
+// an offer via PATCH { status: 'Declined' } instead; the admin Offers &
+// Enquiries tab sends the admin header.
 import { getSql, isDbConfigured, logAudit, mapOffer } from '@/lib/db';
 import { fail, firstError, methodNotAllowed, ok, optInt, parseBody, requireAdmin, serverError } from '@/lib/http';
 
@@ -65,6 +67,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 export async function DELETE(req: Request, { params }: { params: { id: string } }) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
+    const auth = requireAdmin(req);
+    if (auth) return auth;
     const sql = getSql();
     const rows = await sql`DELETE FROM offers WHERE id = ${params.id} RETURNING id, title`;
     if (rows.length === 0) return fail('Offer not found', 404);

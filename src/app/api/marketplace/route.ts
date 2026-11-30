@@ -67,6 +67,10 @@ export async function POST(req: Request) {
     const category = reqStr(body, 'category', 100);
     const price = reqInt(body, 'price');
     const city = reqStr(body, 'city', 100);
+    const locality = optStr(body, 'locality', 200);
+    const state = optStr(body, 'state', 100);
+    const pincodeRaw = optStr(body, 'pincode', 10);
+    const pincode = pincodeRaw ? pincodeRaw.trim() : null;
     const mrpRaw = body.mrp === undefined ? undefined : reqInt(body, 'mrp');
     const err = firstError([
       !title ? 'title is required' : null,
@@ -74,6 +78,7 @@ export async function POST(req: Request) {
       price === null || price <= 0 ? 'price must be an integer above 0' : null,
       !city ? 'city is required' : null,
       mrpRaw === null ? 'mrp must be an integer' : null,
+      pincode !== null && !/^\d{6}$/.test(pincode) ? 'pincode must be 6 digits' : null,
     ]);
     if (err) return fail(err, 400);
     const condition = reqStr(body, 'condition', 50) || 'Used — Like New';
@@ -87,9 +92,9 @@ export async function POST(req: Request) {
     const sql = getSql();
     const id = newId('u');
     const rows = await sql`INSERT INTO products
-      (id, title, category, price, mrp, condition, city, seller, verified, img,
+      (id, title, category, price, mrp, condition, city, locality, state, pincode, seller, verified, img,
        description, rating, status, source)
-      VALUES (${id}, ${title}, ${category}, ${price}, ${mrp}, ${condition}, ${city},
+      VALUES (${id}, ${title}, ${category}, ${price}, ${mrp}, ${condition}, ${city}, ${locality}, ${state}, ${pincode},
         'You', false, ${img}, ${desc}, 0, 'pending', 'user')
       RETURNING *`;
     const item = mapProduct(rows[0]);

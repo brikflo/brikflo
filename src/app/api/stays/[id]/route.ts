@@ -4,7 +4,8 @@
 //   stay open for the host flow. A price change updates ALL room prices
 //   (not just the first room) and is audited.
 // DELETE — remove the stay (rooms cascade via FK) plus dependent reviews
-// and enquiries in the same handler.
+// and enquiries in the same handler. Admin only (Round 4: the open
+// owner-remove flow let any anonymous caller delete any stay).
 import { getSql, isDbConfigured, logAudit, mapRoom, mapStay } from '@/lib/db';
 import { fail, firstError, ok, optBool, optInt, parseBody, requireAdmin, resolveDetailStatus, serverError } from '@/lib/http';
 
@@ -78,9 +79,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 }
 
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, { params }: { params: { id: string } }) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
+    const auth = requireAdmin(req);
+    if (auth) return auth;
     const sql = getSql();
     const rows = await sql`DELETE FROM stays WHERE id = ${params.id} RETURNING id, name`;
     if (rows.length === 0) return fail('Stay not found', 404);

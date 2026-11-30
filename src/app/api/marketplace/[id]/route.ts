@@ -2,8 +2,9 @@
 // PATCH — { status } is an admin action (pending/approved/rejected/hidden);
 // { price, mrp } is a seller owner-edit (no admin header).
 // DELETE — remove the product permanently, plus dependent offers, reports,
-// reviews and enquiries in the same handler (owner-remove flow — still
-// open by design, see report).
+// reviews and enquiries in the same handler. Admin only (Round 4: the open
+// owner-remove flow let any anonymous caller delete any product). Owners
+// ask an admin to remove a listing; the dashboard shows no remove button.
 import { getSql, isDbConfigured, logAudit, mapProduct } from '@/lib/db';
 import { fail, ok, parseBody, reqInt, requireAdmin, resolveDetailStatus, serverError } from '@/lib/http';
 
@@ -39,9 +40,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (rows.length === 0) return fail('Product not found', 404);
     const status = typeof body.status === 'string' ? body.status : null;
     if (status !== null) {
-      // Any status change is an admin action.
-      const auth = requireAdmin(req);
-      if (auth) return auth;
+      // Approving/rejecting is an admin action. Pausing (hidden) and
+      // resuming for re-review (pending) are owner actions — reversible,
+      // non-destructive, same open-owner-edit trust model as the price
+      // edit below and the stays `available` toggle.
+      if (status !== 'hidden' && status !== 'pending') {
+        const auth = requireAdmin(req);
+        if (auth) return auth;
+      }
       if (!STATUSES.includes(status)) {
         return fail('status must be pending, approved, rejected or hidden', 400);
       }
@@ -74,9 +80,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 }
 
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, { params }: { params: { id: string } }) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
+    const auth = requireAdmin(req);
+    if (auth) return auth;
     const sql = getSql();
     const rows = await sql`DELETE FROM products WHERE id = ${params.id} RETURNING id, title`;
     if (rows.length === 0) return fail('Product not found', 404);

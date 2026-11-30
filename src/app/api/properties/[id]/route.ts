@@ -3,7 +3,9 @@
 // PATCH — change status (admin header required when `status` is in the body)
 // and/or price (price change recomputes priceLabel server-side and is audited).
 // DELETE — remove the listing permanently, plus its dependent reviews and
-// enquiries (owner-remove flow — still open by design, see report).
+// enquiries. Admin only (Round 4: the open owner-remove flow let any
+// anonymous caller delete any listing). Owners ask an admin to remove a
+// listing; the dashboard no longer shows a remove button to non-admins.
 import { getSql, isDbConfigured, logAudit, mapProperty } from '@/lib/db';
 import { computePriceLabel, fail, firstError, ok, optInt, parseBody, requireAdmin, resolveDetailStatus, serverError } from '@/lib/http';
 
@@ -35,8 +37,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const body = await parseBody(req);
     if (!body) return fail('Invalid JSON body', 400);
     const status = typeof body.status === 'string' ? body.status : null;
-    // Any status change is an admin action.
-    if (status !== null) {
+    // Approving/rejecting is an admin action. Pausing (hidden) and
+    // resuming for re-review (pending) are owner actions — reversible,
+    // non-destructive, and the same open-owner-edit trust model as the
+    // price edit below and the stays `available` toggle.
+    if (status !== null && status !== 'hidden' && status !== 'pending') {
       const auth = requireAdmin(req);
       if (auth) return auth;
     }
@@ -70,9 +75,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 }
 
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, { params }: { params: { id: string } }) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
+    const auth = requireAdmin(req);
+    if (auth) return auth;
     const sql = getSql();
     const rows = await sql`DELETE FROM properties WHERE id = ${params.id} RETURNING id, title`;
     if (rows.length === 0) return fail('Property not found', 404);

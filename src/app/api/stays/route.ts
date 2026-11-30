@@ -6,7 +6,7 @@
 //   ONE statement (CTE) so a failed room insert can never leave a
 //   roomless stay behind.
 import { getSql, isDbConfigured, logAudit, mapRoom, mapStay, newId } from '@/lib/db';
-import { fail, firstError, likePattern, ok, optStr, paged, parseBody, parsePage, reqInt, reqStr, resolveStatusParam, serverError } from '@/lib/http';
+import { fail, firstError, likePattern, ok, optStr, paged, parseBody, parsePage, reqInt, reqNum, reqStr, resolveStatusParam, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,12 +85,24 @@ export async function POST(req: Request) {
     const area = reqStr(body, 'area', 200);
     const price = reqInt(body, 'price');
     const type = reqStr(body, 'type', 50) || 'Homestay';
+    // Round 4: optional coordinates (poster-supplied pin; never invented).
+    // Absent stays NULL; present-but-invalid or out of range is a 400.
+    const lat = body.lat === undefined || body.lat === null ? null : reqNum(body, 'lat');
+    const lng = body.lng === undefined || body.lng === null ? null : reqNum(body, 'lng');
+    const state = optStr(body, 'state', 100);
+    const pincodeRaw = optStr(body, 'pincode', 10);
+    const pincode = pincodeRaw ? pincodeRaw.trim() : null;
     const err = firstError([
       !name ? 'name is required' : null,
       !city ? 'city is required' : null,
       !area ? 'area is required' : null,
       price === null || price <= 0 ? 'price must be an integer above 0' : null,
       !STAY_TYPES.includes(type) ? 'type must be Hotel, Resort, Homestay, Houseboat or Camp' : null,
+      (body.lat !== undefined && body.lat !== null && lat === null) ? 'lat must be a number' : null,
+      (body.lng !== undefined && body.lng !== null && lng === null) ? 'lng must be a number' : null,
+      lat !== null && (lat < -90 || lat > 90) ? 'lat must be between -90 and 90' : null,
+      lng !== null && (lng < -180 || lng > 180) ? 'lng must be between -180 and 180' : null,
+      pincode !== null && !/^\d{6}$/.test(pincode) ? 'pincode must be 6 digits' : null,
     ]);
     if (err) return fail(err, 400);
     // Rooms: either a rooms[] array or a single roomName/sleeps pair.
@@ -129,6 +141,11 @@ export async function POST(req: Request) {
     const amenities = Array.isArray(amenitiesRaw) ? amenitiesRaw.map(String).slice(0, 20) : [];
     const img = optStr(body, 'img', 2000) || TYPE_IMG[type] || TYPE_IMG.Homestay;
     const desc = optStr(body, 'desc', 5000) || 'Listed on Brikflo.';
+    // Gallery: up to 6 poster-uploaded photo data-URLs.
+    const imagesRaw = body.images;
+    const images = Array.isArray(imagesRaw)
+      ? imagesRaw.map(String).filter((s) => s.startsWith('data:image/') || s.startsWith('http')).slice(0, 6)
+      : [];
     const sql = getSql();
     const id = newId('us');
     // ONE statement: insert the stay and all its rooms atomically (CTE).
@@ -142,12 +159,18 @@ export async function POST(req: Request) {
       params.push(`${id}-r${i}`, r.name, r.price, r.sleeps);
       roomSelects.push(`SELECT $${base}::text, s.id, $${base + 1}::text, $${base + 2}::bigint, $${base + 3}::int FROM s`);
     });
+    const imagesIdx = 10 + rooms.length * 4;
+    const latIdx = imagesIdx + 1;
+    const lngIdx = imagesIdx + 2;
+    const stateIdx = imagesIdx + 3;
+    const pincodeIdx = imagesIdx + 4;
+    params.push(images, lat, lng, state, pincode);
     await sql.query(
       `WITH s AS (
          INSERT INTO stays
            (id, name, city, area, price, rating, reviews, type, img, description,
-            amenities, available, status, source)
-         VALUES ($1, $2, $3, $4, $5, 0, 0, $6, $7, $8, $9, true, 'pending', 'user')
+            amenities, available, status, source, images, lat, lng, state, pincode)
+         VALUES ($1, $2, $3, $4, $5, 0, 0, $6, $7, $8, $9, true, 'pending', 'user', $${imagesIdx}::text[], $${latIdx}::float8, $${lngIdx}::float8, $${stateIdx}::text, $${pincodeIdx}::text)
          RETURNING id
        )
        INSERT INTO rooms (id, stay_id, name, price, sleeps)

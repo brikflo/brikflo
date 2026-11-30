@@ -16,15 +16,29 @@
 import { store, type Booking, type Enquiry, type MyProperty, type MyStay, type Offer, type OfferStatus, type Report, type Review, type UserListing } from './store';
 import type { Property, Product, Stay } from './data';
 
-export type ApiProperty = Property & { status: string; source: 'seed' | 'user'; mine?: boolean };
+export type ApiProperty = Property & {
+  status: string; source: 'seed' | 'user'; mine?: boolean; createdAt?: string;
+  // Round 4 wave 2 — optional, null when the poster did not enter them.
+  deposit?: number | null; maintenanceMonthly?: number | null; brokerage?: string | null;
+  availability?: string | null; possessionStatus?: string | null; possessionDate?: string | null;
+  floorNo?: number | null; facing?: string | null; ageYears?: number | null;
+  pgOccupancy?: string | null; pgFood?: boolean | null; pgGender?: string | null;
+  commercialSeats?: number | null; commercialPreleased?: boolean | null; commercialParking?: string | null;
+  landmarks?: string | null;
+  // Added by the gallery/floor-plan work sharing Detail.tsx — optional here
+  // so that code typechecks until the data type carries them too.
+  images?: string[]; floorPlan?: string | null;
+  // Coordinates (locality-level) added by the geocoding work — optional here.
+  lat?: number | null; lng?: number | null;
+};
 export type ApiProduct = Product & { status: string; source: 'seed' | 'user'; mine?: boolean };
-export type ApiStay = Stay & { status: string; source: 'seed' | 'user'; available: boolean; mine?: boolean };
+export type ApiStay = Stay & { status: string; source: 'seed' | 'user'; available: boolean; mine?: boolean; images?: string[] };
 export type ApiBlogPost = { id: string; title: string; date: string; tag: string; excerpt: string; body: string[]; img: string | null; status: string };
 export type ApiBooking = Booking & { id: string; stayId: string | null; status: string; guestName: string; guestEmail: string; guestPhone: string; checkIn: string | null; checkOut: string | null; couponCode: string | null };
 export type ApiOffer = Offer & { id: string; buyerName: string | null };
 export type ApiEnquiry = Enquiry & { id: string; itemId: string | null };
 export type ApiReport = Report & { id: string; status: string };
-export type ApiReview = Review & { id: string; createdAt?: string };
+export type ApiReview = Review & { id: string; createdAt?: string; hidden?: boolean };
 export type ApiContactMessage = { id: string; name: string; email: string; message: string; createdAt: string };
 export type ApiOrderItem = { productId: string; title: string; qty: number; price: number };
 export type ApiOrder = {
@@ -137,13 +151,56 @@ export const getReports = () => list<ApiReport>('/api/reports');
 export const getReviews = (itemId: string) => list<ApiReview>(`/api/reviews?itemId=${encodeURIComponent(itemId)}`);
 /** Admin: every review in the database (no itemId filter). */
 export const getAllReviews = () => list<ApiReview>('/api/reviews', { headers: adminHeaders() });
-/** Admin: contact messages sent via the contact form. Read-only — there is
- *  no delete endpoint for messages. */
+/** Admin: contact messages sent via the contact form. Delete is
+ *  DELETE /api/contact/[id] (admin header required). */
 export const getContactMessages = () => list<ApiContactMessage>('/api/contact', { headers: adminHeaders() });
 /** Admin: orders, newest first. */
 export const getOrders = () => list<ApiOrder>('/api/orders', { headers: adminHeaders() });
 export const getUsers = () => list<ApiUser>('/api/users', { headers: adminHeaders() });
-export const getNotifications = () => list<ApiNotification>('/api/notifications');
+/** Per-device id for server-side notification reads (generated once,
+ *  stored in localStorage). Not a user account id. */
+export function getDeviceId(): string {
+  try {
+    if (typeof window === 'undefined') return '';
+    const KEY = 'brikflo-device-id';
+    let id = window.localStorage.getItem(KEY);
+    if (!id) {
+      const bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      id = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      window.localStorage.setItem(KEY, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
+/** Notifications with per-device unread (broadcast minus this device's
+ *  server reads). Falls back to the stored `unread` column when no
+ *  device id is available (e.g. server-side render). */
+export const getNotifications = () => {
+  const deviceId = getDeviceId();
+  return list<ApiNotification>(`/api/notifications${deviceId ? `?deviceId=${encodeURIComponent(deviceId)}` : ''}`);
+};
+
+/** Record a server-side read for this device (one id, or 'all').
+ *  HTTP errors throw; only a network failure returns offline (the caller
+ *  keeps the localStorage fallback in that case). */
+export async function markNotificationsRead(ids: string[] | 'all'): Promise<{ offline: boolean }> {
+  const deviceId = getDeviceId();
+  if (!deviceId) return { offline: true };
+  try {
+    await api('/api/notifications/read', {
+      method: 'POST',
+      body: JSON.stringify(ids === 'all' ? { deviceId, all: true } : { deviceId, notificationId: ids[0] }),
+    });
+    return { offline: false };
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    return { offline: true };
+  }
+}
 export const getAudit = () => list<ApiAuditEntry>('/api/admin/audit?limit=100', { headers: adminHeaders() });
 export const getStats = () => api<AdminStats>('/api/admin/stats', { headers: adminHeaders() });
 export const getSettings = () => one<ApiSettings>('/api/admin/settings', { headers: adminHeaders() });
@@ -196,7 +253,15 @@ export function markMine<T extends { id: string }>(items: (T & { source?: string
 // error from the API throws ApiError — the caller must surface it, never
 // report success.
 
-export async function publishProperty(p: MyProperty): Promise<{ id: string; offline: boolean }> {
+export async function publishProperty(p: MyProperty & {
+  deposit?: number | null; maintenanceMonthly?: number | null; brokerage?: string | null;
+  availability?: string | null; possessionStatus?: string | null; possessionDate?: string | null;
+  floorNo?: number | null; facing?: string | null; ageYears?: number | null;
+  pgOccupancy?: string | null; pgFood?: boolean | null; pgGender?: string | null;
+  commercialSeats?: number | null; commercialPreleased?: boolean | null; commercialParking?: string | null;
+  landmarks?: string | null;
+  images?: string[]; floorPlan?: string | null;
+}): Promise<{ id: string; offline: boolean }> {
   try {
     const { item } = await api<{ item: ApiProperty }>('/api/properties', {
       method: 'POST',
@@ -205,6 +270,15 @@ export async function publishProperty(p: MyProperty): Promise<{ id: string; offl
         bhk: p.bhk, baths: p.baths, area: p.area, type: p.type,
         furnishing: p.furnishing, img: p.img, desc: p.desc, amenities: p.amenities,
         listingType: p.listingType, rera: p.rera, postedBy: p.postedBy,
+        deposit: p.deposit ?? null, maintenanceMonthly: p.maintenanceMonthly ?? null,
+        brokerage: p.brokerage ?? null, availability: p.availability ?? null,
+        possessionStatus: p.possessionStatus ?? null, possessionDate: p.possessionDate ?? null,
+        floorNo: p.floorNo ?? null, facing: p.facing ?? null, ageYears: p.ageYears ?? null,
+        pgOccupancy: p.pgOccupancy ?? null, pgFood: p.pgFood ?? null, pgGender: p.pgGender ?? null,
+        commercialSeats: p.commercialSeats ?? null, commercialPreleased: p.commercialPreleased ?? null,
+        commercialParking: p.commercialParking ?? null, landmarks: p.landmarks ?? null,
+        images: p.images ?? [], floorPlan: p.floorPlan ?? null,
+        state: p.state ?? null, pincode: p.pincode ?? null, lat: p.lat ?? null, lng: p.lng ?? null,
       }),
     });
     store.addMyProperty({ ...p, id: item.id });
@@ -223,6 +297,7 @@ export async function publishProduct(l: UserListing): Promise<{ id: string; offl
       body: JSON.stringify({
         title: l.title, category: l.category, price: l.price, mrp: l.mrp,
         condition: l.condition, city: l.city, img: l.img, desc: l.desc,
+        locality: l.locality ?? null, state: l.state ?? null, pincode: l.pincode ?? null,
       }),
     });
     store.addListing({ ...l, id: item.id });
@@ -234,13 +309,15 @@ export async function publishProduct(l: UserListing): Promise<{ id: string; offl
   }
 }
 
-export async function publishStay(s: MyStay): Promise<{ id: string; offline: boolean }> {
+export async function publishStay(s: MyStay, extras?: { images?: string[] }): Promise<{ id: string; offline: boolean }> {
   try {
     const { item } = await api<{ item: ApiStay }>('/api/stays', {
       method: 'POST',
       body: JSON.stringify({
         name: s.name, city: s.city, area: s.area, price: s.price, type: s.type,
         img: s.img, desc: s.desc, amenities: s.amenities, rooms: s.rooms,
+        images: extras?.images ?? [],
+        state: s.state ?? null, pincode: s.pincode ?? null, lat: s.lat ?? null, lng: s.lng ?? null,
       }),
     });
     store.addMyStay({ ...s, id: item.id });
@@ -264,12 +341,14 @@ export async function submitReview(r: Review): Promise<{ offline: boolean }> {
   }
 }
 
-export async function submitBooking(b: Booking & { stayId?: string | null; guestName?: string; guestEmail?: string; guestPhone?: string; gstin?: string | null; checkIn?: string | null; checkOut?: string | null; couponCode?: string | null }): Promise<{ code: string; offline: boolean }> {
+export async function submitBooking(b: Booking & { stayId?: string | null; guestName?: string; guestEmail?: string; guestPhone?: string; gstin?: string | null; checkIn?: string | null; checkOut?: string | null; couponCode?: string | null }): Promise<{ code: string; offline: boolean; nights: number; total: number }> {
   try {
     const { item } = await api<{ item: ApiBooking }>('/api/bookings', {
       method: 'POST',
       body: JSON.stringify({
-        code: b.code, stayId: b.stayId ?? null, stay: b.stay, city: b.city,
+        // No client code: the server mints BF-ST-XXXXXX. A caller that
+        // passes a code (retry/dedupe) has it stored and honoured.
+        code: b.code || undefined, stayId: b.stayId ?? null, stay: b.stay, city: b.city,
         room: b.room, nights: b.nights, guests: b.guests, total: b.total,
         method: b.method, guestName: b.guestName ?? '', guestEmail: b.guestEmail ?? '',
         guestPhone: b.guestPhone ?? '', gstin: b.gstin ?? null, checkIn: b.checkIn ?? null, checkOut: b.checkOut ?? null,
@@ -277,11 +356,19 @@ export async function submitBooking(b: Booking & { stayId?: string | null; guest
       }),
     });
     store.addBooking({ ...b, code: item.code });
-    return { code: item.code, offline: false };
+    // Server is the source of truth for the booking: nights are derived
+    // from the dates and the total is recomputed — return both so the
+    // confirmation screen shows the booked nights/total, not the
+    // client-computed ones.
+    return { code: item.code, offline: false, nights: item.nights, total: item.total };
   } catch (err) {
     if (err instanceof ApiError) throw err;
-    store.addBooking(b);
-    return { code: b.code, offline: true };
+    // Offline mirror only: the server mints the real code when reachable.
+    // Mint a local 6-char fallback so the on-device booking still has a
+    // usable code; it is replaced by the server code on sync.
+    const fallback = b.code || ('BF-ST-' + Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join(''));
+    store.addBooking({ ...b, code: fallback });
+    return { code: fallback, offline: true, nights: b.nights, total: b.total };
   }
 }
 
@@ -319,9 +406,11 @@ export async function patchOffer(offer: ApiOffer, patch: { status: OfferStatus; 
   return { offline: false };
 }
 
+/** Admin only: DELETE /api/offers/[id] requires the admin header (Round 4).
+ *  HTTP errors throw; only a network failure mirrors offline. */
 export async function deleteOfferApi(offer: ApiOffer): Promise<{ offline: boolean }> {
   try {
-    await api(`/api/offers/${encodeURIComponent(offer.id)}`, { method: 'DELETE' });
+    await api(`/api/offers/${encodeURIComponent(offer.id)}`, { method: 'DELETE', headers: adminHeaders() });
   } catch (err) {
     if (err instanceof ApiError) throw err;
     store.removeOffer(offer.productId, offer.date);
@@ -343,9 +432,11 @@ export async function submitEnquiry(e: Enquiry): Promise<{ offline: boolean }> {
   }
 }
 
+/** Admin only: DELETE /api/enquiries/[id] requires the admin header (Round 4).
+ *  HTTP errors throw; only a network failure mirrors offline. */
 export async function deleteEnquiryApi(e: ApiEnquiry): Promise<{ offline: boolean }> {
   try {
-    await api(`/api/enquiries/${encodeURIComponent(e.id)}`, { method: 'DELETE' });
+    await api(`/api/enquiries/${encodeURIComponent(e.id)}`, { method: 'DELETE', headers: adminHeaders() });
   } catch (err) {
     if (err instanceof ApiError) throw err;
     store.removeEnquiry(e.item, e.date);
@@ -400,10 +491,11 @@ export async function patchListingStatus(
   }
 }
 
-/** Seller ad price edit. NOTE: /api/marketplace/[id] PATCH currently accepts
- *  status only — a price-only PATCH returns 400 until the server accepts
- *  price (like /api/stays/[id] does). HTTP errors throw, so the dashboard
- *  shows the server's message instead of pretending the edit worked. */
+/** Seller ad price edit. /api/marketplace/[id] PATCH accepts price/mrp
+ *  owner-edits (no admin header) as well as status — price-only PATCHes
+ *  work; the server recomputes nothing here, the price is stored as sent.
+ *  HTTP errors throw, so the dashboard shows the server's message
+ *  instead of pretending the edit worked. */
 export async function patchProduct(id: string, patch: { price: number }): Promise<{ offline: boolean }> {
   try {
     await api(`/api/marketplace/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) });
@@ -414,6 +506,23 @@ export async function patchProduct(id: string, patch: { price: number }): Promis
   }
 }
 
+/** Property price edit (owner). /api/properties/[id] PATCH accepts a
+ *  price-only change with no admin header; the server recomputes the
+ *  price label. HTTP errors throw; only a network failure returns offline. */
+export async function patchPropertyPrice(id: string, price: number): Promise<{ offline: boolean }> {
+  try {
+    await api(`/api/properties/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ price }) });
+    return { offline: false };
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    return { offline: true };
+  }
+}
+
+/** Admin only: DELETE /api/properties|marketplace|stays/[id] requires the
+ *  admin header (Round 4). HTTP errors (incl. 401) throw — a failed
+ *  delete is never silently mirrored as a local removal. Only a network
+ *  failure falls back to the local mirror and returns { offline: true }. */
 export async function deleteListing(
   kind: 'property' | 'product' | 'stay',
   id: string,
@@ -423,9 +532,10 @@ export async function deleteListing(
     : kind === 'product' ? `/api/marketplace/${encodeURIComponent(id)}`
     : `/api/stays/${encodeURIComponent(id)}`;
   try {
-    await api(path, { method: 'DELETE' });
+    await api(path, { method: 'DELETE', headers: adminHeaders() });
     return { offline: false };
-  } catch {
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
     if (kind === 'property') store.removeMyProperty(id);
     if (kind === 'product') store.removeListing(id);
     if (kind === 'stay') store.removeMyStay(id);
@@ -474,10 +584,40 @@ export async function patchReport(id: string, status: 'open' | 'dismissed' | 'ac
   await api(`/api/reports/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }), headers: adminHeaders() });
 }
 
-/** Admin: permanently remove a review. There is no hide endpoint for
- *  reviews server-side — deleting is the moderation action. */
+/** Admin: permanently remove a review. Hiding is PATCH (see
+ *  patchReviewHidden) — deleting is the permanent moderation action. */
 export async function deleteReview(id: string): Promise<void> {
   await api(`/api/reviews/${encodeURIComponent(id)}`, { method: 'DELETE', headers: adminHeaders() });
+}
+
+/** Admin: hide/show a review (hidden reviews never render publicly). */
+export async function patchReviewHidden(id: string, hidden: boolean): Promise<void> {
+  await api(`/api/reviews/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ hidden }), headers: adminHeaders() });
+}
+
+/** Admin: cancel a marketplace order (sets status 'cancelled'). */
+export async function cancelOrder(id: string): Promise<void> {
+  await api(`/api/orders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status: 'cancelled' }), headers: adminHeaders() });
+}
+
+/** Admin: create a blog post (created 'approved' straight away). */
+export async function createBlogPost(post: { title: string; tag: string; excerpt: string; body: string[] }): Promise<void> {
+  await api('/api/blog', { method: 'POST', body: JSON.stringify(post), headers: adminHeaders() });
+}
+
+/** Admin: permanently remove a blog post. */
+export async function deleteBlogPost(id: string): Promise<void> {
+  await api(`/api/blog/${encodeURIComponent(id)}`, { method: 'DELETE', headers: adminHeaders() });
+}
+
+/** Admin: permanently remove a coupon. */
+export async function deleteCoupon(code: string): Promise<void> {
+  await api(`/api/coupons/${encodeURIComponent(code)}`, { method: 'DELETE', headers: adminHeaders() });
+}
+
+/** Admin: permanently remove a contact-form message. */
+export async function deleteContactMessage(id: string): Promise<void> {
+  await api(`/api/contact/${encodeURIComponent(id)}`, { method: 'DELETE', headers: adminHeaders() });
 }
 
 export async function bulkAdmin(

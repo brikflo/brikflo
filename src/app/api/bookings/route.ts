@@ -4,8 +4,11 @@
 //   processed; the booking is just recorded). The total is computed
 //   SERVER-SIDE from the stay's room price x nights, minus a validated
 //   coupon %, plus 12% tax and the platform fee % from settings — any
-//   client-supplied `total`/`price` is ignored. A duplicate client `code`
-//   returns the existing booking (200) instead of minting a second one.
+//   client-supplied `total`/`price` is ignored. A client-supplied `code`
+//   (BF-ST- + 4–6 alphanumerics) is STORED and a repeat POST with the same
+//   code returns the existing booking (200) instead of minting a second
+//   one. When no code is supplied the server mints one (BF-ST-XXXXXX);
+//   the stays checkout uses the server-returned code.
 import { getSql, isDbConfigured, logAudit, mapBooking, newId, stripBookingPII, today } from '@/lib/db';
 import { fail, firstError, isAdmin, ok, optStr, paged, parseBody, parsePage, rateLimit, randomCode, reqInt, reqStr, serverError } from '@/lib/http';
 
@@ -70,6 +73,10 @@ export async function POST(req: Request) {
     const methodRaw = reqStr(body, 'method', 50);
     const checkIn = optStr(body, 'checkIn', 20);
     const checkOut = optStr(body, 'checkOut', 20);
+    // Client booking code, when supplied: BF-ST- + 4–6 alphanumerics
+    // (legacy 4-digit checkout codes and the 6-char server-minted form).
+    const clientCodeRaw = optStr(body, 'code', 20);
+    const clientCode = clientCodeRaw ? clientCodeRaw.toUpperCase() : null;
     const err = firstError([
       !stayId ? 'stayId is required' : null,
       !room ? 'room is required' : null,
@@ -85,13 +92,13 @@ export async function POST(req: Request) {
       (checkIn === null) !== (checkOut === null) ? 'checkIn and checkOut must be given together' : null,
       checkIn !== null && checkOut !== null && checkOut <= checkIn ? 'checkOut must be after checkIn' : null,
       checkIn !== null && checkIn < today() ? 'checkIn must not be in the past' : null,
+      clientCode !== null && !/^BF-ST-[A-Z0-9]{4,6}$/.test(clientCode) ? 'code must look like BF-ST-XXXXXX' : null,
     ]);
     if (err) return fail(err, 400);
     const method = normaliseMethod(methodRaw) ?? 'UPI';
     const sql = getSql();
 
     // Duplicate client code: return the existing booking, don't mint another.
-    const clientCode = optStr(body, 'code', 20);
     if (clientCode) {
       const dup = await sql`SELECT * FROM bookings WHERE code = ${clientCode}`;
       if (dup.length > 0) {
@@ -142,7 +149,9 @@ export async function POST(req: Request) {
     const total = subtotal - discount + taxes + platformFee;
 
     const gstin = optStr(body, 'gstin', 15);
-    let code = randomCode('BF-ST-');
+    // A valid client-supplied code is stored as-is; otherwise the server
+    // mints a fresh BF-ST-XXXXXX code (6 random alphanumerics).
+    let code = clientCode ?? randomCode('BF-ST-');
     let inserted: Record<string, unknown>[] | null = null;
     for (let attempt = 0; attempt < 3 && !inserted; attempt++) {
       try {
@@ -155,8 +164,18 @@ export async function POST(req: Request) {
             ${guestPhone}, ${gstin}, ${checkIn}, ${checkOut}, 'confirmed', ${today()}, ${couponCode})
           RETURNING *`;
       } catch (e) {
-        // Unique-code collision (vanishingly unlikely with 6 random chars):
-        // retry with a fresh code instead of failing the booking.
+        // Unique-code collision: for a server-minted code (vanishingly
+        // unlikely with 6 random chars) retry with a fresh code. For a
+        // client-supplied code the other booking won the race — return it
+        // (200) instead of minting a second booking under a new code.
+        if (clientCode) {
+          const raced = await sql`SELECT * FROM bookings WHERE code = ${clientCode}`;
+          if (raced.length > 0) {
+            const item = mapBooking(raced[0]);
+            return ok({ item: isAdmin(req) ? item : stripBookingPII(item) }, 200);
+          }
+          throw e;
+        }
         if (attempt < 2) {
           code = randomCode('BF-ST-');
           continue;

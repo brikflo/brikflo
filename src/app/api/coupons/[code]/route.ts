@@ -46,17 +46,28 @@ export async function PATCH(req: Request, { params }: { params: { code: string }
 }
 
 export async function GET() {
-  return methodNotAllowed(['PATCH']);
+  return methodNotAllowed(['PATCH', 'DELETE']);
 }
 
 export async function POST() {
-  return methodNotAllowed(['PATCH']);
+  return methodNotAllowed(['PATCH', 'DELETE']);
 }
 
-export async function DELETE() {
-  return methodNotAllowed(['PATCH']);
+export async function DELETE(req: Request, { params }: { params: { code: string } }) {
+  try {
+    if (!isDbConfigured()) return fail('Database is not configured', 500);
+    const auth = requireAdmin(req);
+    if (auth) return auth;
+    const sql = getSql();
+    const rows = await sql`DELETE FROM coupons WHERE code = ${params.code.toUpperCase()} RETURNING code`;
+    if (rows.length === 0) return fail('Coupon not found', 404);
+    await logAudit('coupon.deleted', 'coupon', String(rows[0].code), 'deleted');
+    return ok({ ok: true, code: String(rows[0].code) });
+  } catch (err) {
+    return serverError(err);
+  }
 }
 
 export async function PUT() {
-  return methodNotAllowed(['PATCH']);
+  return methodNotAllowed(['PATCH', 'DELETE']);
 }

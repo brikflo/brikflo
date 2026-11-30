@@ -4,15 +4,15 @@
 // Chat threads and saved items stay local-only (no API for them yet).
 import type { Product, Property, Stay } from './data';
 
-export type UserListing = Product & { mine: true };
-export type MyProperty = Property & { mine: true };
-export type MyStay = Stay & { mine: true; available: boolean };
+export type UserListing = Product & { mine: true; locality?: string; state?: string; pincode?: string };
+export type MyProperty = Property & { mine: true; state?: string; pincode?: string };
+export type MyStay = Stay & { mine: true; available: boolean; state?: string; pincode?: string };
 export type OfferStatus = 'Sent' | 'Accepted' | 'Declined' | 'Countered';
-export type Review = { itemId: string; itemType: 'stay' | 'property' | 'product'; name: string; rating: number; text: string; date: string };
+export type Review = { itemId: string; itemType: 'stay' | 'property' | 'product' | 'locality'; name: string; rating: number; text: string; date: string };
 export type Booking = { code: string; stay: string; city: string; room: string; nights: number; guests: number; total: number; method: string; date: string };
 export type Offer = { productId: string; title: string; amount: number; seller: string; date: string; status?: OfferStatus; counter?: number };
 export type Enquiry = { kind: 'visit' | 'contact'; item: string; name: string; phone: string; date: string };
-export type Report = { productId: string; title: string; reason: string; date: string };
+export type Report = { productId: string; itemType?: 'product' | 'property' | 'stay'; title: string; reason: string; date: string };
 export type AuthState = { role: string; method: 'phone' | 'email' | 'google'; kycFile?: string };
 
 function read<T>(key: string, fallback: T): T {
