@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/admin/verified-projects/sync?cron=1",
+      "schedule": "0 2 * * 0"
+    }
+  ]
+}
