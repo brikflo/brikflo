@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Property, Product, Stay, inr } from '@/lib/data';
+import type { PriceSource } from '@/lib/priceSources';
 import { useSaved } from '@/lib/saved';
 import { localityHref } from '@/lib/locality';
 
@@ -142,8 +143,18 @@ export function ProductCard({ m, className = '' }: { m: Product; className?: str
   );
 }
 
-export function StayCard({ s, className = '' }: { s: Stay; className?: string }) {
-  const taxes = Math.round(s.price * 0.12);
+export function StayCard({ s, className = '' }: { s: Stay & { bestPrice?: number; priceSources?: PriceSource[] }; className?: string }) {
+  // Displayed price is the best (lowest) price when the API compared sources;
+  // filtering/sorting elsewhere still uses the stay's own Direct price.
+  const bestPrice = typeof s.bestPrice === 'number' && s.bestPrice > 0 ? s.bestPrice : s.price;
+  const hasPartnerPrice = (s.priceSources ?? []).some((p) => p.source !== 'Brikflo Direct' && p.price != null && p.price > 0);
+  // Tag only when a real comparison exists. List responses carry bestPrice
+  // but not priceSources (backend strips them); bestPrice < price can only
+  // happen when a stored partner price undercuts Direct, since bestPrice is
+  // the min over stored rows + Direct — so it is proof of a cheaper partner
+  // price even when the rows themselves are not attached.
+  const showBestTag = bestPrice < s.price && (s.priceSources === undefined || hasPartnerPrice);
+  const taxes = Math.round(bestPrice * 0.12);
   return (
     <Link href={`/stays/${s.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
       <div className="relative aspect-[4/3] overflow-hidden bg-surface2">
@@ -168,7 +179,7 @@ export function StayCard({ s, className = '' }: { s: Stay; className?: string })
           ))}
         </div>
         <div className="mt-3 border-t border-line pt-3">
-          <p className="font-display text-lg font-extrabold text-text">{inr(s.price)} <span className="font-sans text-xs font-normal text-faint">per night + {inr(taxes)} taxes</span></p>
+          <p className="font-display text-lg font-extrabold text-text">from {inr(bestPrice)} <span className="font-sans text-xs font-normal text-faint">per night + {inr(taxes)} taxes</span>{showBestTag && <span className="ml-2 rounded-full bg-coral/10 px-2 py-0.5 align-middle font-sans text-[11px] font-bold text-coral">Best price</span>}</p>
         </div>
       </div>
     </Link>
