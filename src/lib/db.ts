@@ -56,7 +56,9 @@ export const today = () => new Date().toISOString().slice(0, 10);
 // ---------------------------------------------------------------- types
 // API shapes use the same camelCase field names the frontend already uses
 // (src/lib/data.ts), plus `status` (listing/moderation state) and `source`
-// ('seed' | 'user'). DB columns are snake_case; mappers below convert.
+// ('seed' | 'user' | 'squareyards' for properties — 'squareyards' is for
+// licensed Square Yards imports, gated by SQUAREYARDS_LICENSED;
+// see docs/SQUAREYARDS_IMPORT.md). DB columns are snake_case; mappers below convert.
 
 export type ListingStatus = 'pending' | 'approved' | 'rejected' | 'hidden';
 
@@ -67,7 +69,7 @@ export interface ApiProperty {
   images: string[]; floorPlan: string | null;
   amenities: string[]; desc: string; rating: number; views: number;
   listingType: string; lat: number | null; lng: number | null; state: string | null; pincode: string | null;
-  status: ListingStatus; source: 'seed' | 'user';
+  status: ListingStatus; source: 'seed' | 'user' | 'squareyards';
   createdAt: string;
   // Round 4 wave 2 — all optional, null when the poster did not enter them.
   deposit: number | null; maintenanceMonthly: number | null; brokerage: string | null;
@@ -239,7 +241,7 @@ export function mapProperty(r: Row): ApiProperty {
     state: (r.state as string | null) ?? null,
     pincode: (r.pincode as string | null) ?? null,
     status: (str(r.status, 'approved') as ListingStatus),
-    source: (str(r.source, 'seed') as 'seed' | 'user'),
+    source: (str(r.source, 'seed') as 'seed' | 'user' | 'squareyards'),
     createdAt: isoStr(r.created_at),
     deposit: r.deposit == null ? null : num(r.deposit),
     maintenanceMonthly: r.maintenance_monthly == null ? null : num(r.maintenance_monthly),

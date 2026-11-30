@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS properties (
   lat DOUBLE PRECISION,
   lng DOUBLE PRECISION,
   status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending','approved','rejected','hidden')),
-  source TEXT NOT NULL DEFAULT 'seed' CHECK (source IN ('seed','user')),
+  source TEXT NOT NULL DEFAULT 'seed' CHECK (source IN ('seed','user','squareyards')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -279,6 +279,19 @@ ALTER TABLE properties ADD COLUMN IF NOT EXISTS commercial_preleased BOOLEAN;
 ALTER TABLE properties ADD COLUMN IF NOT EXISTS commercial_parking TEXT;
 ALTER TABLE properties ADD COLUMN IF NOT EXISTS landmarks TEXT;
 CREATE INDEX IF NOT EXISTS idx_properties_created ON properties (created_at DESC);
+
+-- Square Yards import (feature/squareyards-import, 30 Nov 2026).
+-- GATED: do NOT apply to live Neon until the Square Yards licence proof is
+-- verified — see docs/SQUAREYARDS_IMPORT.md. The `source` CHECK above was
+-- widened to ('seed','user','squareyards') so a fresh database created from
+-- this file admits licensed imports; existing databases get the widened
+-- CHECK from scripts/squareyards-migrate.ts (idempotent).
+-- source_url is the dedupe key: one Square Yards URL imports exactly once.
+-- source_listing_id is the Square Yards listing id (the `sq-<id>` row id is
+-- derived from it). Neither column is ever back-filled or guessed.
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS source_url TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS source_listing_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_properties_source_url ON properties (source_url);
 
 -- Contact form messages (POST /api/contact, public; GET /api/contact admin-only).
 CREATE TABLE IF NOT EXISTS contact_messages (

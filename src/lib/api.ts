@@ -18,7 +18,7 @@ import type { Property, Product, Stay } from './data';
 import type { PriceSource, PriceSourceLabel } from './priceSources';
 
 export type ApiProperty = Property & {
-  status: string; source: 'seed' | 'user'; mine?: boolean; createdAt?: string;
+  status: string; source: 'seed' | 'user' | 'squareyards'; mine?: boolean; createdAt?: string;
   // Round 4 wave 2 — optional, null when the poster did not enter them.
   deposit?: number | null; maintenanceMonthly?: number | null; brokerage?: string | null;
   availability?: string | null; possessionStatus?: string | null; possessionDate?: string | null;
