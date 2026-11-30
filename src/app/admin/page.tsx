@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { PROPERTIES, PRODUCTS, STAYS, BLOG_POSTS, LEADS, inr } from '@/lib/data';
+import { PROPERTIES, PRODUCTS, STAYS, BLOG_POSTS, inr } from '@/lib/data';
 import { store } from '@/lib/store';
 import {
   getProperties, getProducts, getStays, getBlogPosts, getBookings, getOffers,
@@ -9,7 +9,9 @@ import {
   getNotifications, getAllReviews, getContactMessages, getOrders, adminSearch,
   getAdminPasscode, setAdminPasscode, clearAdminPasscode, isAuthError,
   patchListingStatus, deleteListing, cancelBooking, deleteOfferApi,
-  deleteEnquiryApi, deleteReportApi, deleteReview, patchUserStatus, patchReport,
+  deleteEnquiryApi, deleteReportApi, deleteReview, patchReviewHidden,
+  cancelOrder, createBlogPost, deleteBlogPost, deleteCoupon,
+  deleteContactMessage, patchUserStatus, patchReport,
   createCoupon, patchCoupon, patchSettings, broadcastNotification, bulkAdmin,
   type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost,
   type ApiBooking, type ApiOffer, type ApiEnquiry, type ApiReport, type ApiUser,
@@ -122,6 +124,11 @@ export default function AdminPortal() {
   // Broadcast form.
   const [bcTitle, setBcTitle] = useState('');
   const [bcBody, setBcBody] = useState('');
+  // Blog "New post" form.
+  const [newPostTitle, setNewPostTitle] = useState('');
+  const [newPostTag, setNewPostTag] = useState('');
+  const [newPostExcerpt, setNewPostExcerpt] = useState('');
+  const [newPostBody, setNewPostBody] = useState('');
   // Settings form (local draft, saved to the API). Only the settings the
   // site actually enforces are editable here: platform fee, featured
   // listings and the maintenance banner.
@@ -778,7 +785,7 @@ export default function AdminPortal() {
               <div className="bf-card mt-3 overflow-x-auto rounded-2xl">
                 {apiOrders === null ? <p className="p-5 text-sm text-dim">Orders are only available when the API is reachable — the local store keeps no order copies.</p> : apiOrders.length === 0 ? <p className="p-5 text-sm text-dim">No marketplace orders yet. Orders placed from the marketplace checkout will show up here.</p> : (
                   <table className="w-full min-w-[720px]">
-                    <thead><tr className="border-b border-line"><th className={th}>Code</th><th className={th}>Buyer</th><th className={th}>Items</th><th className={th}>Total</th><th className={th}>Payment</th><th className={th}>Status</th><th className={th}>Date</th></tr></thead>
+                    <thead><tr className="border-b border-line"><th className={th}>Code</th><th className={th}>Buyer</th><th className={th}>Items</th><th className={th}>Total</th><th className={th}>Payment</th><th className={th}>Status</th><th className={th}>Date</th><th className={th}>Action</th></tr></thead>
                     <tbody>
                       {apiOrders.filter((o) => match(`${o.code} ${o.buyerName} ${o.buyerEmail}`)).map((o) => (
                         <tr key={o.code} className="border-t border-line">
@@ -789,6 +796,7 @@ export default function AdminPortal() {
                           <td className={td}>{o.paymentMethod ?? '—'}</td>
                           <td className={td}>{o.status === 'cancelled' ? <span className="rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-dim">Cancelled</span> : <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800">Placed</span>}</td>
                           <td className={td}>{o.createdAt.slice(0, 10)}</td>
+                          <td className={td}>{o.status === 'cancelled' ? <span className="text-xs text-faint">—</span> : <button className={btnDanger} disabled={busy === `ord-${o.id}`} onClick={() => { if (window.confirm(`Cancel order ${o.code} (${inr(o.total)})? This cannot be undone.`)) run(`ord-${o.id}`, async () => { await cancelOrder(o.id); await refresh(`Order ${o.code} cancelled.`); }); }}>{busy === `ord-${o.id}` ? 'Cancelling…' : 'Cancel'}</button>}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -860,16 +868,20 @@ export default function AdminPortal() {
                     {(openReports ?? reports.map((r) => ({ ...r, id: '', status: 'open' as const }))).filter((r) => match(r.title)).map((r) => {
                       const api = apiReports?.find((x) => x.productId === r.productId && x.date === r.date);
                       const key = api?.id ?? r.productId + r.date;
+                      // Reports cover products, properties and stays — link
+                      // and moderate against the reported kind, not always a product.
+                      const kind = (api?.itemType ?? r.itemType ?? 'product') as 'product' | 'property' | 'stay';
+                      const href = kind === 'property' ? `/properties/${r.productId}` : kind === 'stay' ? `/stays/${r.productId}` : `/marketplace/${r.productId}`;
                       return (
                         <tr key={key} className="border-t border-line">
-                          <td className={td}><Link href={`/marketplace/${r.productId}`} className="font-semibold text-coral hover:underline">{r.title}</Link></td>
+                          <td className={td}><Link href={href} className="font-semibold text-coral hover:underline">{r.title}</Link><span className="block text-xs text-faint">{kind}</span></td>
                           <td className={td}>{r.reason}</td>
                           <td className={td}>{r.date}</td>
                           <td className={td}>
                             <div className="flex flex-wrap gap-2">
                               <button className={btn} disabled={busy === `rp-ap-${key}`} onClick={() => run(`rp-ap-${key}`, async () => { if (api) await patchReport(api.id, 'dismissed'); else store.removeReport(r.productId, r.date); await refresh(`Report on "${r.title}" dismissed — listing stays live.`); })}>{busy === `rp-ap-${key}` ? '…' : 'Dismiss report'}</button>
-                              <button className={btnDanger} disabled={busy === `rp-hd-${key}`} onClick={() => run(`rp-hd-${key}`, async () => { await patchListingStatus('product', r.productId, 'hidden'); if (api) await patchReport(api.id, 'actioned'); else store.removeReport(r.productId, r.date); await refresh(`"${r.title}" hidden from the site.`); })}>{busy === `rp-hd-${key}` ? '…' : 'Hide listing'}</button>
-                              <button className={btnDanger} disabled={busy === `rp-rm-${key}`} onClick={() => { if (window.confirm(`Permanently remove "${r.title}" and close this report? This cannot be undone.`)) run(`rp-rm-${key}`, async () => { await deleteListing('product', r.productId); if (api) await patchReport(api.id, 'actioned'); else store.removeReport(r.productId, r.date); await refresh(`"${r.title}" removed permanently.`); }); }}>{busy === `rp-rm-${key}` ? '…' : 'Remove listing'}</button>
+                              <button className={btnDanger} disabled={busy === `rp-hd-${key}`} onClick={() => run(`rp-hd-${key}`, async () => { await patchListingStatus(kind, r.productId, 'hidden'); if (api) await patchReport(api.id, 'actioned'); else store.removeReport(r.productId, r.date); await refresh(`"${r.title}" hidden from the site.`); })}>{busy === `rp-hd-${key}` ? '…' : 'Hide listing'}</button>
+                              <button className={btnDanger} disabled={busy === `rp-rm-${key}`} onClick={() => { if (window.confirm(`Permanently remove "${r.title}" and close this report? This cannot be undone.`)) run(`rp-rm-${key}`, async () => { await deleteListing(kind, r.productId); if (api) await patchReport(api.id, 'actioned'); else store.removeReport(r.productId, r.date); await refresh(`"${r.title}" removed permanently.`); }); }}>{busy === `rp-rm-${key}` ? '…' : 'Remove listing'}</button>
                             </div>
                           </td>
                         </tr>
@@ -884,23 +896,30 @@ export default function AdminPortal() {
           {tab === 'Reviews' && (
             <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
               <h2 className="px-4 pt-4 font-semibold text-text">All reviews</h2>
-              <p className="px-4 pt-1 text-[13px] text-dim">Every review left on the site. Reviews need no approval — delete removes one permanently. There is no hide option (no hide endpoint exists for reviews).</p>
+              <p className="px-4 pt-1 text-[13px] text-dim">Every review left on the site. Reviews need no approval — Hide pulls one from public lists without deleting it; Delete removes it permanently. Hidden reviews are marked below.</p>
               {!apiReviews ? <p className="p-4 text-sm text-dim">Reviews need the API — it is unreachable right now.</p> : apiReviews.filter((r) => match(`${r.name} ${r.text} ${r.itemId}`)).length === 0 ? <p className="p-4 text-sm text-dim">No reviews yet.</p> : (
                 <table className="w-full min-w-[640px]">
                   <thead><tr className="border-b border-line"><th className={th}>Item</th><th className={th}>Author</th><th className={th}>Rating</th><th className={th}>Review</th><th className={th}>Date</th><th className={th}>Action</th></tr></thead>
                   <tbody>
                     {apiReviews.filter((r) => match(`${r.name} ${r.text} ${r.itemId}`)).map((r) => {
-                      const item = r.itemType === 'stay' ? staysList.find((s) => s.id === r.itemId) : r.itemType === 'property' ? propsList.find((p) => p.id === r.itemId) : prodsList.find((m) => m.id === r.itemId);
-                      const label = item ? ('title' in item ? item.title : item.name) : r.itemId;
-                      const href = r.itemType === 'stay' ? `/stays/${r.itemId}?status=all&preview=1` : r.itemType === 'property' ? `/properties/${r.itemId}?status=all&preview=1` : `/marketplace/${r.itemId}?status=all&preview=1`;
+                      const isLocalityReview = r.itemType === 'locality';
+                      const locParts = isLocalityReview ? r.itemId.split(':').slice(1) : [];
+                      const item = isLocalityReview ? undefined : r.itemType === 'stay' ? staysList.find((s) => s.id === r.itemId) : r.itemType === 'property' ? propsList.find((p) => p.id === r.itemId) : prodsList.find((m) => m.id === r.itemId);
+                      const label = isLocalityReview ? (locParts.length >= 2 ? `${locParts[1]}, ${locParts[0]}` : r.itemId) : item ? ('title' in item ? item.title : item.name) : r.itemId;
+                      const href = isLocalityReview ? `/localities/${encodeURIComponent(locParts[0] ?? '')}/${encodeURIComponent(locParts[1] ?? '')}` : r.itemType === 'stay' ? `/stays/${r.itemId}?status=all&preview=1` : r.itemType === 'property' ? `/properties/${r.itemId}?status=all&preview=1` : `/marketplace/${r.itemId}?status=all&preview=1`;
                       return (
                         <tr key={r.id} className="border-t border-line">
                           <td className={td}><Link href={href} className="font-semibold text-coral hover:underline">{label}</Link><span className="block text-xs text-faint">{r.itemType}</span></td>
                           <td className={td}>{r.name}</td>
-                          <td className={td}>{r.rating} ★</td>
+                          <td className={td}>{r.rating} ★{r.hidden ? <span className="ml-1 rounded-full bg-surface2 px-2 py-0.5 text-[11px] font-semibold text-dim">Hidden</span> : null}</td>
                           <td className={td}>{r.text}</td>
                           <td className={td}>{r.date}</td>
-                          <td className={td}><button className={btnDanger} disabled={busy === `rv-del-${r.id}`} onClick={() => { if (window.confirm(`Permanently delete this review by ${r.name}? This cannot be undone.`)) run(`rv-del-${r.id}`, async () => { await deleteReview(r.id); await refresh('Review deleted.'); }); }}>{busy === `rv-del-${r.id}` ? 'Deleting…' : 'Delete'}</button></td>
+                          <td className={td}>
+                            <div className="flex flex-wrap gap-2">
+                              <button className={btn} disabled={busy === `rv-hd-${r.id}`} onClick={() => run(`rv-hd-${r.id}`, async () => { await patchReviewHidden(r.id, !r.hidden); await refresh(r.hidden ? 'Review shown again.' : 'Review hidden from public lists.'); })}>{busy === `rv-hd-${r.id}` ? '…' : r.hidden ? 'Show' : 'Hide'}</button>
+                              <button className={btnDanger} disabled={busy === `rv-del-${r.id}`} onClick={() => { if (window.confirm(`Permanently delete this review by ${r.name}? This cannot be undone.`)) run(`rv-del-${r.id}`, async () => { await deleteReview(r.id); await refresh('Review deleted.'); }); }}>{busy === `rv-del-${r.id}` ? 'Deleting…' : 'Delete'}</button>
+                            </div>
+                          </td>
                         </tr>
                       );
                     })}
@@ -913,10 +932,10 @@ export default function AdminPortal() {
           {tab === 'Messages' && (
             <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
               <h2 className="px-4 pt-4 font-semibold text-text">Contact messages</h2>
-              <p className="px-4 pt-1 text-[13px] text-dim">Messages sent via the contact form. Read-only — there is no delete endpoint for messages.</p>
+              <p className="px-4 pt-1 text-[13px] text-dim">Messages sent via the contact form. Delete removes one permanently.</p>
               {!apiMessages ? <p className="p-4 text-sm text-dim">Messages need the API — it is unreachable right now.</p> : apiMessages.filter((m) => match(`${m.name} ${m.email} ${m.message}`)).length === 0 ? <p className="p-4 text-sm text-dim">No contact messages yet.</p> : (
                 <table className="w-full min-w-[640px]">
-                  <thead><tr className="border-b border-line"><th className={th}>Name</th><th className={th}>Email</th><th className={th}>Message</th><th className={th}>Date</th></tr></thead>
+                  <thead><tr className="border-b border-line"><th className={th}>Name</th><th className={th}>Email</th><th className={th}>Message</th><th className={th}>Date</th><th className={th}>Action</th></tr></thead>
                   <tbody>
                     {apiMessages.filter((m) => match(`${m.name} ${m.email} ${m.message}`)).map((m) => (
                       <tr key={m.id} className="border-t border-line">
@@ -924,6 +943,7 @@ export default function AdminPortal() {
                         <td className={td}>{m.email}</td>
                         <td className={td}>{m.message}</td>
                         <td className={td}>{m.createdAt.slice(0, 10)}</td>
+                        <td className={td}><button className={btnDanger} disabled={busy === `msg-${m.id}`} onClick={() => { if (window.confirm(`Permanently delete the message from ${m.name}? This cannot be undone.`)) run(`msg-${m.id}`, async () => { await deleteContactMessage(m.id); await refresh('Message deleted.'); }); }}>{busy === `msg-${m.id}` ? 'Deleting…' : 'Delete'}</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -933,6 +953,19 @@ export default function AdminPortal() {
           )}
 
           {tab === 'Blog' && (
+            <>
+              <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
+                <h2 className="font-semibold text-text">New post</h2>
+                <form className="mt-3 grid gap-3" onSubmit={(e) => { e.preventDefault(); if (!newPostTitle.trim()) return; run('blog-create', async () => { await createBlogPost({ title: newPostTitle.trim(), tag: newPostTag.trim(), excerpt: newPostExcerpt.trim(), body: newPostBody.split('\n').map((s) => s.trim()).filter(Boolean) }); setNewPostTitle(''); setNewPostTag(''); setNewPostExcerpt(''); setNewPostBody(''); await refresh(`Post "${newPostTitle.trim()}" published.`); }); }}>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div><label className={labelCls} htmlFor="bp-title">Title</label><input id="bp-title" value={newPostTitle} onChange={(e) => setNewPostTitle(e.target.value)} placeholder="Post title" className={inputCls} /></div>
+                    <div><label className={labelCls} htmlFor="bp-tag">Tag</label><input id="bp-tag" value={newPostTag} onChange={(e) => setNewPostTag(e.target.value)} placeholder="e.g. Properties" className={inputCls} /></div>
+                  </div>
+                  <div><label className={labelCls} htmlFor="bp-excerpt">Excerpt</label><input id="bp-excerpt" value={newPostExcerpt} onChange={(e) => setNewPostExcerpt(e.target.value)} placeholder="One-line summary" className={inputCls} /></div>
+                  <div><label className={labelCls} htmlFor="bp-body">Body — one paragraph per line</label><textarea id="bp-body" rows={4} value={newPostBody} onChange={(e) => setNewPostBody(e.target.value)} placeholder="First paragraph&#10;Second paragraph" className={inputCls} /></div>
+                  <div><button type="submit" className={btnPrimary} disabled={busy === 'blog-create'}>{busy === 'blog-create' ? 'Publishing…' : 'Publish post'}</button></div>
+                </form>
+              </div>
             <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
               <table className="w-full min-w-[560px]">
                 <thead><tr className="border-b border-line"><th className={th}>Post</th><th className={th}>Tag</th><th className={th}>Date</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
@@ -945,21 +978,27 @@ export default function AdminPortal() {
                         <td className={td}>{b.tag}</td>
                         <td className={td}>{b.date}</td>
                         <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${hidden ? 'bg-surface2 text-dim' : 'bg-coral/10 text-coral'}`}>{hidden ? 'Hidden' : 'Live'}</span></td>
-                        <td className={td}>{hidden
-                          ? <button className={btn} disabled={busy === `bl-${b.id}`} onClick={() => run(`bl-${b.id}`, () => hideShow('blog', b.id, b.title, true))}>{busy === `bl-${b.id}` ? '…' : 'Show'}</button>
-                          : <button className={btn} disabled={busy === `bl-${b.id}`} onClick={() => run(`bl-${b.id}`, () => hideShow('blog', b.id, b.title, false))}>{busy === `bl-${b.id}` ? '…' : 'Hide'}</button>}</td>
+                        <td className={td}>
+                          <div className="flex flex-wrap gap-2">
+                            {hidden
+                              ? <button className={btn} disabled={busy === `bl-${b.id}`} onClick={() => run(`bl-${b.id}`, () => hideShow('blog', b.id, b.title, true))}>{busy === `bl-${b.id}` ? '…' : 'Show'}</button>
+                              : <button className={btn} disabled={busy === `bl-${b.id}`} onClick={() => run(`bl-${b.id}`, () => hideShow('blog', b.id, b.title, false))}>{busy === `bl-${b.id}` ? '…' : 'Hide'}</button>}
+                            <button className={btnDanger} disabled={busy === `bl-del-${b.id}`} onClick={() => { if (window.confirm(`Permanently delete "${b.title}"? This cannot be undone.`)) run(`bl-del-${b.id}`, async () => { await deleteBlogPost(b.id); await refresh(`Post "${b.title}" deleted.`); }); }}>{busy === `bl-del-${b.id}` ? 'Deleting…' : 'Delete'}</button>
+                          </div>
+                        </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           {tab === 'Users' && (
             <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
               <h2 className="px-4 pt-4 font-semibold text-text">Users</h2>
-              <p className="px-4 pt-1 text-[13px] text-dim">{apiUsers ? 'Registered users from the database. Blocked users cannot post or book.' : 'Demo data — user accounts live in the database when the API is reachable.'} The signed-in account in this browser is shown below when present.</p>
+              <p className="px-4 pt-1 text-[13px] text-dim">{apiUsers ? 'Registered users from the database. Blocked users cannot post or book.' : 'Users are unavailable — the API is unreachable right now, so no user data is shown here.'} The signed-in account in this browser is shown below when present.</p>
               <div className="px-4 pt-3">
                 <button className={btn} disabled={!apiUsers} onClick={() => downloadCsv('brikflo-users.csv', ['id', 'name', 'email', 'role', 'status', 'created_at'], (apiUsers ?? []).map((u) => [u.id, u.name, u.email ?? '', u.role, u.status, u.createdAt]))}>↓ Export CSV</button>
                 {!apiUsers && <p className="mt-2 text-xs text-dim">User export needs the API — it is unreachable right now, so no file is downloaded.</p>}
@@ -983,20 +1022,7 @@ export default function AdminPortal() {
                   </tbody>
                 </table>
               ) : (
-                <table className="w-full min-w-[560px]">
-                  <thead><tr className="border-b border-line"><th className={th}>Name</th><th className={th}>Interested in</th><th className={th}>Budget</th><th className={th}>Stage</th><th className={th}>When</th></tr></thead>
-                  <tbody>
-                    {LEADS.filter((l) => match(`${l.name} ${l.item}`)).map((l) => (
-                      <tr key={l.name + l.item} className="border-t border-line">
-                        <td className={td}><strong>{l.name}</strong></td>
-                        <td className={td}>{l.item}</td>
-                        <td className={td}>{l.budget}</td>
-                        <td className={td}><span className="rounded-full bg-coral/10 px-2.5 py-1 text-xs font-semibold text-coral">{l.stage}</span></td>
-                        <td className={td}>{l.time}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <p className="p-5 text-sm text-dim">No user data to show — the API is unreachable right now. Try again when the connection returns; no demo users are shown in place of real ones.</p>
               )}
               <p className="border-t border-line px-4 py-3 text-[13px] text-dim">Signed in now: {auth ? `${auth.role} · via ${auth.method}${auth.kycFile ? ' · KYC uploaded' : ''}` : 'nobody in this browser'}.</p>
             </div>
@@ -1048,6 +1074,7 @@ export default function AdminPortal() {
                               {cp.active
                                 ? <button className={btnDanger} disabled={busy === `cpd-${cp.code}`} onClick={() => { if (window.confirm(`Disable coupon ${cp.code}? It will stop working at checkout.`)) run(`cpd-${cp.code}`, async () => { await patchCoupon(cp.code, { active: false }); await refresh(`Coupon ${cp.code} disabled.`); }); }}>{busy === `cpd-${cp.code}` ? '…' : 'Disable'}</button>
                                 : <button className={btn} disabled={busy === `cpd-${cp.code}`} onClick={() => run(`cpd-${cp.code}`, async () => { await patchCoupon(cp.code, { active: true }); await refresh(`Coupon ${cp.code} enabled.`); })}>{busy === `cpd-${cp.code}` ? '…' : 'Enable'}</button>}
+                              <button className={btnDanger} disabled={busy === `cpdel-${cp.code}`} onClick={() => { if (window.confirm(`Permanently delete coupon ${cp.code}? This cannot be undone.`)) run(`cpdel-${cp.code}`, async () => { await deleteCoupon(cp.code); await refresh(`Coupon ${cp.code} deleted.`); }); }}>{busy === `cpdel-${cp.code}` ? 'Deleting…' : 'Delete'}</button>
                             </div>
                           </td>
                         </tr>

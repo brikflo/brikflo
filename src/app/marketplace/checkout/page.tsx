@@ -83,7 +83,14 @@ export default function MarketplaceCheckoutPage() {
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       const msg = (data as { error?: string }).error || `Order failed (${res.status}).`;
-      setFormError(res.status === 404 ? 'Ordering is not available yet — the orders service is still being set up. Your cart is saved; please try again later.' : `${msg} Nothing was charged.`);
+      // A 404 from /api/orders means a cart item is gone ("Product not
+      // found: <id>") — say so. The "service not set up" text is only for
+      // a 404 with no such message (the orders route itself missing).
+      setFormError(res.status === 404 && msg.startsWith('Product not found')
+        ? `${msg} — that item is no longer listed. Please remove it from your cart and try again.`
+        : res.status === 404
+          ? 'Ordering is not available yet — the orders service is still being set up. Your cart is saved; please try again later.'
+          : `${msg} Nothing was charged.`);
       setPlacing(false);
       return;
     }

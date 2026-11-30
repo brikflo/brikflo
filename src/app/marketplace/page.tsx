@@ -20,11 +20,14 @@ export default function MarketplacePage() {
     if (c && CATEGORIES.includes(c)) setCat(c);
     const mx = sp.get('max');
     if (mx && /^\d+$/.test(mx)) setMaxPrice(+mx);
+    const mn = sp.get('min');
+    if (mn && /^\d+$/.test(mn)) setMinPrice(+mn);
   }, []);
   const [cat, setCat] = useState('All');
   const [cond, setCond] = useState('All');
   const [sort, setSort] = useState('popular');
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
+  const [minPrice, setMinPrice] = useState<number | null>(null);
   const [mine, setMine] = useState<ReturnType<typeof store.getListings>>([]);
   const [apiProds, setApiProds] = useState<ApiProduct[] | null>(null);
   const [page, setPage] = useState(1);
@@ -55,6 +58,7 @@ export default function MarketplacePage() {
       if (cat !== 'All' && m.category !== cat) return false;
       if (cond !== 'All' && m.condition !== cond) return false;
       if (maxPrice !== null && m.price > maxPrice) return false;
+      if (minPrice !== null && m.price < minPrice) return false;
       return true;
     });
     if (sort === 'low') out = [...out].sort((a, b) => a.price - b.price);
@@ -63,10 +67,10 @@ export default function MarketplacePage() {
     // (highest rating, then title for a stable order).
     if (sort === 'popular') out = [...out].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.title.localeCompare(b.title));
     return out;
-  }, [q, homeCity, cat, cond, sort, all, maxPrice, mounted]);
+  }, [q, homeCity, cat, cond, sort, all, maxPrice, minPrice, mounted]);
 
   // Back to page 1 whenever the filters change.
-  useEffect(() => { setPage(1); }, [q, homeCity, cat, cond, sort, maxPrice]);
+  useEffect(() => { setPage(1); }, [q, homeCity, cat, cond, sort, maxPrice, minPrice]);
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pageSafe = Math.min(page, pageCount);
   const pageItems = list.slice((pageSafe - 1) * PAGE_SIZE, pageSafe * PAGE_SIZE);
@@ -92,6 +96,7 @@ export default function MarketplacePage() {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products…" className="min-w-[220px] flex-1 rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" aria-label="Search products" />
         <select className={sel} value={homeCity} onChange={(e) => setHomeCity(e.target.value)} aria-label="City"><option value="">All cities</option>{CITIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
         <select className={sel} value={cond} onChange={(e) => setCond(e.target.value)} aria-label="Condition"><option>All</option><option>New</option><option>Used — Like New</option><option>Used — Good</option></select>
+        <input type="number" min={0} value={minPrice ?? ''} onChange={(e) => setMinPrice(e.target.value === '' ? null : +e.target.value)} placeholder="Min ₹" aria-label="Minimum price" className={`${sel} w-28`} />
         <select className={sel} value={maxPrice === null ? 'Any' : String(maxPrice)} onChange={(e) => setMaxPrice(e.target.value === 'Any' ? null : +e.target.value)} aria-label="Maximum price">
           <option value="Any">Any price</option><option value="5000">Under ₹5,000</option><option value="25000">Under ₹25,000</option><option value="100000">Under ₹1,00,000</option><option value="500000">Under ₹5,00,000</option>
         </select>

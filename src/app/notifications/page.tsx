@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { NOTIFICATIONS } from '@/lib/data';
 import { store } from '@/lib/store';
-import { getNotifications, type ApiNotification } from '@/lib/api';
+import { getNotifications, markNotificationsRead, type ApiNotification } from '@/lib/api';
 
 export default function NotificationsPage() {
   const [readIds, setReadIds] = useState<string[]>([]);
@@ -18,8 +18,13 @@ export default function NotificationsPage() {
   const unreadCount = list.filter((n) => n.unread && !readIds.includes(n.id)).length;
   const markAllRead = () => {
     const ids = list.map((n) => n.id);
+    // Server-side read (per device) first; localStorage stays as the
+    // offline fallback, so the bell clears even if the API is down.
     store.markAllNotificationsRead(ids);
     setReadIds(ids);
+    markNotificationsRead('all')
+      .then(() => getNotifications().then((items) => setApiNotifs(items)).catch(() => {}))
+      .catch(() => {});
   };
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">

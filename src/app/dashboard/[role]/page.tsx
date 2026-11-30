@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { notFound } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { PROPERTIES, PRODUCTS, STAYS, inr } from '@/lib/data';
 import { store } from '@/lib/store';
@@ -9,7 +9,7 @@ import {
   getBookings, getOffers, getEnquiries, getProperties, getProducts, getStays,
   getUsers, getReports, getNotifications,
   cancelBooking, patchOffer, patchStay, patchListingStatus, patchProduct,
-  deleteListing, deleteOfferApi, deleteEnquiryApi, mergeLocalApproved,
+  patchPropertyPrice, mergeLocalApproved,
   type ApiBooking, type ApiOffer, type ApiEnquiry, type ApiProduct, type ApiStay,
   type ApiProperty, type ApiUser, type ApiReport, type ApiNotification,
 } from '@/lib/api';
@@ -89,6 +89,13 @@ function last7Days(bookings: { date: string }[], enquiries: { date: string }[]):
 
 export default function DashboardPage({ params }: { params: { role: string } }) {
   const title = ROLE_TITLE[params.role];
+  const router = useRouter();
+  // Unknown roles (e.g. /dashboard/owner, /dashboard/buyer) redirect to
+  // the user dashboard instead of a bare 404 — there is no owner/buyer
+  // dashboard in this app.
+  useEffect(() => {
+    if (!title) router.replace('/dashboard/user');
+  }, [title, router]);
   const { count: savedCount } = useSaved();
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
@@ -112,6 +119,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
   const [hasUnread, setHasUnread] = useState(false);
   const [stayPrices, setStayPrices] = useState<Record<string, string>>({});
   const [adPrices, setAdPrices] = useState<Record<string, string>>({});
+  const [propPrices, setPropPrices] = useState<Record<string, string>>({});
   const [dashSearch, setDashSearch] = useState('');
   const [cancelMsg, setCancelMsg] = useState('');
   // API ids for rows shown, so actions can hit the API (store rows have none).
@@ -194,7 +202,14 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
     setLoading(false);
   };
   useEffect(() => { loadData(); }, []);
-  if (!title) notFound();
+  if (!title) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-16 text-center">
+        <p className="text-sm font-semibold text-text">That dashboard does not exist — taking you to your dashboard…</p>
+        <Link href="/dashboard/user" className="mt-4 inline-block rounded-full bg-coral px-5 py-2.5 font-semibold text-white">Go to My Dashboard</Link>
+      </div>
+    );
+  }
 
   const showNotice = (msg: string, isError = false) => { setNoticeError(isError); setNotice(msg); };
   /** Run a dashboard action: errors go in the notice, never a success message. */
@@ -265,7 +280,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
       : params.role === 'host'
         ? [
             ...bookings.map((b): [string, string, string] => [`${b.stay}, ${b.city}`, `Booking · ${b.code} · ${b.date}`, 'Confirmed']),
-            ...myStays.map((s): [string, string, string] => [s.name, `${s.city} · ${inr(s.price)}/night`, stayStatus(s.id).available === false ? 'Paused' : 'Your stay — Live']),
+            ...myStays.map((s): [string, string, string] => [s.name, `${s.city} · ${inr(s.price)}/night`, stayStatus(s.id).status === 'pending' ? 'Pending review' : stayStatus(s.id).available === false ? 'Paused' : 'Your stay — Live']),
           ].slice(0, 6)
         : params.role === 'builder'
           ? [
@@ -401,7 +416,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
           {params.role === 'user' && (
             <div className="bf-card mt-4 rounded-2xl p-4" id="my-listings">
               <h2 className="font-semibold text-text">My offers &amp; enquiries</h2>
-              <p className="mt-1 text-[13px] text-dim">Withdraw an offer or delete an enquiry you sent — both need a confirm and take effect across the site.</p>
+              <p className="mt-1 text-[13px] text-dim">Withdraw an offer, or ask an admin to remove an enquiry you sent — enquiries are kept for the listing owner and can only be removed by an admin.</p>
               {offers.length === 0 && enquiries.length === 0 ? <p className="mt-3 text-sm text-dim">No offers or enquiries yet.</p> : (
                 <ul className="mt-3 space-y-2 text-sm">
                   {offers.map((o) => {
@@ -409,16 +424,15 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                     return (
                       <li key={o.productId + o.date} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
                         <span><Link href={`/marketplace/${o.productId}`} className="font-semibold text-coral hover:underline">{o.title}</Link> · offer {inr(o.amount)} · {o.status || 'Sent'} · {o.date}</span>
-                        <button onClick={() => { if (window.confirm(`Withdraw your offer of ${inr(o.amount)} on "${o.title}"?`)) runAction(async () => { if (api) await deleteOfferApi(api); else store.removeOffer(o.productId, o.date); }, 'Offer withdrawn.'); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Withdraw offer</button>
+                        <button onClick={() => { if (window.confirm(`Withdraw your offer of ${inr(o.amount)} on "${o.title}"?`)) runAction(async () => { if (api) await patchOffer(api, { status: 'Declined' }); else store.updateOffer(o.productId, o.date, { status: 'Declined' }); }, 'Offer withdrawn.'); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Withdraw offer</button>
                       </li>
                     );
                   })}
                   {enquiries.map((e) => {
-                    const api = apiEnquiryByKey[e.item + e.date];
                     return (
                       <li key={e.item + e.date} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
                         <span><strong>{e.kind === 'visit' ? 'Visit' : 'Contact'} enquiry</strong> · {e.item} · {e.name} · {e.date}</span>
-                        <button onClick={() => { if (window.confirm(`Delete your enquiry about "${e.item}"?`)) runAction(async () => { if (api) await deleteEnquiryApi(api); else store.removeEnquiry(e.item, e.date); }, 'Enquiry deleted.'); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Delete enquiry</button>
+                        <span className="text-xs text-faint">Removal is handled by an admin — contact support if this needs deleting.</span>
                       </li>
                     );
                   })}
@@ -467,7 +481,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                           </label>
                           <button onClick={() => { const v = +(stayPrices[s.id] ?? s.price); if (v > 0) runAction(async () => { await patchStay(s.id, { price: v }); }, 'Stay price updated — rooms follow the stay price.'); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Save price</button>
                           <button onClick={() => runAction(async () => { await patchStay(s.id, { available: !s.available }); }, s.available ? 'Bookings paused for this stay.' : 'Bookings resumed for this stay.')} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">{s.available ? 'Pause bookings' : 'Resume bookings'}</button>
-                          <button onClick={() => { if (window.confirm(`Permanently remove "${s.name}"? This cannot be undone.`)) runAction(async () => { await deleteListing('stay', s.id); }, `"${s.name}" removed.`); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100">Remove</button>
+                          <span className="text-xs text-faint">To remove this stay permanently, contact an admin.</span>
                         </div>
                       </li>
                     );
@@ -552,7 +566,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                           ) : (
                             <button onClick={() => runAction(async () => { await patchListingStatus('product', l.id, 'hidden'); }, 'Ad paused — hidden from the site.')} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Pause ad</button>
                           )}
-                          <button onClick={() => { if (window.confirm(`Permanently remove "${l.title}"? This cannot be undone.`)) runAction(async () => { await deleteListing('product', l.id); }, `"${l.title}" removed.`); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100">Remove</button>
+                          <span className="text-xs text-faint">To remove this ad permanently, contact an admin.</span>
                         </div>
                       </li>
                     );
@@ -587,17 +601,33 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
           {params.role === 'builder' && (
             <div className="bf-card mt-4 rounded-2xl p-4" id="my-listings">
               <h2 className="font-semibold text-text">My properties</h2>
+              <p className="mt-1 text-[13px] text-dim">Edit the price, pause a property, or resume it. Pausing hides the property at once; resuming sends it for admin re-review before it goes live again.</p>
               {myProps.length === 0 && pendingProps.length === 0 ? (
                 <p className="mt-3 text-sm text-dim">No properties posted yet.</p>
               ) : (
-                <ul className="mt-3 space-y-2 text-sm">
+                <ul className="mt-3 space-y-3 text-sm">
                   {myProps.map((p) => {
                     const st = propStatus(p.id);
                     const badge = st === null ? null : st === 'pending' ? 'Pending review' : st === 'rejected' ? 'Rejected' : st === 'hidden' ? 'Paused' : 'Live';
+                    const paused = st === 'hidden';
                     return (
-                      <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
-                        <span><Link href={`/properties/${p.id}`} className="font-semibold text-coral hover:underline">{p.title}</Link> · {p.city} · {p.priceLabel}</span>
-                        {badge && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge === 'Live' ? 'bg-coral/10 text-coral' : badge === 'Pending review' ? 'bg-amber-100 text-amber-800' : badge === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>{badge}</span>}
+                      <li key={p.id} className="rounded-xl bg-bgsoft p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span><Link href={`/properties/${p.id}`} className="font-semibold text-coral hover:underline">{p.title}</Link> · {p.city} · {p.priceLabel}</span>
+                          {badge && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge === 'Live' ? 'bg-coral/10 text-coral' : badge === 'Pending review' ? 'bg-amber-100 text-amber-800' : badge === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>{badge}</span>}
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <label className="text-xs text-faint">Price ₹
+                            <input type="number" min={1} value={propPrices[p.id] ?? String(p.price)} onChange={(e) => setPropPrices((m) => ({ ...m, [p.id]: e.target.value }))} className="ml-1 w-24 rounded border border-line bg-white px-2 py-1 text-sm text-text" />
+                          </label>
+                          <button onClick={() => { const v = +(propPrices[p.id] ?? p.price); if (v > 0) (async () => { try { const res = await patchPropertyPrice(p.id, v); await loadData(); showNotice(res.offline ? 'Price saved offline — it will sync when the API returns.' : 'Property price updated.'); } catch (err) { showNotice(err instanceof Error ? `Failed: ${err.message}` : 'Failed: something went wrong. Please try again.', true); } })(); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Save price</button>
+                          {paused ? (
+                            <button onClick={() => runAction(async () => { await patchListingStatus('property', p.id, 'pending'); }, 'Property resumed — sent for admin re-review before it goes live again.')} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Resume (re-review)</button>
+                          ) : (
+                            <button onClick={() => runAction(async () => { await patchListingStatus('property', p.id, 'hidden'); }, 'Property paused — hidden from the site.')} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Pause property</button>
+                          )}
+                          <span className="text-xs text-faint">To remove this property permanently, contact an admin.</span>
+                        </div>
                       </li>
                     );
                   })}

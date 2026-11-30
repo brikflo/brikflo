@@ -1,8 +1,10 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Property, Product, Stay, inr } from '@/lib/data';
 import { useSaved } from '@/lib/saved';
+import { localityHref } from '@/lib/locality';
 
 /** Card image with a shimmer placeholder until it loads, and a graceful
  * fallback if the URL is dead (never shows a broken-image icon). */
@@ -74,6 +76,7 @@ function propertyBadge(p: Property): string {
 }
 
 export function PropertyCard({ p, className = '' }: { p: Property; className?: string }) {
+  const router = useRouter();
   const isRental = p.listingType === 'Rent' || p.listingType === 'PG';
   const priceNote = isRental ? 'per month' : `₹${Math.round(p.price / p.area).toLocaleString('en-IN')} / sq.ft.`;
   return (
@@ -95,7 +98,13 @@ export function PropertyCard({ p, className = '' }: { p: Property; className?: s
           {p.rating > 0 ? <span className="mt-1 text-[11px] font-medium text-faint">★ {p.rating}</span> : <span className="mt-1 text-[11px] font-medium text-faint">New</span>}
         </div>
         <h3 className="mt-0.5 truncate text-[15px] font-semibold text-text">{p.title}</h3>
-        <p className="mt-0.5 flex items-center gap-1 text-[13px] text-dim"><PinIcon />{p.locality}, {p.city}</p>
+        <p className="mt-0.5 flex items-center gap-1 text-[13px] text-dim"><PinIcon /><span
+          role="link"
+          tabIndex={0}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(localityHref(p.city, p.locality)); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); router.push(localityHref(p.city, p.locality)); } }}
+          className="cursor-pointer font-semibold text-coral hover:underline"
+        >{p.locality}</span>, {p.city}</p>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3 text-[12.5px] text-dim">
           {p.bhk ? <span className="flex items-center gap-1.5"><BedIcon />{p.bhk} BHK</span> : null}
           <span className="flex items-center gap-1.5"><AreaIcon />{p.area.toLocaleString('en-IN')} sq.ft.</span>

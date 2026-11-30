@@ -176,7 +176,7 @@ export default function ProductDetail({ params, initialItem }: { params: { id: s
                 {offersShown.map((o) => {
                   const status = o.status || 'Sent';
                   return (
-                    <p key={o.productId + o.date} className="rounded-lg bg-bgsoft p-3 text-dim">
+                    <p key={'id' in o ? (o as ApiOffer).id : o.productId + o.date} className="rounded-lg bg-bgsoft p-3 text-dim">
                       Your offer {inr(o.amount)} ({o.date}) — <strong className={status === 'Accepted' ? 'text-green-700' : status === 'Declined' ? 'text-red-600' : 'text-text'}>{status === 'Countered' ? `seller countered ${inr(o.counter || o.amount)}` : status}</strong>
                       {status === 'Countered' && (
                         <button onClick={async () => { if ('id' in o && o.id) { await patchOffer(o as ApiOffer, { status: 'Accepted', amount: o.counter || o.amount }); const fresh = await getOffers().catch(() => null); if (fresh) setApiOffers(fresh.filter((x) => x.productId === params.id)); } else { store.updateOffer(o.productId, o.date, { status: 'Accepted', amount: o.counter || o.amount }); setMyOffers(store.getOffers().filter((x) => x.productId === params.id)); } }} className="ml-2 rounded-full bg-green-600 px-3 py-1 text-xs font-bold text-white hover:bg-green-700">Accept {inr(o.counter || o.amount)}</button>

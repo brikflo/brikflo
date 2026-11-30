@@ -20,7 +20,7 @@ const HERO_COPY: Record<Segment, { h1: string; sub: string }> = {
 const SEG_COLORS: Record<Segment, string> = { properties: '#D92323', marketplace: '#141414', stays: '#9B1C1C' };
 const HERO_IMG = 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=2000&q=80';
 
-const MARQUEE = ['RERA-verified projects', 'KYC-verified owners & sellers', 'Zero-brokerage listings marked clearly', 'Escrow-style stay bookings', 'Inspected PGs & co-living', 'Transparent price history'];
+const MARQUEE = ['RERA-verified projects', 'KYC-verified owners & sellers', 'Zero-brokerage listings marked clearly', 'Escrow-style stay bookings', 'Inspected PGs & co-living'];
 
 // Category tiles. Counts are computed live from the fetched catalogue
 // (see catCount below) — never hard-coded. "Villas" and "Resorts" were two
@@ -47,8 +47,8 @@ const CATEGORIES: { label: string; href: string; seg: Segment; icon: string }[] 
 const CITIES_SHOWCASE = [
   { name: 'Mumbai', state: 'Maharashtra', img: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=800&q=80', href: '/properties?city=Mumbai' },
   { name: 'Bengaluru', state: 'Karnataka', img: 'https://images.unsplash.com/photo-1596176530529-78163a4f7af2?w=800&q=80', href: '/properties?city=Bengaluru' },
-  { name: 'Delhi', state: 'Delhi NCR', img: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?w=800&q=80', href: '/properties?city=Delhi' },
-  { name: 'Goa', state: 'Goa', img: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80', href: '/stays?city=Goa' },
+  { name: 'Delhi', state: 'Delhi', img: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?w=800&q=80', href: '/properties?city=Delhi' },
+  { name: 'North Goa', state: 'Goa', img: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80', href: '/stays?city=North Goa' },
   { name: 'Jaipur', state: 'Rajasthan', img: 'https://images.unsplash.com/photo-1599661046289-e31897846e41?w=800&q=80', href: '/properties?city=Jaipur' },
   { name: 'Hyderabad', state: 'Telangana', img: 'https://images.unsplash.com/photo-1572445271230-a78b5944a659?w=800&q=80', href: '/properties?city=Hyderabad' },
   { name: 'Pune', state: 'Maharashtra', img: 'https://images.unsplash.com/photo-1567157577867-05ccb1388e66?w=800&q=80', href: '/properties?city=Pune' },
@@ -144,7 +144,7 @@ export default function HomePage() {
   const [mCity, setMCity] = useState('Bengaluru');
   const [mMax, setMMax] = useState('Under ₹25,000');
   // Stays form state
-  const [dest, setDest] = useState('Goa');
+  const [dest, setDest] = useState('North Goa');
   const [checkIn, setCheckIn] = useState('2026-12-24');
   const [checkOut, setCheckOut] = useState('2026-12-27');
   const [guests, setGuests] = useState(2);
@@ -359,7 +359,7 @@ export default function HomePage() {
                 <div className="grid gap-3 sm:grid-cols-[1.2fr_1fr_1fr_auto_auto]">
                   <div><label className={fieldLabel} htmlFor="hero-dest">Destination</label>
                     <select id="hero-dest" value={dest} onChange={(e) => setDest(e.target.value)} className={fieldInput}>
-                      {['Goa', 'Manali', 'Udaipur', 'Coorg', 'Mumbai', 'Alleppey', 'Jaisalmer', 'Darjeeling'].map((c) => <option key={c}>{c}</option>)}
+                      {['North Goa', 'Manali', 'Udaipur', 'Madikeri', 'Mumbai', 'Alappuzha', 'Jaisalmer', 'Darjeeling'].map((c) => <option key={c}>{c}</option>)}
                     </select></div>
                   <div><label className={fieldLabel} htmlFor="hero-in">Check-in</label>
                     <input id="hero-in" type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} className={fieldInput} /></div>
@@ -382,7 +382,7 @@ export default function HomePage() {
             {['Mumbai', 'Bengaluru', 'Pune'].map((c) => (
               <Link key={c} href={`/properties?city=${c}`} className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">{c}</Link>
             ))}
-            <Link href="/stays?city=Goa" className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">Goa</Link>
+            <Link href="/stays?city=North Goa" className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">North Goa</Link>
             <span className="ml-1 flex items-center gap-1.5 text-[12.5px] text-white/70">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" /><path d="m9 12 2 2 4-4" /></svg>
               {totalListings} live listings

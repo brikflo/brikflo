@@ -3,12 +3,14 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { PROPERTIES, CITIES, mergeLocalApproved, type ListingType } from '@/lib/data';
 import { PropertyCard } from '@/components/Cards';
+import PropertyMap from '@/components/PropertyMap';
 import { store } from '@/lib/store';
 import { getProperties, markMine, type ApiProperty } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
 
 const TYPES: ('All' | ListingType)[] = ['All', 'Buy', 'Rent', 'PG', 'Plot', 'Commercial'];
 const BUDGETS = ['All', 'Under 50L', '50L–1 Cr', 'Under 1 Cr', '1–2 Cr', 'Above 2 Cr'];
+const FACINGS = ['East', 'West', 'North', 'South', 'North-East', 'North-West', 'South-East', 'South-West'];
 const PAGE_SIZE = 12;
 
 export default function PropertiesPage() {
@@ -27,16 +29,39 @@ export default function PropertiesPage() {
     const f = sp.get('furnishing');
     if (f && ['Furnished', 'Semi-Furnished', 'Unfurnished'].includes(f)) setFurn(f);
     if (sp.get('rera') === '1') setReraOnly(true);
+    const mn = sp.get('minBudget');
+    if (mn && /^\d+$/.test(mn)) setMinBudgetLakh(String(Math.round(+mn / 100000)));
+    const mx = sp.get('maxBudget');
+    if (mx && /^\d+$/.test(mx)) setMaxBudgetLakh(String(Math.round(+mx / 100000)));
+    const ps = sp.get('postedSince');
+    if (ps && ['24h', '7d', '30d'].includes(ps)) setPostedSince(ps);
+    const s = sp.get('sort');
+    if (s && ['popular', 'low', 'high', 'newest', 'pricePerSqft'].includes(s)) setSort(s);
+    if (sp.get('newProjects') === '1') setNewProjects(true);
     setSavedSearches(store.getSavedSearches());
   }, []);
   const [bhk, setBhk] = useState('All');
   const [budget, setBudget] = useState('All');
+  const [minBudgetLakh, setMinBudgetLakh] = useState('');
+  const [maxBudgetLakh, setMaxBudgetLakh] = useState('');
+  const [minArea, setMinArea] = useState('');
+  const [maxArea, setMaxArea] = useState('');
+  const [minBaths, setMinBaths] = useState('Any');
+  const [amenities, setAmenities] = useState<string[]>([]);
+  const [possession, setPossession] = useState('All');
+  const [postedSince, setPostedSince] = useState('All');
+  const [facing, setFacing] = useState('All');
+  const [floor, setFloor] = useState('');
+  const [newProjects, setNewProjects] = useState(false);
   const [furn, setFurn] = useState('All');
   const [postedBy, setPostedBy] = useState('All');
   const [reraOnly, setReraOnly] = useState(false);
   const [sort, setSort] = useState('popular');
   const [type, setType] = useState<'All' | ListingType>('All');
+  const [locSugg, setLocSugg] = useState<{ locality: string; city: string; count: number }[]>([]);
+  const [showLocSugg, setShowLocSugg] = useState(false);
   const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [mapView, setMapView] = useState(false);
   const [savedSearches, setSavedSearches] = useState<{ label: string; href: string }[]>([]);
   const [savedMsg, setSavedMsg] = useState('');
   const [showFilters, setShowFilters] = useState(false);
@@ -55,12 +80,65 @@ export default function PropertiesPage() {
   }, []);
   const ALL = useMemo(() => (apiProps ? mergeLocalApproved(markMine(apiProps), myProps) : [...myProps, ...PROPERTIES]), [myProps, apiProps]);
 
+  // Amenity counts across the whole catalogue (not the filtered list), so
+  // ticking one box does not hide the counts of the others.
+  const amenityCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of ALL) for (const a of p.amenities || []) counts.set(a, (counts.get(a) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  }, [ALL]);
+
+  // Locality suggestions come from Brikflo's own approved listings only.
+  useEffect(() => {
+    if (q.trim().length < 2) { setLocSugg([]); return; }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      fetch(`/api/localities?q=${encodeURIComponent(q.trim())}`)
+        .then((r) => r.json())
+        .then((d) => { if (!cancelled) setLocSugg((d.items ?? []).slice(0, 6)); })
+        .catch(() => {});
+    }, 200);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [q]);
+
+  const clearAllFilters = () => {
+    setQ(''); setHomeCity(''); setType('All'); setBhk('All'); setBudget('All');
+    setMinBudgetLakh(''); setMaxBudgetLakh(''); setMinArea(''); setMaxArea('');
+    setMinBaths('Any'); setAmenities([]); setPossession('All'); setPostedSince('All');
+    setFacing('All'); setFloor(''); setNewProjects(false); setFurn('All');
+    setPostedBy('All'); setReraOnly(false);
+  };
+  const activeChips: { key: string; label: string; clear: () => void }[] = [
+    ...(q ? [{ key: 'q', label: `"${q}"`, clear: () => setQ('') }] : []),
+    ...(homeCity ? [{ key: 'city', label: homeCity, clear: () => setHomeCity('') }] : []),
+    ...(type !== 'All' ? [{ key: 'type', label: type, clear: () => setType('All') }] : []),
+    ...(bhk !== 'All' ? [{ key: 'bhk', label: `${bhk} BHK`, clear: () => setBhk('All') }] : []),
+    ...(budget !== 'All' ? [{ key: 'budget', label: budget, clear: () => setBudget('All') }] : []),
+    ...(minBudgetLakh ? [{ key: 'minB', label: `Min ₹${minBudgetLakh} L`, clear: () => setMinBudgetLakh('') }] : []),
+    ...(maxBudgetLakh ? [{ key: 'maxB', label: `Max ₹${maxBudgetLakh} L`, clear: () => setMaxBudgetLakh('') }] : []),
+    ...(minArea || maxArea ? [{ key: 'area', label: `${minArea || '…'}–${maxArea || '…'} sqft`, clear: () => { setMinArea(''); setMaxArea(''); } }] : []),
+    ...(minBaths !== 'Any' ? [{ key: 'baths', label: `${minBaths}+ baths`, clear: () => setMinBaths('Any') }] : []),
+    ...amenities.map((a) => ({ key: `am-${a}`, label: a, clear: () => setAmenities((l) => l.filter((x) => x !== a)) })),
+    ...(possession !== 'All' ? [{ key: 'poss', label: possession, clear: () => setPossession('All') }] : []),
+    ...(postedSince !== 'All' ? [{ key: 'ps', label: `Posted: ${postedSince === '24h' ? 'last 24 hours' : postedSince === '7d' ? 'last 7 days' : 'last 30 days'}`, clear: () => setPostedSince('All') }] : []),
+    ...(facing !== 'All' ? [{ key: 'facing', label: `${facing} facing`, clear: () => setFacing('All') }] : []),
+    ...(floor ? [{ key: 'floor', label: `Floor ${floor}`, clear: () => setFloor('') }] : []),
+    ...(furn !== 'All' ? [{ key: 'furn', label: furn, clear: () => setFurn('All') }] : []),
+    ...(postedBy !== 'All' ? [{ key: 'by', label: postedBy, clear: () => setPostedBy('All') }] : []),
+    ...(reraOnly ? [{ key: 'rera', label: 'RERA only', clear: () => setReraOnly(false) }] : []),
+    ...(newProjects ? [{ key: 'np', label: 'New projects', clear: () => setNewProjects(false) }] : []),
+  ];
+
   const list = useMemo(() => {
+    const minB = minBudgetLakh ? +minBudgetLakh * 100000 : null;
+    const maxB = maxBudgetLakh ? +maxBudgetLakh * 100000 : null;
+    const sinceMs = postedSince === '24h' ? 24 * 60 * 60 * 1000 : postedSince === '7d' ? 7 * 24 * 60 * 60 * 1000 : postedSince === '30d' ? 30 * 24 * 60 * 60 * 1000 : null;
     let out = ALL.filter((p) => {
       if (mounted && store.isHidden('property', p.id)) return false;
-      if (q && !`${p.title} ${p.city} ${p.locality}`.toLowerCase().includes(q.toLowerCase())) return false;
+      if (q && !`${p.title} ${p.city} ${p.locality} ${(p as ApiProperty).landmarks ?? ''}`.toLowerCase().includes(q.toLowerCase())) return false;
       if (homeCity && p.city !== homeCity) return false;
       if (type !== 'All' && p.listingType !== type) return false;
+      if (newProjects && !(p.postedBy === 'Builder' && p.rera)) return false;
       if (bhk !== 'All' && (bhk === '5+' ? p.bhk < 5 : p.bhk !== +bhk)) return false;
       if (furn !== 'All' && p.furnishing !== furn) return false;
       if (postedBy !== 'All' && p.postedBy !== postedBy) return false;
@@ -70,31 +148,52 @@ export default function PropertiesPage() {
       if (budget === 'Under 1 Cr' && p.price >= 10000000) return false;
       if (budget === '1–2 Cr' && (p.price < 10000000 || p.price > 20000000)) return false;
       if (budget === 'Above 2 Cr' && p.price <= 20000000) return false;
+      if (minB !== null && p.price < minB) return false;
+      if (maxB !== null && p.price > maxB) return false;
+      if (minArea && p.area < +minArea) return false;
+      if (maxArea && p.area > +maxArea) return false;
+      if (minBaths !== 'Any' && p.baths < +minBaths) return false;
+      if (amenities.length > 0 && !amenities.some((a) => (p.amenities || []).includes(a))) return false;
+      const ap = p as ApiProperty;
+      if (possession !== 'All' && ap.possessionStatus !== possession) return false;
+      if (sinceMs !== null) {
+        const created = (p as ApiProperty).createdAt ? Date.parse((p as ApiProperty).createdAt as string) : NaN;
+        if (Number.isNaN(created) || Date.now() - created > sinceMs) return false;
+      }
+      if (facing !== 'All' && ap.facing !== facing) return false;
+      if (floor !== '' && ap.floorNo !== +floor) return false;
       return true;
     });
     if (sort === 'low') out = [...out].sort((a, b) => a.price - b.price);
     if (sort === 'high') out = [...out].sort((a, b) => b.price - a.price);
     if (sort === 'popular') out = [...out].sort((a, b) => b.views - a.views);
+    if (sort === 'newest') out = [...out].sort((a, b) => Date.parse(((b as ApiProperty).createdAt as string) || '') - Date.parse(((a as ApiProperty).createdAt as string) || ''));
+    if (sort === 'pricePerSqft') out = [...out].sort((a, b) => (a.area > 0 ? a.price / a.area : Infinity) - (b.area > 0 ? b.price / b.area : Infinity));
     return out;
-  }, [q, homeCity, type, bhk, budget, furn, postedBy, reraOnly, sort, mounted, ALL]);
+  }, [q, homeCity, type, bhk, budget, minBudgetLakh, maxBudgetLakh, minArea, maxArea, minBaths, amenities, possession, postedSince, facing, floor, newProjects, furn, postedBy, reraOnly, sort, mounted, ALL]);
 
   // Back to page 1 whenever the filters change.
-  useEffect(() => { setPage(1); }, [q, homeCity, type, bhk, budget, furn, postedBy, reraOnly, sort]);
+  useEffect(() => { setPage(1); }, [q, homeCity, type, bhk, budget, minBudgetLakh, maxBudgetLakh, minArea, maxArea, minBaths, amenities, possession, postedSince, facing, floor, newProjects, furn, postedBy, reraOnly, sort]);
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pageSafe = Math.min(page, pageCount);
   const pageItems = list.slice((pageSafe - 1) * PAGE_SIZE, pageSafe * PAGE_SIZE);
 
   const sel = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25';
   const saveSearch = () => {
-    const parts = [type !== 'All' ? type : 'All types', homeCity || '', q ? `"${q}"` : '', bhk !== 'All' ? `${bhk} BHK` : '', budget !== 'All' ? budget : '', furn !== 'All' ? furn : '', reraOnly ? 'RERA only' : ''].filter(Boolean).join(' · ');
+    const parts = [type !== 'All' ? type : 'All types', homeCity || '', q ? `"${q}"` : '', bhk !== 'All' ? `${bhk} BHK` : '', budget !== 'All' ? budget : '', minBudgetLakh ? `min ₹${minBudgetLakh} L` : '', maxBudgetLakh ? `max ₹${maxBudgetLakh} L` : '', furn !== 'All' ? furn : '', reraOnly ? 'RERA only' : '', newProjects ? 'New projects' : '', postedSince !== 'All' ? `posted ${postedSince}` : ''].filter(Boolean).join(' · ');
     const sp = new URLSearchParams();
     if (type !== 'All') sp.set('type', type);
     if (q) sp.set('q', q);
     if (homeCity) sp.set('city', homeCity);
     if (budget !== 'All') sp.set('budget', budget);
+    if (minBudgetLakh) sp.set('minBudget', String(+minBudgetLakh * 100000));
+    if (maxBudgetLakh) sp.set('maxBudget', String(+maxBudgetLakh * 100000));
     if (bhk !== 'All') sp.set('bhk', bhk);
     if (furn !== 'All') sp.set('furnishing', furn);
     if (reraOnly) sp.set('rera', '1');
+    if (postedSince !== 'All') sp.set('postedSince', postedSince);
+    if (sort !== 'popular') sp.set('sort', sort);
+    if (newProjects) sp.set('newProjects', '1');
     const href = `/properties?${sp.toString()}`;
     store.addSavedSearch({ label: parts || 'All properties', href });
     setSavedSearches(store.getSavedSearches());
@@ -103,21 +202,82 @@ export default function PropertiesPage() {
 
   const filters = (
     <div className="space-y-4">
-      <div>
-        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-q">Search</label>
-        <input id="f-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search locality or city…" className={sel} />
+      <div className="relative">
+        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-q">Search locality or place</label>
+        <input id="f-q" value={q} onChange={(e) => { setQ(e.target.value); setShowLocSugg(true); }} onFocus={() => setShowLocSugg(true)} onBlur={() => setTimeout(() => setShowLocSugg(false), 150)} placeholder="Search locality or city…" className={sel} autoComplete="off" />
+        {showLocSugg && locSugg.length > 0 && (
+          <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-line bg-white shadow-lift">
+            {locSugg.map((s) => (
+              <li key={`${s.city}-${s.locality}`}>
+                <button type="button" onMouseDown={() => { setQ(s.locality); setHomeCity(s.city); setLocSugg([]); }} className="block w-full px-3 py-2 text-left text-sm hover:bg-surface2">
+                  <span className="font-semibold">{s.locality}</span> <span className="text-dim">· {s.city} ({s.count})</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-1 text-[11px] text-faint">Suggestions come from localities already listed on Brikflo.</p>
       </div>
       <div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-city">City</label>
         <select id="f-city" className={sel} value={homeCity} onChange={(e) => setHomeCity(e.target.value)}><option value="">All cities</option>{CITIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
       </div>
       <div>
+        <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim">Budget</span>
+        <div className="flex flex-wrap gap-1.5">
+          {BUDGETS.map((b) => (
+            <button key={b} type="button" onClick={() => setBudget(b)} aria-pressed={budget === b} className={`rounded-full px-2.5 py-1.5 text-xs font-bold ${budget === b ? 'bg-navy text-white' : 'bg-surface2 text-dim hover:bg-line'}`}>{b}</button>
+          ))}
+        </div>
+        <div className="mt-2 flex items-center gap-2">
+          <input type="number" min={0} value={minBudgetLakh} onChange={(e) => setMinBudgetLakh(e.target.value)} placeholder="Min ₹ L" aria-label="Minimum budget in lakh rupees" className={sel} />
+          <span className="text-dim">–</span>
+          <input type="number" min={0} value={maxBudgetLakh} onChange={(e) => setMaxBudgetLakh(e.target.value)} placeholder="Max ₹ L" aria-label="Maximum budget in lakh rupees" className={sel} />
+        </div>
+        <p className="mt-1 text-[11px] text-faint">Type a range in ₹ lakh (e.g. 60 – 90). Works together with a preset above.</p>
+      </div>
+      <div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-bhk">BHK</label>
         <select id="f-bhk" className={sel} value={bhk} onChange={(e) => setBhk(e.target.value)}><option>All</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select>
       </div>
       <div>
-        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-budget">Budget</label>
-        <select id="f-budget" className={sel} value={budget} onChange={(e) => setBudget(e.target.value)}>{BUDGETS.map((b) => <option key={b}>{b}</option>)}</select>
+        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-baths">Baths</label>
+        <select id="f-baths" className={sel} value={minBaths} onChange={(e) => setMinBaths(e.target.value)}><option>Any</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
+      </div>
+      <div>
+        <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim">Area (sq.ft.)</span>
+        <div className="flex items-center gap-2">
+          <input type="number" min={0} value={minArea} onChange={(e) => setMinArea(e.target.value)} placeholder="Min" aria-label="Minimum area in sq ft" className={sel} />
+          <span className="text-dim">–</span>
+          <input type="number" min={0} value={maxArea} onChange={(e) => setMaxArea(e.target.value)} placeholder="Max" aria-label="Maximum area in sq ft" className={sel} />
+        </div>
+      </div>
+      <div>
+        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-poss">Possession</label>
+        <select id="f-poss" className={sel} value={possession} onChange={(e) => setPossession(e.target.value)}><option>All</option><option>Ready to move</option><option>Under construction</option></select>
+      </div>
+      <div>
+        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-ps">Posted</label>
+        <select id="f-ps" className={sel} value={postedSince} onChange={(e) => setPostedSince(e.target.value)}><option value="All">Any time</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option></select>
+      </div>
+      <div>
+        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-facing">Facing</label>
+        <select id="f-facing" className={sel} value={facing} onChange={(e) => setFacing(e.target.value)}><option>All</option>{FACINGS.map((f) => <option key={f}>{f}</option>)}</select>
+      </div>
+      <div>
+        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-floor">Floor</label>
+        <input id="f-floor" type="number" min={0} value={floor} onChange={(e) => setFloor(e.target.value)} placeholder="e.g. 3" className={sel} />
+      </div>
+      <div>
+        <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim">Amenities (any of these)</span>
+        <div className="space-y-1.5">
+          {amenityCounts.map(([a, n]) => (
+            <label key={a} className="flex cursor-pointer items-center gap-2 text-sm font-medium text-text">
+              <input type="checkbox" checked={amenities.includes(a)} onChange={() => setAmenities((l) => (l.includes(a) ? l.filter((x) => x !== a) : [...l, a]))} className="h-4 w-4 accent-[#D92323]" />
+              {a} <span className="text-xs text-faint">({n})</span>
+            </label>
+          ))}
+        </div>
       </div>
       <div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-furn">Furnishing</label>
@@ -128,10 +288,14 @@ export default function PropertiesPage() {
         <select id="f-by" className={sel} value={postedBy} onChange={(e) => setPostedBy(e.target.value)}><option>All</option><option>Owner</option><option>Agent</option><option>Builder</option></select>
       </div>
       <label className="flex items-center gap-2 text-sm font-medium text-text"><input type="checkbox" checked={reraOnly} onChange={(e) => setReraOnly(e.target.checked)} className="h-4 w-4 accent-[#D92323]" /> RERA only</label>
+      <label className="flex items-center gap-2 text-sm font-medium text-text"><input type="checkbox" checked={newProjects} onChange={(e) => setNewProjects(e.target.checked)} className="h-4 w-4 accent-[#D92323]" /> New projects — builder-posted &amp; RERA</label>
       <div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-sort">Sort by</label>
-        <select id="f-sort" className={sel} value={sort} onChange={(e) => setSort(e.target.value)}><option value="popular">Most viewed</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option></select>
+        <select id="f-sort" className={sel} value={sort} onChange={(e) => setSort(e.target.value)}><option value="popular">Most viewed</option><option value="newest">Newest first</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="pricePerSqft">₹/sq.ft: low to high</option></select>
       </div>
+      {activeChips.length > 0 && (
+        <button onClick={clearAllFilters} className="w-full rounded-xl border border-line px-3 py-2.5 text-sm font-bold text-text hover:border-coral hover:text-coral">Clear all filters ({activeChips.length})</button>
+      )}
       <button onClick={saveSearch} className="w-full rounded-xl border border-line px-3 py-2.5 text-sm font-bold text-text hover:border-coral hover:text-coral">🔔 Save this search</button>
       {savedMsg && <p className="rounded-xl bg-green-50 p-3 text-sm text-green-800">{savedMsg}</p>}
     </div>
@@ -155,12 +319,21 @@ export default function PropertiesPage() {
         <p className="text-[15px] text-dim">Buy, rent, PG, plots and commercial — across India.{homeCity ? ` Showing results for ${homeCity}.` : ''}</p>
         <Link href="/properties/post" className="bf-btn-3d rounded-xl px-4 py-2.5 text-sm font-bold text-white">+ Post a property — FREE</Link>
       </div>
+      <p className="mt-3 text-sm text-dim">
+        <Link href="/tools" className="font-semibold text-coral hover:underline">Calculators: EMI, eligibility, stamp duty &amp; more →</Link>
+        {' · '}
+        <Link href="/guides" className="font-semibold text-coral hover:underline">Buyer &amp; renter guides →</Link>
+        {' · '}
+        <Link href="/localities" className="font-semibold text-coral hover:underline">Explore localities →</Link>
+      </p>
 
       <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Listing type">
         {TYPES.map((t) => (
           <button key={t} onClick={() => setType(t)} aria-pressed={type === t} className={`rounded-full px-3.5 py-2 text-[13px] font-bold ${type === t ? 'bg-navy text-white' : 'bg-white text-dim hover:bg-surface2'}`}>{t === 'All' ? 'All types' : t}</button>
         ))}
+        <button onClick={() => setNewProjects((v) => !v)} aria-pressed={newProjects} title="Builder-posted listings that are RERA registered" className={`rounded-full px-3.5 py-2 text-[13px] font-bold ${newProjects ? 'bg-coral text-white' : 'bg-white text-dim hover:bg-surface2'}`}>New projects</button>
       </div>
+      {newProjects && <p className="mt-2 text-xs text-faint">New projects = listings posted by a builder and marked RERA registered. Only Brikflo&apos;s own builder posts — not a project catalogue.</p>}
 
       <div className="mt-6 flex flex-col gap-5 lg:flex-row">
         <button onClick={() => setShowFilters((v) => !v)} className="rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-bold text-text lg:hidden" aria-expanded={showFilters}>
@@ -174,8 +347,13 @@ export default function PropertiesPage() {
               {(['grid', 'list'] as const).map((v) => (
                 <button key={v} onClick={() => setView(v)} aria-pressed={view === v} className={`px-3.5 py-2 font-bold capitalize ${view === v ? 'bg-navy text-white first:rounded-l-xl last:rounded-r-xl' : 'text-dim hover:text-text'}`}>{v}</button>
               ))}
+              <button onClick={() => setMapView((v) => !v)} aria-pressed={mapView} className={`rounded-r-xl px-3.5 py-2 font-bold ${mapView ? 'bg-navy text-white' : 'text-dim hover:text-text'}`}>Map</button>
             </div>
           </div>
+
+          {mapView && (
+            <div className="mt-4"><PropertyMap items={list} /></div>
+          )}
 
           {savedSearches.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
@@ -183,6 +361,17 @@ export default function PropertiesPage() {
               {savedSearches.map((s) => (
                 <a key={s.href} href={s.href} className="rounded-full bg-coral/10 px-3 py-1 font-medium text-coral hover:underline">{s.label}</a>
               ))}
+            </div>
+          )}
+
+          {activeChips.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Active filters">
+              {activeChips.map((c) => (
+                <button key={c.key} onClick={c.clear} title={`Remove filter: ${c.label}`} className="rounded-full bg-navy px-3 py-1 text-xs font-bold text-white hover:bg-coral">
+                  {c.label} ✕
+                </button>
+              ))}
+              <button onClick={clearAllFilters} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-dim hover:text-coral">Clear all</button>
             </div>
           )}
 

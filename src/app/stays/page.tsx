@@ -44,6 +44,8 @@ export default function StaysPage() {
   }, []);
   const [type, setType] = useState('All');
   const [maxPrice, setMaxPrice] = useState(20000);
+  const [minPrice, setMinPrice] = useState(0);
+  const [stayAmenities, setStayAmenities] = useState<string[]>([]);
   const [sort, setSort] = useState('popular');
   const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
   const [apiStays, setApiStays] = useState<ApiStay[] | null>(null);
@@ -61,7 +63,23 @@ export default function StaysPage() {
     getStays('?limit=200').then((items) => { if (!cancelled) setApiStays(items); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
-  const all = useMemo(() => (apiStays ? mergeLocalApproved(markMine(apiStays), myStays) : [...myStays, ...STAYS]), [myStays, apiStays]);
+  const all = useMemo(() => {
+    if (!apiStays) return [...myStays, ...STAYS];
+    const merged = mergeLocalApproved(markMine(apiStays), myStays);
+    // The API row is the source of truth for rating/reviews: a local mirror
+    // must never override them, or a brand-new unreviewed stay would show
+    // the mirror's stale rating (a fabricated ★5) instead of 0 / "New".
+    const apiById = new Map(apiStays.map((s) => [s.id, s]));
+    return merged.map((s) => {
+      const api = apiById.get(s.id);
+      return api ? { ...s, rating: api.rating, reviews: api.reviews } : s;
+    });
+  }, [myStays, apiStays]);
+  const stayAmenityCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of all) for (const a of s.amenities || []) counts.set(a, (counts.get(a) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  }, [all]);
   const list = useMemo(() => {
     let out = all.filter((s) => {
       if (mounted && store.isHidden('stay', s.id)) return false;
@@ -70,6 +88,8 @@ export default function StaysPage() {
       if (homeCity && s.city !== homeCity) return false;
       if (type !== 'All' && s.type !== type) return false;
       if (s.price > maxPrice) return false;
+      if (s.price < minPrice) return false;
+      if (stayAmenities.length > 0 && !stayAmenities.some((a) => (s.amenities || []).includes(a))) return false;
       return true;
     });
     if (sort === 'low') out = [...out].sort((a, b) => a.price - b.price);
@@ -77,10 +97,10 @@ export default function StaysPage() {
     if (sort === 'reviewed') out = [...out].sort((a, b) => b.reviews - a.reviews);
     if (sort === 'popular') out = [...out].sort((a, b) => b.rating - a.rating || b.reviews - a.reviews);
     return out;
-  }, [q, homeCity, type, maxPrice, sort, mounted, all]);
+  }, [q, homeCity, type, maxPrice, minPrice, stayAmenities, sort, mounted, all]);
 
   // Back to page 1 whenever the filters change.
-  useEffect(() => { setPage(1); }, [q, homeCity, type, maxPrice, sort]);
+  useEffect(() => { setPage(1); }, [q, homeCity, type, maxPrice, minPrice, stayAmenities, sort]);
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pageSafe = Math.min(page, pageCount);
   const pageItems = list.slice((pageSafe - 1) * PAGE_SIZE, pageSafe * PAGE_SIZE);
@@ -135,6 +155,17 @@ export default function StaysPage() {
         <label className="flex items-center gap-2 text-sm font-medium text-text">Max ₹{maxPrice.toLocaleString('en-IN')}/night
           <input type="range" min={3000} max={20000} step={500} value={maxPrice} onChange={(e) => setMaxPrice(+e.target.value)} className="accent-[#D92323]" aria-label="Maximum price per night" />
         </label>
+        <input type="number" min={0} value={minPrice || ''} onChange={(e) => setMinPrice(Math.max(0, +e.target.value || 0))} placeholder="Min ₹/night" aria-label="Minimum price per night" className="w-32 rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" />
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-dim">Amenities (any):</span>
+        {stayAmenityCounts.map(([a, n]) => (
+          <label key={a} className="flex cursor-pointer items-center gap-1.5 text-sm font-medium text-text">
+            <input type="checkbox" checked={stayAmenities.includes(a)} onChange={() => setStayAmenities((l) => (l.includes(a) ? l.filter((x) => x !== a) : [...l, a]))} className="h-4 w-4 accent-[#D92323]" />
+            {a} <span className="text-xs text-faint">({n})</span>
+          </label>
+        ))}
       </div>
 
       <div className="mt-4 flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-white p-4">

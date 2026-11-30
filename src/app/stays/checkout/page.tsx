@@ -63,7 +63,15 @@ function CheckoutInner() {
   const [payMethod, setPayMethod] = useState('UPI');
   const [done, setDone] = useState(false);
   const [offlineNote, setOfflineNote] = useState('');
-  const [code, setCode] = useState(() => 'BF-ST-' + Math.floor(1000 + Math.random() * 9000));
+  // The booking code is minted SERVER-side (BF-ST-XXXXXX) — the client
+  // never invents one. `code` below only holds the server-returned code
+  // (or an offline fallback) for the confirmation screen.
+  const [code, setCode] = useState('');
+  // Server-returned nights/total for the confirmation screen: the server
+  // derives nights from the dates and recomputes the total, so the
+  // confirmation must show those, not the client-computed ones.
+  const [doneNights, setDoneNights] = useState<number | null>(null);
+  const [doneTotal, setDoneTotal] = useState<number | null>(null);
   const [guestName, setGuestName] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
@@ -105,7 +113,9 @@ function CheckoutInner() {
     try {
       const res = await submitBooking(payload);
       if (res.offline) setOfflineNote('Saved on this device (offline) — it will sync when the connection returns.');
-      if (res.code !== code) setCode(res.code);
+      setCode(res.code);
+      setDoneNights(res.nights);
+      setDoneTotal(res.total);
       setDone(true);
     } catch (err) {
       if (err instanceof ApiError) setFormError(`${err.message} Nothing was charged.`);
@@ -138,9 +148,9 @@ function CheckoutInner() {
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <p className="text-5xl">✅</p>
         <h1 className="mt-4 text-3xl font-bold">Booking confirmed</h1>
-        <p className="mt-2 text-dim">Your stay at <strong>{stay.name}</strong>, {stay.city} is confirmed for {nights} nights, {guests} guests.</p>
+        <p className="mt-2 text-dim">Your stay at <strong>{stay.name}</strong>, {stay.city} is confirmed for {doneNights ?? nights} nights, {guests} guests.</p>
         <p className="mt-4 inline-block rounded-xl bg-coral/10 px-5 py-3 font-bold text-brand">Booking code: {code}</p>
-        <p className="mt-3 text-sm text-faint">Total paid (demo): {inr(total)} via {payMethod}. A confirmation has been added to your dashboard.{offlineNote ? ` ${offlineNote}` : ''}</p>
+        <p className="mt-3 text-sm text-faint">Total paid (demo): {inr(doneTotal ?? total)} via {payMethod}. A confirmation has been added to your dashboard.{offlineNote ? ` ${offlineNote}` : ''}</p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/dashboard/user" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">View my bookings</Link>
           <Link href="/stays" className="rounded-full border border-line px-5 py-2.5 font-semibold">Book another stay</Link>
@@ -159,9 +169,10 @@ function CheckoutInner() {
             <p className="mt-2"><strong>{stay.name}</strong> — {roomName}</p>
             <p className="text-sm text-dim">{stay.area}, {stay.city}</p>
             <div className="mt-4 flex gap-4">
-              <label className="text-sm">Nights <input type="number" min={1} max={30} value={nights} onChange={(e) => setNights(clamp(+e.target.value, 1, 30))} className="ml-1 w-16 rounded border border-line px-2 py-1" /></label>
+              <label className="text-sm">Nights <input type="number" min={1} max={30} value={nights} disabled={tripNights !== null} title={tripNights !== null ? 'Nights are set by your check-in / check-out dates' : undefined} onChange={(e) => setNights(clamp(+e.target.value, 1, 30))} className="ml-1 w-16 rounded border border-line px-2 py-1 disabled:opacity-50" /></label>
               <label className="text-sm">Guests (max {maxGuests} for this room) <input type="number" min={1} max={maxGuests} value={guests} onChange={(e) => setGuests(clamp(+e.target.value, 1, maxGuests))} className="ml-1 w-16 rounded border border-line px-2 py-1" /></label>
             </div>
+            {tripNights !== null && <p className="mt-2 text-xs text-dim">Nights are set by your check-in / check-out dates — change the dates to change the stay length.</p>}
           </div>
           <div className="bf-card rounded-2xl p-5">
             <h2 className="font-semibold">Guest details</h2>

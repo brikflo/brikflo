@@ -1,9 +1,12 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
-import { CITIES, priceLabel, type ListingType } from '@/lib/data';
+import { priceLabel, type ListingType } from '@/lib/data';
+import { citiesByState, isValidPincode, listStates, localitiesByCity, OTHER_LOCALITY, stateForCity } from '@/lib/locations';
+import type { DetectedLocation } from '@/lib/geolocate';
+import UseMyLocationButton from '@/components/UseMyLocationButton';
 import type { MyProperty } from '@/lib/store';
-import { publishProperty } from '@/lib/api';
+import { ApiError, publishProperty } from '@/lib/api';
 
 const TYPE_IMG: Record<string, string> = {
   Apartment: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800&q=80',
@@ -30,9 +33,14 @@ const DEFAULT_AMENITIES: Record<string, string[]> = {
 export default function PostPropertyPage() {
   const [title, setTitle] = useState('');
   const [listingType, setListingType] = useState<ListingType>('Buy');
+  const [stateName, setStateName] = useState('Maharashtra');
   const [city, setCity] = useState('Mumbai');
   const [cityOther, setCityOther] = useState('');
   const [locality, setLocality] = useState('');
+  const [localityOther, setLocalityOther] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [detectedAt, setDetectedAt] = useState<{ city: string; locality: string; lat: number; lng: number } | null>(null);
+  const [locNote, setLocNote] = useState('');
   const [type, setType] = useState('Apartment');
   const [bhk, setBhk] = useState(2);
   const [baths, setBaths] = useState(2);
@@ -42,6 +50,23 @@ export default function PostPropertyPage() {
   const [desc, setDesc] = useState('');
   const [postedBy, setPostedBy] = useState<'Owner' | 'Agent' | 'Builder'>('Owner');
   const [rera, setRera] = useState(false);
+  // Round 4 wave 2 — all optional; blank stays blank (shown as "Not specified").
+  const [deposit, setDeposit] = useState('');
+  const [maintenance, setMaintenance] = useState('');
+  const [brokerage, setBrokerage] = useState('');
+  const [availability, setAvailability] = useState('');
+  const [possessionStatus, setPossessionStatus] = useState<'Ready to move' | 'Under construction' | ''>('');
+  const [possessionDate, setPossessionDate] = useState('');
+  const [floorNo, setFloorNo] = useState('');
+  const [facing, setFacing] = useState('');
+  const [ageYears, setAgeYears] = useState('');
+  const [pgOccupancy, setPgOccupancy] = useState('');
+  const [pgFood, setPgFood] = useState(false);
+  const [pgGender, setPgGender] = useState<'Boys' | 'Girls' | 'Co-ed' | ''>('');
+  const [commercialSeats, setCommercialSeats] = useState('');
+  const [commercialPreleased, setCommercialPreleased] = useState(false);
+  const [commercialParking, setCommercialParking] = useState('');
+  const [landmarks, setLandmarks] = useState('');
   const [amenities, setAmenities] = useState<string[]>(['Parking', 'Power Backup']);
   const [photoData, setPhotoData] = useState('');
   const [photoError, setPhotoError] = useState('');
@@ -52,6 +77,34 @@ export default function PostPropertyPage() {
   const noBhk = listingType === 'Plot' || listingType === 'Commercial';
   const noBaths = listingType === 'Plot';
   const effectiveCity = city === 'Other' ? cityOther.trim() : city;
+  const stateCities = citiesByState(stateName);
+  const cityLocalities = city === 'Other' ? [] : localitiesByCity(city);
+  const effectiveLocality = locality === OTHER_LOCALITY ? localityOther.trim() : locality.trim();
+
+  const onStateChange = (next: string) => {
+    setStateName(next);
+    const cs = citiesByState(next);
+    if (!cs.includes(city)) { setCity(cs[0] ?? 'Other'); setLocality(''); setLocalityOther(''); }
+  };
+  const onCityChange = (next: string) => { setCity(next); setLocality(''); setLocalityOther(''); };
+
+  // Fill State → City → Locality (+ PIN) from the device location. A city
+  // the lookup cannot match stays as typed "Other" — accepted with no map
+  // pin, never a wrong one.
+  const onDetected = (d: DetectedLocation) => {
+    const nextCity = d.city ?? null;
+    if (nextCity) { setStateName(stateForCity(nextCity) ?? stateName); setCity(nextCity); }
+    else if (d.cityName) { if (d.state) setStateName(d.state); setCity('Other'); setCityOther(d.cityName); }
+    const locs = nextCity ? localitiesByCity(nextCity) : [];
+    if (d.locality && locs.includes(d.locality)) { setLocality(d.locality); setLocalityOther(''); }
+    else if (d.localityName) {
+      if (locs.length > 0) { setLocality(OTHER_LOCALITY); setLocalityOther(d.localityName); }
+      else { setLocality(d.localityName); setLocalityOther(''); }
+    } else { setLocality(''); setLocalityOther(''); }
+    if (d.pincode) setPincode(d.pincode);
+    if (d.lat !== undefined && d.lng !== undefined && d.city && d.locality) setDetectedAt({ city: d.city, locality: d.locality, lat: d.lat, lng: d.lng }); else setDetectedAt(null);
+    setLocNote('Location filled from your device — please check the state, city and locality before publishing.');
+  };
 
   const onTypeChange = (next: string) => {
     setType(next);
@@ -71,23 +124,88 @@ export default function PostPropertyPage() {
     reader.readAsDataURL(f);
   };
 
+  // Gallery: up to 6 extra photos (same ≤1MB rule as the main photo).
+  const [gallery, setGallery] = useState<string[]>([]);
+  const [galleryError, setGalleryError] = useState('');
+  const onGallery = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const remaining = 6 - gallery.length;
+    if (remaining <= 0) { setGalleryError('Up to 6 gallery photos.'); return; }
+    const picked = [...files].slice(0, remaining);
+    const bad = picked.find((f) => !f.type.startsWith('image/') || f.size > 1024 * 1024);
+    if (bad) { setGalleryError('Each gallery photo must be an image under 1 MB.'); return; }
+    setGalleryError('');
+    let done = 0;
+    const results: string[] = [];
+    picked.forEach((f) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        results.push(String(reader.result || ''));
+        done += 1;
+        if (done === picked.length) setGallery((g) => [...g, ...results].slice(0, 6));
+      };
+      reader.readAsDataURL(f);
+    });
+  };
+
+  // Floor plan: the poster's own plan image only (never a copied brochure).
+  const [floorPlanData, setFloorPlanData] = useState('');
+  const [floorPlanError, setFloorPlanError] = useState('');
+  const onFloorPlan = (files: FileList | null) => {
+    const f = files && files[0];
+    if (!f) return;
+    if (!f.type.startsWith('image/')) { setFloorPlanError('Please choose an image file.'); return; }
+    if (f.size > 1024 * 1024) { setFloorPlanError('Floor plan must be under 1 MB.'); setFloorPlanData(''); return; }
+    setFloorPlanError('');
+    const reader = new FileReader();
+    reader.onload = () => setFloorPlanData(String(reader.result || ''));
+    reader.readAsDataURL(f);
+  };
+
   const publish = async () => {
     if (!title.trim()) { setError('Please add a title.'); return; }
-    if (!locality.trim()) { setError('Please add a locality.'); return; }
+    if (!effectiveLocality) { setError('Please pick a locality (or choose “Other locality” and type one).'); return; }
     if (!effectiveCity) { setError('Please pick a city (or type one under “Other”).'); return; }
+    if (pincode.trim() && !isValidPincode(pincode.trim())) { setError('PIN code must be 6 digits (or leave it blank).'); return; }
     if (!(+price > 0)) { setError('Please add a price above ₹0.'); return; }
     if (!(+area > 0)) { setError('Please add the area in sq.ft.'); return; }
     // No fake rating: user-posted listings stay unrated until reviewed.
     // No BHK for Plot/Commercial, no baths for Plot (left 0, not defaulted).
-    const p: MyProperty = {
-      id: `up-${Date.now()}`, title: title.trim(), city: effectiveCity, locality: locality.trim(), price: +price,
+    const p = {
+      id: `up-${Date.now()}`, title: title.trim(), city: effectiveCity, locality: effectiveLocality, price: +price,
       priceLabel: priceLabel(+price, listingType), bhk: noBhk ? 0 : bhk, baths: noBaths ? 0 : baths, area: +area, type,
-      furnishing, postedBy, rera,
+      furnishing, postedBy, rera, state: stateName, pincode: pincode.trim() || undefined,
+      lat: detectedAt && detectedAt.city === effectiveCity && detectedAt.locality === effectiveLocality ? detectedAt.lat : null,
+      lng: detectedAt && detectedAt.city === effectiveCity && detectedAt.locality === effectiveLocality ? detectedAt.lng : null,
       img: photoData || TYPE_IMG[type] || TYPE_IMG.Apartment,
       amenities, desc: desc.trim() || 'Posted on Brikflo.',
-      views: 1, listingType, mine: true,
+      views: 1, listingType, mine: true as const,
+      deposit: deposit ? +deposit : null,
+      maintenanceMonthly: maintenance ? +maintenance : null,
+      brokerage: brokerage.trim() || null,
+      availability: availability.trim() || null,
+      possessionStatus: possessionStatus || null,
+      possessionDate: possessionDate || null,
+      floorNo: floorNo !== '' ? +floorNo : null,
+      facing: facing || null,
+      ageYears: ageYears ? +ageYears : null,
+      pgOccupancy: listingType === 'PG' ? pgOccupancy.trim() || null : null,
+      pgFood: listingType === 'PG' ? pgFood : null,
+      pgGender: listingType === 'PG' ? pgGender || null : null,
+      commercialSeats: listingType === 'Commercial' && commercialSeats ? +commercialSeats : null,
+      commercialPreleased: listingType === 'Commercial' ? commercialPreleased : null,
+      commercialParking: listingType === 'Commercial' ? commercialParking.trim() || null : null,
+      landmarks: landmarks.trim() || null,
+      images: gallery,
+      floorPlan: floorPlanData || null,
     };
-    await publishProperty(p);
+    try {
+      await publishProperty(p);
+    } catch (err) {
+      // A server rejection must be shown, never swallowed as a success.
+      setError(err instanceof ApiError ? err.message : 'Could not publish your property. Please try again.');
+      return;
+    }
     setDone(true);
   };
 
@@ -99,7 +217,7 @@ export default function PostPropertyPage() {
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <p className="text-5xl">🎉</p>
         <h1 className="mt-4 text-3xl font-bold">Your property is submitted for review</h1>
-        <p className="mt-2 text-dim">{title} — {locality}, {effectiveCity} for {priceLabel(+price, listingType)}. Our team reviews new listings before they go live — it will appear in Properties once approved.</p>
+        <p className="mt-2 text-dim">{title} — {effectiveLocality}, {effectiveCity} for {priceLabel(+price, listingType)}. Our team reviews new listings before they go live — it will appear in Properties once approved.</p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/properties" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse properties</Link>
           <Link href="/dashboard/user" className="rounded-full border border-line px-5 py-2.5 font-semibold">My dashboard</Link>
@@ -125,14 +243,46 @@ export default function PostPropertyPage() {
             </select></div>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div><label className={label} htmlFor="pp-state">State</label>
+            <select id="pp-state" value={stateName} onChange={(e) => onStateChange(e.target.value)} className={input}>
+              {listStates().map((s) => <option key={s}>{s}</option>)}
+            </select></div>
           <div><label className={label} htmlFor="pp-city">City</label>
-            <select id="pp-city" value={city} onChange={(e) => setCity(e.target.value)} className={input}>
-              {CITIES.map((c) => <option key={c}>{c}</option>)}
+            <select id="pp-city" value={city} onChange={(e) => onCityChange(e.target.value)} className={input}>
+              {stateCities.map((c) => <option key={c}>{c}</option>)}
               <option>Other</option>
             </select>
-            {city === 'Other' && <input id="pp-city-other" required value={cityOther} onChange={(e) => setCityOther(e.target.value)} placeholder="Type your city" className={`${input} mt-2`} />}
+            {city === 'Other' && (
+              <>
+                <input id="pp-city-other" required value={cityOther} onChange={(e) => setCityOther(e.target.value)} placeholder="Type your city" className={`${input} mt-2`} />
+                <p className="mt-1 text-xs text-dim">This city isn&apos;t in our list yet, so the listing will show without a map pin — never a pin in the wrong place.</p>
+              </>
+            )}
           </div>
-          <div><label className={label} htmlFor="pp-locality">Locality</label><input id="pp-locality" required value={locality} onChange={(e) => setLocality(e.target.value)} placeholder="e.g. Andheri West" className={input} /></div>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div><label className={label} htmlFor="pp-locality">Locality</label>
+            {cityLocalities.length > 0 ? (
+              <>
+                <select id="pp-locality" required value={locality} onChange={(e) => setLocality(e.target.value)} className={input}>
+                  <option value="">Pick a locality</option>
+                  {cityLocalities.map((l) => <option key={l} value={l}>{l}</option>)}
+                  <option value={OTHER_LOCALITY}>Other locality…</option>
+                </select>
+                {locality === OTHER_LOCALITY && <input id="pp-locality-other" required value={localityOther} onChange={(e) => setLocalityOther(e.target.value)} placeholder="Type your locality" className={`${input} mt-2`} />}
+              </>
+            ) : (
+              <input id="pp-locality" required value={locality} onChange={(e) => setLocality(e.target.value)} placeholder="e.g. Andheri West" className={input} />
+            )}
+          </div>
+          <div><label className={label} htmlFor="pp-pincode">PIN code (optional)</label>
+            <input id="pp-pincode" inputMode="numeric" maxLength={6} value={pincode} onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="e.g. 400053" className={input} />
+            <p className="mt-1 text-xs text-faint">6-digit Indian PIN code, if you know it.</p>
+          </div>
+        </div>
+        <div>
+          <UseMyLocationButton onDetected={onDetected} />
+          {locNote && <p className="mt-1 text-xs text-dim">{locNote}</p>}
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {!noBhk && <div><label className={label} htmlFor="pp-bhk">BHK</label><input id="pp-bhk" type="number" min={0} max={10} value={bhk} onChange={(e) => setBhk(Math.max(0, +e.target.value || 0))} className={input} /></div>}
@@ -156,6 +306,62 @@ export default function PostPropertyPage() {
             RERA registered project
           </label>
         </div>
+        <div className="rounded-2xl border border-line p-4">
+          <h2 className="text-sm font-bold">Price &amp; terms <span className="font-normal text-faint">(optional)</span></h2>
+          <p className="mt-0.5 text-xs text-faint">Only what applies — leave anything blank and it shows as “Not specified”.</p>
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div><label className={label} htmlFor="pp-deposit">Deposit (₹)</label><input id="pp-deposit" type="number" min={0} value={deposit} onChange={(e) => setDeposit(e.target.value)} placeholder="e.g. 64000" className={input} /></div>
+            <div><label className={label} htmlFor="pp-maint">Monthly maintenance (₹)</label><input id="pp-maint" type="number" min={0} value={maintenance} onChange={(e) => setMaintenance(e.target.value)} placeholder="e.g. 3500" className={input} /></div>
+            <div><label className={label} htmlFor="pp-brokerage">Brokerage</label><input id="pp-brokerage" value={brokerage} onChange={(e) => setBrokerage(e.target.value)} placeholder="e.g. No brokerage / 1 month rent" className={input} /></div>
+            <div><label className={label} htmlFor="pp-avail">Availability</label><input id="pp-avail" value={availability} onChange={(e) => setAvailability(e.target.value)} placeholder="e.g. Immediately / From Jan 2027" className={input} /></div>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-line p-4">
+          <h2 className="text-sm font-bold">Possession &amp; details <span className="font-normal text-faint">(optional)</span></h2>
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div><label className={label} htmlFor="pp-poss">Possession status</label>
+              <select id="pp-poss" value={possessionStatus} onChange={(e) => setPossessionStatus(e.target.value as typeof possessionStatus)} className={input}>
+                <option value="">Not specified</option><option>Ready to move</option><option>Under construction</option>
+              </select></div>
+            <div><label className={label} htmlFor="pp-possdate">Possession date</label><input id="pp-possdate" type="date" value={possessionDate} onChange={(e) => setPossessionDate(e.target.value)} className={input} /></div>
+            <div><label className={label} htmlFor="pp-floor">Floor</label><input id="pp-floor" type="number" min={0} max={200} value={floorNo} onChange={(e) => setFloorNo(e.target.value)} placeholder="e.g. 3" className={input} /></div>
+            <div><label className={label} htmlFor="pp-facing">Facing</label>
+              <select id="pp-facing" value={facing} onChange={(e) => setFacing(e.target.value)} className={input}>
+                <option value="">Not specified</option><option>East</option><option>West</option><option>North</option><option>South</option><option>North-East</option><option>North-West</option><option>South-East</option><option>South-West</option>
+              </select></div>
+            <div><label className={label} htmlFor="pp-age">Property age (years)</label><input id="pp-age" type="number" min={0} max={200} value={ageYears} onChange={(e) => setAgeYears(e.target.value)} placeholder="e.g. 5" className={input} /></div>
+          </div>
+        </div>
+        {listingType === 'PG' && (
+          <div className="rounded-2xl border border-line p-4">
+            <h2 className="text-sm font-bold">PG details <span className="font-normal text-faint">(optional)</span></h2>
+            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div><label className={label} htmlFor="pp-pgocc">Occupancy</label><input id="pp-pgocc" value={pgOccupancy} onChange={(e) => setPgOccupancy(e.target.value)} placeholder="e.g. Single / Double sharing" className={input} /></div>
+              <div><label className={label} htmlFor="pp-pggender">For</label>
+                <select id="pp-pggender" value={pgGender} onChange={(e) => setPgGender(e.target.value as typeof pgGender)} className={input}>
+                  <option value="">Not specified</option><option>Boys</option><option>Girls</option><option>Co-ed</option>
+                </select></div>
+              <label htmlFor="pp-pgfood" className="flex cursor-pointer items-end gap-2 pb-2 text-sm font-medium">
+                <input id="pp-pgfood" type="checkbox" checked={pgFood} onChange={(e) => setPgFood(e.target.checked)} className="h-4 w-4 accent-[#D92323]" />
+                Food included
+              </label>
+            </div>
+          </div>
+        )}
+        {listingType === 'Commercial' && (
+          <div className="rounded-2xl border border-line p-4">
+            <h2 className="text-sm font-bold">Commercial details <span className="font-normal text-faint">(optional)</span></h2>
+            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div><label className={label} htmlFor="pp-seats">Workstations / seats</label><input id="pp-seats" type="number" min={0} value={commercialSeats} onChange={(e) => setCommercialSeats(e.target.value)} placeholder="e.g. 60" className={input} /></div>
+              <div><label className={label} htmlFor="pp-park">Parking</label><input id="pp-park" value={commercialParking} onChange={(e) => setCommercialParking(e.target.value)} placeholder="e.g. 10 covered bays" className={input} /></div>
+              <label htmlFor="pp-preleased" className="flex cursor-pointer items-end gap-2 pb-2 text-sm font-medium">
+                <input id="pp-preleased" type="checkbox" checked={commercialPreleased} onChange={(e) => setCommercialPreleased(e.target.checked)} className="h-4 w-4 accent-[#D92323]" />
+                Pre-leased (already tenanted)
+              </label>
+            </div>
+          </div>
+        )}
+        <div><label className={label} htmlFor="pp-landmarks">Nearby places <span className="font-normal text-faint">(optional)</span></label><input id="pp-landmarks" value={landmarks} onChange={(e) => setLandmarks(e.target.value)} placeholder="Nearest metro / school / hospital + distance, as entered by you" className={input} /><p className="mt-1 text-xs text-faint">Shown on your listing exactly as you write it, labelled “Posted by owner”.</p></div>
         <div>
           <span className={label}>Amenities — only what this property actually has</span>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -178,6 +384,36 @@ export default function PostPropertyPage() {
           )}
           {photoError && <p className="mt-2 text-sm text-amber-700">{photoError}</p>}
           <p className="mt-1 text-xs text-faint">Your photo is stored with your listing (under 1 MB).</p>
+        </div>
+        <div>
+          <label className={label} htmlFor="pp-gallery">More photos <span className="font-normal text-faint">(optional, up to 6)</span></label>
+          <input id="pp-gallery" type="file" accept="image/*" multiple onChange={(e) => onGallery(e.target.files)} className="mt-1 w-full rounded-lg border border-dashed border-line px-3 py-6 text-sm" />
+          {gallery.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {gallery.map((g, i) => (
+                <div key={i} className="relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={g} alt={`Gallery photo ${i + 1} preview`} className="h-16 w-16 rounded-xl object-cover" />
+                  <button type="button" aria-label={`Remove gallery photo ${i + 1}`} onClick={() => setGallery((list) => list.filter((_, j) => j !== i))} className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-xs font-bold text-white">×</button>
+                </div>
+              ))}
+            </div>
+          )}
+          {galleryError && <p className="mt-2 text-sm text-amber-700">{galleryError}</p>}
+          <p className="mt-1 text-xs text-faint">Each photo must be an image under 1 MB. Only photos you took of this property.</p>
+        </div>
+        <div>
+          <label className={label} htmlFor="pp-floorplan">Floor plan <span className="font-normal text-faint">(optional)</span></label>
+          <input id="pp-floorplan" type="file" accept="image/*" onChange={(e) => onFloorPlan(e.target.files)} className="mt-1 w-full rounded-lg border border-dashed border-line px-3 py-6 text-sm" />
+          {floorPlanData && (
+            <div className="mt-2 flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={floorPlanData} alt="Your floor plan preview" className="h-16 w-16 rounded-xl object-cover" />
+              <p className="text-sm text-dim">Your own floor-plan image will be shown on your listing.</p>
+            </div>
+          )}
+          {floorPlanError && <p className="mt-2 text-sm text-amber-700">{floorPlanError}</p>}
+          <p className="mt-1 text-xs text-faint">Upload only a floor plan you made or were given for this property — never a copied brochure.</p>
         </div>
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
         <button type="submit" className="bf-btn-3d w-full rounded-xl px-5 py-3 font-bold text-white">Publish property — FREE</button>
