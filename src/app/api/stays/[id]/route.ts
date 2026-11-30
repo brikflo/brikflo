@@ -6,7 +6,7 @@
 // DELETE — remove the stay (rooms cascade via FK) plus dependent reviews
 // and enquiries in the same handler. Admin only (Round 4: the open
 // owner-remove flow let any anonymous caller delete any stay).
-import { getSql, isDbConfigured, logAudit, mapRoom, mapStay } from '@/lib/db';
+import { attachPriceSummary, getPartnerPriceSources, getSql, isDbConfigured, logAudit, mapRoom, mapStay } from '@/lib/db';
 import { fail, firstError, ok, optBool, optInt, parseBody, requireAdmin, resolveDetailStatus, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +26,9 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       return fail('Stay not found', 404);
     }
     const roomRows = await sql`SELECT * FROM rooms WHERE stay_id = ${params.id} ORDER BY id ASC`;
-    return ok({ item: mapStay(rows[0], roomRows.map(mapRoom)) });
+    const partners = (await getPartnerPriceSources([params.id])).get(params.id) ?? [];
+    const enriched = attachPriceSummary(mapStay(rows[0], roomRows.map(mapRoom)), partners, true);
+    return ok({ item: enriched });
   } catch (err) {
     return serverError(err);
   }

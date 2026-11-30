@@ -5,7 +5,7 @@
 //   Rooms are returned inline on each stay. Stay + rooms are inserted in
 //   ONE statement (CTE) so a failed room insert can never leave a
 //   roomless stay behind.
-import { getSql, isDbConfigured, logAudit, mapRoom, mapStay, newId } from '@/lib/db';
+import { attachPriceSummary, getPartnerPriceSources, getSql, isDbConfigured, logAudit, mapRoom, mapStay, newId } from '@/lib/db';
 import { fail, firstError, likePattern, ok, optStr, paged, parseBody, parsePage, reqInt, reqNum, reqStr, resolveStatusParam, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
@@ -60,7 +60,12 @@ export async function GET(req: Request) {
       list.push(room);
       roomsByStay.set(String(r.stay_id), list);
     }
-    const items = rows.map((r) => mapStay(r, roomsByStay.get(String(r.id)) ?? []));
+    // One query for the whole page's partner prices (bestPrice per stay).
+    const priceByStay = await getPartnerPriceSources(stayIds);
+    const items = rows.map((r) => {
+      const stay = mapStay(r, roomsByStay.get(String(r.id)) ?? []);
+      return attachPriceSummary(stay, priceByStay.get(String(r.id)) ?? [], false);
+    });
     return ok(paged(items, Number(totalRows.total ?? 0), limit, offset));
   } catch (err) {
     return serverError(err);

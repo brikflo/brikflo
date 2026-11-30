@@ -15,6 +15,7 @@
 // Chat threads stay local-only (see store.ts) — there is no chat API yet.
 import { store, type Booking, type Enquiry, type MyProperty, type MyStay, type Offer, type OfferStatus, type Report, type Review, type UserListing } from './store';
 import type { Property, Product, Stay } from './data';
+import type { PriceSource, PriceSourceLabel } from './priceSources';
 
 export type ApiProperty = Property & {
   status: string; source: 'seed' | 'user'; mine?: boolean; createdAt?: string;
@@ -32,7 +33,12 @@ export type ApiProperty = Property & {
   lat?: number | null; lng?: number | null;
 };
 export type ApiProduct = Product & { status: string; source: 'seed' | 'user'; mine?: boolean };
-export type ApiStay = Stay & { status: string; source: 'seed' | 'user'; available: boolean; mine?: boolean; images?: string[] };
+export type ApiStay = Stay & {
+  status: string; source: 'seed' | 'user'; available: boolean; mine?: boolean; images?: string[];
+  // Compare prices (detail: partner rows + summary; list: bestPrice only).
+  priceSources?: PriceSource[]; bestPrice?: number; bestSource?: PriceSourceLabel;
+  priceRange?: { min: number; max: number | null } | null;
+};
 export type ApiBlogPost = { id: string; title: string; date: string; tag: string; excerpt: string; body: string[]; img: string | null; status: string };
 export type ApiBooking = Booking & { id: string; stayId: string | null; status: string; guestName: string; guestEmail: string; guestPhone: string; checkIn: string | null; checkOut: string | null; couponCode: string | null };
 export type ApiOffer = Offer & { id: string; buyerName: string | null };

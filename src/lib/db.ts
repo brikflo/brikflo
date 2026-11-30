@@ -6,6 +6,12 @@
 // this preference is safe in production too. Never log the URL.
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { randomUUID } from 'node:crypto';
+import {
+  PRICE_SOURCE_LABELS,
+  computePriceSummary,
+  type PriceSource,
+  type PriceSourceLabel,
+} from './priceSources';
 
 export function getConnectionString(): string {
   const url =
@@ -87,6 +93,9 @@ export interface ApiStay {
   amenities: string[]; rooms: ApiRoom[]; available: boolean;
   lat: number | null; lng: number | null; state: string | null; pincode: string | null;
   status: ListingStatus; source: 'seed' | 'user'; createdAt: string;
+  // Compare prices — partner rows only on detail; bestPrice on list too.
+  priceSources?: PriceSource[]; bestPrice?: number; bestSource?: PriceSourceLabel;
+  priceRange?: { min: number; max: number | null } | null;
 }
 
 export interface ApiBooking {
@@ -384,6 +393,67 @@ export function mapContactMessage(r: Row): ApiContactMessage {
   return {
     id: str(r.id), name: str(r.name), email: str(r.email),
     message: str(r.message), createdAt: isoStr(r.created_at),
+  };
+}
+
+// ---------------------------------------------------------------- price sources
+// Compare prices: partner rows stored in stay_price_sources. Brikflo Direct
+// is never stored — it is derived from the stay price in computePriceSummary.
+
+export function mapPriceSource(r: Row): PriceSource {
+  const source = str(r.source);
+  return {
+    id: str(r.id),
+    stayId: str(r.stay_id),
+    source: (PRICE_SOURCE_LABELS.includes(source as PriceSourceLabel) ? source : 'Host direct') as PriceSourceLabel,
+    price: r.price == null ? null : num(r.price),
+    currency: 'INR',
+    bookingUrl: (r.booking_url as string | null) ?? null,
+    checkedAt: r.checked_at ? isoStr(r.checked_at) : null,
+    createdBy: (r.created_by as string | null) ?? null,
+  };
+}
+
+/** Partner rows for a set of stay ids, one query, grouped by stay id and
+ *  ordered by allowlist order within each stay. */
+export async function getPartnerPriceSources(
+  stayIds: string[],
+): Promise<Map<string, PriceSource[]>> {
+  const byStay = new Map<string, PriceSource[]>();
+  if (stayIds.length === 0) return byStay;
+  const sql = getSql();
+  const rows = await sql.query(
+    'SELECT * FROM stay_price_sources WHERE stay_id = ANY($1::text[]) ORDER BY stay_id, created_at ASC',
+    [stayIds],
+  );
+  const order = new Map(PRICE_SOURCE_LABELS.map((l, i) => [l, i]));
+  for (const r of rows as Row[]) {
+    const ps = mapPriceSource(r);
+    const list = byStay.get(ps.stayId) ?? [];
+    list.push(ps);
+    byStay.set(ps.stayId, list);
+  }
+  for (const list of byStay.values()) {
+    list.sort((a, b) => (order.get(a.source) ?? 99) - (order.get(b.source) ?? 99));
+  }
+  return byStay;
+}
+
+/** Enrich a stay with its price summary. Detail: full partner rows +
+ *  best price/source + range. List: bestPrice only (cheap — one query
+ *  for the whole page via getPartnerPriceSources). */
+export function attachPriceSummary(
+  stay: ApiStay,
+  partners: PriceSource[],
+  full: boolean,
+): ApiStay {
+  const summary = computePriceSummary(stay.id, stay.price, partners);
+  return {
+    ...stay,
+    ...(full ? { priceSources: summary.sources.slice(1) } : {}),
+    bestPrice: summary.bestPrice,
+    bestSource: summary.bestSource,
+    priceRange: { min: summary.minPrice, max: summary.maxPrice },
   };
 }
 

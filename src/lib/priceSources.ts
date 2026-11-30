@@ -160,7 +160,12 @@ export function partnerSearchUrl(
     case 'Airbnb':
       return `https://www.airbnb.co.in/s/${q}/homes`;
     case 'Brevistay':
-      return `https://www.brevistay.com/hotels-in-${citySlug}`;
+      // City page 404s for slugs Brevistay does not list (verified 30 Nov
+      // 2026: /hotels-in-north-goa → 404, while /hotels-in-goa lists 28
+      // hotels and /hotels-in-mumbai works — Brevistay has no "North Goa"
+      // city page, only "Goa"). The city slug cannot be mapped safely, so
+      // link to the search landing page (homepage) instead of a 404.
+      return 'https://www.brevistay.com/';
     case 'Agoda':
       return `https://www.agoda.com/search?city=${citySlug}&q=${q}`;
     case 'Goibibo':
@@ -181,3 +186,94 @@ export function partnerSearchUrl(
 /** Short honest note shown under every Compare prices card. */
 export const PRICE_NOTE =
   'Prices are per night in INR. “Brikflo Direct” is this stay’s own price on Brikflo. Partner prices are entered by the host or admin and show when they were last checked — they are not fetched live. “Check price” opens that platform’s search for this stay; Brikflo does not set or guarantee those prices.';
+
+// ---------------------------------------------------------------- validation
+// Shared by POST / PATCH price-sources routes (server-side only in effect,
+// but kept pure so the rules are testable in one place). 'Brikflo Direct'
+// is always rejected: it is derived from the stay price, never stored.
+
+export type PriceSourceInput = {
+  source?: PriceSourceLabel;
+  price?: number | null;
+  bookingUrl?: string | null;
+  checkedAt?: string | null;
+  createdBy?: string | null;
+};
+
+export function validatePriceSourceInput(
+  body: Record<string, unknown>,
+  opts: { partial: boolean },
+): { error: string | null; value: PriceSourceInput } {
+  const value: PriceSourceInput = {};
+  // source
+  if (body.source !== undefined && body.source !== null) {
+    if (typeof body.source !== 'string') return { error: 'source must be a platform name', value };
+    const s = body.source.trim();
+    if (s === 'Brikflo Direct') {
+      return { error: 'Brikflo Direct is derived from the stay price and cannot be stored', value };
+    }
+    if (!(PARTNER_LABELS as string[]).includes(s)) {
+      return { error: `source must be one of: ${PARTNER_LABELS.join(', ')}`, value };
+    }
+    value.source = s as PriceSourceLabel;
+  } else if (!opts.partial) {
+    return { error: 'source is required', value };
+  }
+  // price — integer > 0 when present and non-null; null clears it (PATCH).
+  if (body.price !== undefined) {
+    if (body.price === null) {
+      value.price = null;
+    } else {
+      const n = typeof body.price === 'number' ? body.price : Number(body.price);
+      if (!Number.isInteger(n) || n <= 0) {
+        return { error: 'price must be an integer above 0', value };
+      }
+      value.price = n;
+    }
+  }
+  // bookingUrl — valid http(s) URL when present and non-null.
+  if (body.bookingUrl !== undefined) {
+    if (body.bookingUrl === null) {
+      value.bookingUrl = null;
+    } else if (typeof body.bookingUrl === 'string' && body.bookingUrl.trim() !== '') {
+      const u = body.bookingUrl.trim();
+      if (u.length > 2000) return { error: 'bookingUrl is too long', value };
+      try {
+        const parsed = new URL(u);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          return { error: 'bookingUrl must be a valid http(s) URL', value };
+        }
+      } catch {
+        return { error: 'bookingUrl must be a valid http(s) URL', value };
+      }
+      value.bookingUrl = u;
+    } else {
+      return { error: 'bookingUrl must be a valid http(s) URL', value };
+    }
+  }
+  // checkedAt — optional ISO date; null clears it (PATCH). Invalid = 400.
+  if (body.checkedAt !== undefined) {
+    if (body.checkedAt === null) {
+      value.checkedAt = null;
+    } else if (typeof body.checkedAt === 'string' && body.checkedAt.trim() !== '') {
+      const d = new Date(body.checkedAt.trim());
+      if (Number.isNaN(d.getTime())) return { error: 'checkedAt must be a valid ISO date', value };
+      value.checkedAt = d.toISOString();
+    } else {
+      return { error: 'checkedAt must be a valid ISO date', value };
+    }
+  }
+  // createdBy — optional string, max 100 chars.
+  if (body.createdBy !== undefined) {
+    if (body.createdBy === null) {
+      value.createdBy = null;
+    } else if (typeof body.createdBy === 'string') {
+      const c = body.createdBy.trim();
+      if (c.length > 100) return { error: 'createdBy must be at most 100 characters', value };
+      value.createdBy = c === '' ? null : c;
+    } else {
+      return { error: 'createdBy must be a string', value };
+    }
+  }
+  return { error: null, value };
+}
