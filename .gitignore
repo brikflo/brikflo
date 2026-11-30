@@ -13,6 +13,11 @@
 # misc
 .DS_Store
 *.pem
+*.keystore
+*.jks
+# Android release signing (passwords live only in gitignored gradle.properties)
+release-signing.properties
+keystore.properties
 .env*
 !.env.example
 npm-debug.log*
