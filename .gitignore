@@ -18,6 +18,7 @@
 # Android release signing (passwords live only in gitignored gradle.properties)
 release-signing.properties
 keystore.properties
+*signing.properties
 .env*
 !.env.example
 npm-debug.log*
