@@ -6,6 +6,7 @@ import MobileBar from '@/components/MobileBar';
 import InstallPrompt from '@/components/InstallPrompt';
 import PushNotificationsRegister from '@/components/PushNotificationsRegister';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
+import AppConfigApplier from '@/components/AppConfigApplier';
 import { SavedProvider } from '@/lib/saved';
 
 export const metadata: Metadata = {
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <InstallPrompt />
           <PushNotificationsRegister />
           <ServiceWorkerRegister />
+          <AppConfigApplier />
         </SavedProvider>
       </body>
     </html>

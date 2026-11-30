@@ -415,6 +415,19 @@ CREATE TABLE IF NOT EXISTS rera_sync_state (
   credit_limit INT NOT NULL DEFAULT 0,
   notes TEXT
 );
+-- Remote app config (Android Phase 2, 30 Nov 2026): one row per key, so the
+-- admin dashboard can change app behaviour with NO new app release. The
+-- Capacitor app loads the live site via serverUrl, so the web app reads the
+-- same /api/app-config on every load and applies it (see src/lib/appConfig.ts).
+-- Keys are flat dot-names (theme.accent, home.hero_banner.title, ...);
+-- value is always JSONB so booleans, strings, objects and arrays all fit.
+-- GET /api/app-config merges stored rows over the defaults in code — a GET
+-- never writes, and a key with no row simply resolves to its default.
+CREATE TABLE IF NOT EXISTS app_config (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 -- Push notifications (Android Phase 2, 30 Nov 2026): FCM device tokens.
 -- Registered by the Capacitor app on launch (POST /api/push-tokens);
 -- the admin push composer (POST /api/admin/push/send) dispatches via FCM.
