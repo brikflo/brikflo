@@ -55,3 +55,23 @@ export function capFeaturedIds(
       : resolveFeaturedLimit(limitOrSettings);
   return ids.slice(0, limit);
 }
+
+/**
+ * Public fetch of the effective featured ids (GET /api/featured):
+ * settings ids UNION live approved promotions, already server-capped
+ * at featured_limit. Never throws — returns an empty list + default
+ * limit on any failure, so the homepage rail simply hides instead of
+ * breaking the page.
+ */
+export async function fetchFeatured(): Promise<{ ids: string[]; limit: number }> {
+  try {
+    const res = await fetch('/api/featured', { cache: 'no-store' });
+    if (!res.ok) return { ids: [], limit: FEATURED_LIMIT_DEFAULT };
+    const data: unknown = await res.json();
+    const obj = (data ?? {}) as { ids?: unknown; limit?: unknown };
+    const ids = Array.isArray(obj.ids) ? obj.ids.filter((x): x is string => typeof x === 'string') : [];
+    return { ids, limit: clampFeaturedLimit(obj.limit) };
+  } catch {
+    return { ids: [], limit: FEATURED_LIMIT_DEFAULT };
+  }
+}

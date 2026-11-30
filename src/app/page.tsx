@@ -8,7 +8,7 @@ import { getProperties, getProducts, getStays, getBlogPosts, getSettings, mergeL
 import { useMounted } from '@/lib/useMounted';
 import { PropertyCard, ProductCard, StayCard } from '@/components/Cards';
 import { AdSlot } from '@/components/AdSlot';
-import { capFeaturedIds, resolveFeaturedLimit } from '@/lib/featured';
+import { capFeaturedIds, fetchFeatured } from '@/lib/featured';
 import { Rail, SectionHead } from '@/components/Rail';
 
 type Segment = 'properties' | 'marketplace' | 'stays';
@@ -164,11 +164,13 @@ export default function HomePage() {
   const [apiStays, setApiStays] = useState<ApiStay[] | null>(null);
   const [apiBlog, setApiBlog] = useState<ApiBlogPost[] | null>(null);
   const [siteSettings, setSiteSettings] = useState<ApiSettings | null>(null);
+  // Effective featured ids (public endpoint) — see below.
+  const [featured, setFeatured] = useState<{ ids: string[]; limit: number }>({ ids: [], limit: 5 });
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [props, prods, stays, blog, settings] = await Promise.allSettled([
-        getProperties(), getProducts(), getStays(), getBlogPosts(), getSettings(),
+      const [props, prods, stays, blog, settings, feat] = await Promise.allSettled([
+        getProperties(), getProducts(), getStays(), getBlogPosts(), getSettings(), fetchFeatured(),
       ]);
       if (cancelled) return;
       if (props.status === 'fulfilled') setApiProps(props.value);
@@ -176,6 +178,7 @@ export default function HomePage() {
       if (stays.status === 'fulfilled') setApiStays(stays.value);
       if (blog.status === 'fulfilled') setApiBlog(blog.value);
       if (settings.status === 'fulfilled') setSiteSettings(settings.value);
+      if (feat.status === 'fulfilled') setFeatured(feat.value);
     })();
     return () => { cancelled = true; };
   }, []);
@@ -213,13 +216,15 @@ export default function HomePage() {
   };
   const cityListings = (city: string): number =>
     [...visibleProps, ...visibleProds, ...visibleStays].filter((x) => x.city === city).length;
-  // Admin-featured listings (settings.featuredListingIds), resolved against
-  // the visible (approved) catalogue only — and HARD-CAPPED at
-  // featured_limit (3–5, default 5). The row can never render more than
-  // the limit even when more ids are stored/approved; the server helper
-  // getFeaturedListingIds() in src/lib/db.ts enforces the same cap.
-  const featuredLimit = resolveFeaturedLimit(siteSettings);
-  const featuredIds = capFeaturedIds(siteSettings?.featuredListingIds ?? [], featuredLimit);
+  // Featured rail: effective ids come from the PUBLIC /api/featured
+  // endpoint (settings.featuredListingIds UNION live approved
+  // promotions, server-capped at featured_limit). NOT from
+  // siteSettings: GET /api/admin/settings is admin-gated, so anonymous
+  // visitors got 401 there and the rail never rendered for them.
+  // The client-side cap is belt-and-braces — the row can never render
+  // more than the limit even when more ids are stored/approved.
+  const featuredLimit = featured.limit;
+  const featuredIds = capFeaturedIds(featured.ids, featuredLimit);
   const featuredItems: { key: string; node: React.ReactNode }[] = featuredIds.flatMap((id) => {
     const p = visibleProps.find((x) => x.id === id);
     if (p) return [{ key: id, node: <PropertyCard p={p} className="w-[272px] shrink-0 snap-start sm:w-[320px]" /> }];
