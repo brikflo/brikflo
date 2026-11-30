@@ -347,3 +347,24 @@ CREATE INDEX IF NOT EXISTS idx_notification_reads_device ON notification_reads (
 -- Reviews: hidden pulls a review from public lists without deleting it
 -- (admin Hide/Show in the Reviews tab; PATCH /api/reviews/[id]).
 ALTER TABLE reviews ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT false;
+
+-- Compare prices (30 Nov 2026): partner prices per stay, host/admin-entered.
+-- 'Brikflo Direct' is NEVER stored — it is derived from stays.price via
+-- buildDirectSource() in src/lib/priceSources.ts. Partner rows only here.
+-- No prices are ever invented, scraped or fetched live: a row exists only
+-- when a host/admin entered it, with a checked date. price NULL means
+-- "no stored price — show a Check price search link instead".
+CREATE TABLE IF NOT EXISTS stay_price_sources (
+  id TEXT PRIMARY KEY,
+  stay_id TEXT NOT NULL REFERENCES stays (id) ON DELETE CASCADE,
+  source TEXT NOT NULL CHECK (source IN ('Brikflo Direct', 'Booking.com', 'MakeMyTrip', 'OYO', 'Airbnb', 'Brevistay', 'Agoda', 'Goibibo', 'Cleartrip', 'Yatra', 'Expedia', 'Trivago', 'Host direct')),
+  price BIGINT CHECK (price IS NULL OR price > 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  booking_url TEXT,
+  checked_at TIMESTAMPTZ,
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (stay_id, source)
+);
+CREATE INDEX IF NOT EXISTS idx_stay_price_sources_stay_id ON stay_price_sources (stay_id);
