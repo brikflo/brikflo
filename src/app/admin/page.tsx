@@ -6,19 +6,19 @@ import { store } from '@/lib/store';
 import {
   getProperties, getProducts, getStays, getBlogPosts, getBookings, getOffers,
   getEnquiries, getReports, getUsers, getStats, getAudit, getCoupons, getSettings,
-  getNotifications, adminSearch,
+  getNotifications, getAllReviews, getContactMessages, getOrders, adminSearch,
+  getAdminPasscode, setAdminPasscode, clearAdminPasscode, isAuthError,
   patchListingStatus, deleteListing, cancelBooking, deleteOfferApi,
-  deleteEnquiryApi, deleteReportApi, patchUserStatus, patchReport,
+  deleteEnquiryApi, deleteReportApi, deleteReview, patchUserStatus, patchReport,
   createCoupon, patchCoupon, patchSettings, broadcastNotification, bulkAdmin,
   type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost,
   type ApiBooking, type ApiOffer, type ApiEnquiry, type ApiReport, type ApiUser,
   type ApiCoupon, type ApiSettings, type ApiNotification, type AdminStats,
+  type ApiReview, type ApiContactMessage, type ApiOrder,
   type AdminSearchResult,
 } from '@/lib/api';
 
-const ADMIN_PASSCODE = 'admin123';
-
-const TABS = ['Overview', 'Approvals', 'Analytics', 'Properties', 'Marketplace', 'Stays', 'Bookings', 'Offers & Enquiries', 'Reports', 'Blog', 'Users', 'Coupons', 'Notifications', 'Settings', 'Audit'] as const;
+const TABS = ['Overview', 'Approvals', 'Analytics', 'Properties', 'Marketplace', 'Stays', 'Bookings', 'Orders', 'Offers & Enquiries', 'Reports', 'Reviews', 'Messages', 'Blog', 'Users', 'Coupons', 'Notifications', 'Settings', 'Audit'] as const;
 type Tab = (typeof TABS)[number];
 
 const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral disabled:opacity-40';
@@ -66,12 +66,15 @@ export default function AdminPortal() {
   const [tab, setTab] = useState<Tab>('Overview');
   const [q, setQ] = useState('');
   const [notice, setNotice] = useState('');
+  const [noticeError, setNoticeError] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [apiUp, setApiUp] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   // Global search (across listings, bookings, users, offers).
   const [gq, setGq] = useState('');
   const [gResults, setGResults] = useState<AdminSearchResult | null>(null);
   const [gSearching, setGSearching] = useState(false);
+  const [gError, setGError] = useState('');
   // API rows (null = API unreachable, fall back to seed + local store).
   const [apiProps, setApiProps] = useState<ApiProperty[] | null>(null);
   const [apiProds, setApiProds] = useState<ApiProduct[] | null>(null);
@@ -98,6 +101,9 @@ export default function AdminPortal() {
   const [apiEnquiries, setApiEnquiries] = useState<ApiEnquiry[] | null>(null);
   const [reports, setReports] = useState<ReturnType<typeof store.getReports>>([]);
   const [apiReports, setApiReports] = useState<ApiReport[] | null>(null);
+  const [apiReviews, setApiReviews] = useState<ApiReview[] | null>(null);
+  const [apiMessages, setApiMessages] = useState<ApiContactMessage[] | null>(null);
+  const [apiOrders, setApiOrders] = useState<ApiOrder[] | null>(null);
   const [myListings, setMyListings] = useState<ReturnType<typeof store.getListings>>([]);
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
   const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
@@ -116,23 +122,40 @@ export default function AdminPortal() {
   // Broadcast form.
   const [bcTitle, setBcTitle] = useState('');
   const [bcBody, setBcBody] = useState('');
-  // Settings form (local draft, saved to the API).
+  // Settings form (local draft, saved to the API). Only the settings the
+  // site actually enforces are editable here: platform fee, featured
+  // listings and the maintenance banner.
   const [feePct, setFeePct] = useState('');
   const [banner, setBanner] = useState('');
-  const [siteName, setSiteName] = useState('');
-  const [supportEmail, setSupportEmail] = useState('');
-  const [maintMode, setMaintMode] = useState(false);
-  const [allowListings, setAllowListings] = useState(true);
   const [featPick, setFeatPick] = useState('');
   const [auditFilter, setAuditFilter] = useState('');
 
+  // Auth failed on the server (wrong/expired passcode): drop the stored
+  // passcode and send the admin back to the sign-in screen.
+  const authFailed = () => {
+    clearAdminPasscode();
+    document.cookie = 'brikflo-admin-passcode=; path=/; max-age=0; SameSite=Strict';
+    store.setAdmin(false);
+    setAuthed(false);
+    setCode('');
+    setCodeErr('Admin authorisation failed — re-enter the passcode.');
+  };
+
   // API is the source of truth; seed data + local store are the offline fallback.
   const loadAll = async () => {
-    const [props, prods, stays, blog, bks, ofs, enq, rep, usr, st, aud, cps, setg, nts] = await Promise.allSettled([
-      getProperties('?status=all'), getProducts('?status=all'), getStays('?status=all'),
-      getBlogPosts('?status=all'), getBookings(), getOffers(), getEnquiries(), getReports(),
+    setLoading(true);
+    const [props, prods, stays, blog, bks, ofs, enq, rep, usr, st, aud, cps, setg, nts, rv, msgs, ords] = await Promise.allSettled([
+      getProperties('?status=all', { admin: true }), getProducts('?status=all', { admin: true }), getStays('?status=all', { admin: true }),
+      getBlogPosts('?status=all', { admin: true }), getBookings(), getOffers(), getEnquiries(), getReports(),
       getUsers(), getStats(), getAudit(), getCoupons(), getSettings(), getNotifications(),
+      getAllReviews(), getContactMessages(), getOrders(),
     ]);
+    // A 401/503 from an admin call means the passcode was rejected.
+    if ([st, aud, setg, rv, msgs].some((r) => r.status === 'rejected' && isAuthError(r.reason))) {
+      setLoading(false);
+      authFailed();
+      return;
+    }
     const anyOk = [props, prods, stays, blog, bks, ofs, enq, rep, usr, st].some((r) => r.status === 'fulfilled');
     setApiUp(anyOk);
     if (props.status === 'fulfilled') {
@@ -184,47 +207,74 @@ export default function AdminPortal() {
       setSettings(setg.value);
       setFeePct(String(setg.value.platformFeePercent ?? 0));
       setBanner(setg.value.maintenanceBanner ?? '');
-      setSiteName(setg.value.siteName ?? '');
-      setSupportEmail(setg.value.supportEmail ?? '');
-      setMaintMode(setg.value.maintenanceMode);
-      setAllowListings(setg.value.allowNewListings);
     }
     if (nts.status === 'fulfilled') setNotifs(nts.value);
     else setNotifs(null);
+    if (rv.status === 'fulfilled') setApiReviews(rv.value);
+    else setApiReviews(null);
+    if (msgs.status === 'fulfilled') setApiMessages(msgs.value);
+    else setApiMessages(null);
+    if (ords.status === 'fulfilled') setApiOrders(ords.value);
+    else setApiOrders(null);
     setMyListings(store.getListings());
     setMyProps(store.getMyProperties());
     setMyStays(store.getMyStays());
     setAuth(store.getAuth());
+    setLoading(false);
   };
-  useEffect(() => { setAuthed(store.isAdmin()); loadAll(); }, []);
+  useEffect(() => {
+    // Stay signed in across reloads in this tab only (sessionStorage).
+    if (getAdminPasscode()) {
+      setAuthed(true);
+      loadAll();
+    } else {
+      setLoading(false);
+    }
+  }, []);
 
   // Debounced global search against the API.
   useEffect(() => {
-    if (gq.trim().length < 2) { setGResults(null); return; }
+    if (gq.trim().length < 2) { setGResults(null); setGError(''); return; }
     setGSearching(true);
+    setGError('');
     const t = setTimeout(() => {
-      adminSearch(gq.trim()).then((r) => { setGResults(r); setGSearching(false); }).catch(() => setGSearching(false));
+      adminSearch(gq.trim()).then((r) => { setGResults(r); setGSearching(false); }).catch((err: unknown) => {
+        setGSearching(false);
+        if (isAuthError(err)) authFailed();
+        else setGError('Search failed — the API returned an error. Please try again.');
+      });
     }, 350);
     return () => clearTimeout(t);
   }, [gq]);
 
-  const refresh = async (msg: string) => { setNotice(msg); await loadAll(); };
-  /** Run an async admin action with a loading state on its button. */
+  const refresh = async (msg: string) => { setNoticeError(false); setNotice(msg); await loadAll(); };
+  /** Run an async admin action with a loading state on its button. Failures
+   *  surface in the notice banner — never an unhandled rejection, and the
+   *  button always stops spinning. */
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
-    try { await fn(); } finally { setBusy(null); }
+    try { await fn(); } catch (err) {
+      if (isAuthError(err)) { authFailed(); return; }
+      setNoticeError(true);
+      setNotice(err instanceof Error ? `Failed: ${err.message}` : 'Failed: something went wrong. Please try again.');
+    } finally { setBusy(null); }
   };
 
   const signIn = () => {
-    if (code.trim() === ADMIN_PASSCODE) {
-      store.setAdmin(true);
-      setAuthed(true);
-      setCodeErr('');
-    } else {
-      setCodeErr('Wrong passcode. Try again.');
-    }
+    if (!code.trim()) { setCodeErr('Enter the admin passcode.'); return; }
+    // The passcode itself is never checked in this browser — it is stored
+    // for this tab only and verified by the server on the first admin call.
+    setAdminPasscode(code.trim());
+    // Server-component detail previews (?status=all) cannot read
+    // sessionStorage, so the passcode also travels in a SameSite cookie
+    // (same trust level) for those preview fetches only.
+    document.cookie = `brikflo-admin-passcode=${encodeURIComponent(code.trim())}; path=/; max-age=86400; SameSite=Strict`;
+    store.setAdmin(true);
+    setAuthed(true);
+    setCodeErr('');
+    loadAll();
   };
-  const signOut = () => { store.setAdmin(false); setAuthed(false); setCode(''); };
+  const signOut = () => { clearAdminPasscode(); document.cookie = 'brikflo-admin-passcode=; path=/; max-age=0; SameSite=Strict'; store.setAdmin(false); setAuthed(false); setCode(''); };
 
   if (!authed) {
     return (
@@ -237,7 +287,7 @@ export default function AdminPortal() {
           <input id="admin-code" type="password" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && signIn()} placeholder="Enter passcode" className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" />
           {codeErr && <p className="mt-2 text-sm font-semibold text-coral">{codeErr}</p>}
           <button onClick={signIn} className="mt-4 w-full rounded-xl bg-coral px-4 py-2.5 text-sm font-bold text-white hover:bg-coral-dark">Enter admin portal →</button>
-          <p className="mt-3 rounded-xl bg-bgsoft p-3 text-xs leading-relaxed text-dim">Demo passcode gate — the passcode only guards the panel in this browser. Demo passcode: <span className="font-bold text-text">admin123</span></p>
+          <p className="mt-3 rounded-xl bg-bgsoft p-3 text-xs leading-relaxed text-dim">The passcode is checked against the server and kept only in this tab — closing the tab signs you out of the admin portal.</p>
         </div>
         <Link href="/" className="mt-4 text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
       </div>
@@ -274,9 +324,9 @@ export default function AdminPortal() {
     ['Pending review', String(pendingTotal)],
     ['Hidden items', String(propsList.filter((p) => isHidden('property', p.id, (p as ApiProperty).status)).length + prodsList.filter((p) => isHidden('product', p.id, (p as ApiProduct).status)).length + staysList.filter((s) => isHidden('stay', s.id, (s as ApiStay).status)).length + blogList.filter((b) => isHidden('blog', b.id, (b as ApiBlogPost).status)).length)],
   ] : [
-    ['Properties live', `${PROPERTIES.length + myProps.length - hiddenProps.length} / ${PROPERTIES.length + myProps.length}`],
-    ['Marketplace live', `${PRODUCTS.length + myListings.length - hiddenProds.length} / ${PRODUCTS.length + myListings.length}`],
-    ['Stays live', `${STAYS.length + myStays.length - hiddenStays.length} / ${STAYS.length + myStays.length}`],
+    ['Properties live', `${propsList.filter((p) => statusOf(p as ApiProperty) === 'approved').length} / ${propsList.length}`],
+    ['Marketplace live', `${prodsList.filter((p) => statusOf(p as ApiProduct) === 'approved').length} / ${prodsList.length}`],
+    ['Stays live', `${staysList.filter((s) => statusOf(s as ApiStay) === 'approved').length} / ${staysList.length}`],
     ['Bookings', String(bookings.length)],
     ['Offers', String(offers.length)],
     ['Enquiries', String(enquiries.length)],
@@ -313,7 +363,7 @@ export default function AdminPortal() {
   };
 
   const searching = gq.trim().length >= 2;
-  const gTotal = gResults ? gResults.properties.length + gResults.products.length + gResults.stays.length + gResults.bookings.length + gResults.users.length + gResults.offers.length : 0;
+  const gTotal = gResults ? gResults.properties.length + gResults.products.length + gResults.stays.length + gResults.bookings.length + gResults.users.length + gResults.offers.length + (gResults.enquiries?.length ?? 0) + (gResults.reports?.length ?? 0) + (gResults.blog?.length ?? 0) + (gResults.coupons?.length ?? 0) : 0;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
@@ -324,7 +374,7 @@ export default function AdminPortal() {
       <h1 className="mt-3 font-display text-2xl font-extrabold text-text">Admin Portal</h1>
       <p className="mt-1 rounded-xl bg-amber-50 p-3 text-[13px] leading-relaxed text-amber-900">Hiding, removing or cancelling here takes effect across the whole site for everyone — listings, bookings and reports are stored in the database. {apiUp ? 'API connected.' : 'API unreachable right now — changes apply in this browser only until it returns.'}</p>
 
-      {notice && <p className="bf-fade-up mt-3 rounded-xl bg-green-50 p-3 text-sm font-medium text-green-800">{notice}</p>}
+      {notice && <p className={`bf-fade-up mt-3 rounded-xl p-3 text-sm font-medium ${noticeError ? 'bg-red-50 text-red-800' : 'bg-green-50 text-green-800'}`}>{notice}</p>}
 
       {/* Global admin search — listings, bookings, users, offers. */}
       <div className="mt-4">
@@ -346,20 +396,33 @@ export default function AdminPortal() {
         </aside>
 
         <div className="min-w-0">
-          {searching ? (
+          {loading ? (
+            <div className="bf-card mt-4 rounded-2xl p-5" aria-busy="true" aria-label="Loading admin data">
+              <p className="text-sm font-semibold text-text">Loading admin data…</p>
+              <div className="mt-4 space-y-3">
+                <div className="h-4 animate-pulse rounded bg-surface2" />
+                <div className="h-4 w-5/6 animate-pulse rounded bg-surface2" />
+                <div className="h-4 w-2/3 animate-pulse rounded bg-surface2" />
+              </div>
+            </div>
+          ) : searching ? (
             <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
               <h2 className="font-semibold text-text">Search results for “{gq.trim()}” {gResults ? `(${gTotal})` : ''}</h2>
               <button className={btn + ' mt-2'} onClick={() => { setGq(''); setGResults(null); }}>Clear search</button>
-              {!gResults ? <p className="mt-3 text-sm text-dim">{gSearching ? 'Searching…' : 'No results — or the API is unreachable.'}</p> : gTotal === 0 ? (
-                <p className="mt-3 text-sm text-dim">Nothing matched.</p>
+              {!gResults ? <p className="mt-3 text-sm text-dim">{gSearching ? 'Searching…' : gError ? gError : 'Search is unavailable right now — the API did not return results. Please try again.'}</p> : gTotal === 0 ? (
+                <p className="mt-3 text-sm text-dim">Nothing matched “{gq.trim()}”.</p>
               ) : (
                 <div className="mt-3 space-y-4 text-sm">
-                  {gResults.properties.length > 0 && <div><p className="font-bold text-dim">Properties</p>{gResults.properties.map((p) => <p key={p.id} className="mt-1"><Link href={`/properties/${p.id}`} className="font-semibold text-coral hover:underline">{p.title}</Link> · {p.city} · {p.status}</p>)}</div>}
-                  {gResults.products.length > 0 && <div><p className="font-bold text-dim">Marketplace</p>{gResults.products.map((p) => <p key={p.id} className="mt-1"><Link href={`/marketplace/${p.id}`} className="font-semibold text-coral hover:underline">{p.title}</Link> · {p.city} · {p.status}</p>)}</div>}
-                  {gResults.stays.length > 0 && <div><p className="font-bold text-dim">Stays</p>{gResults.stays.map((s) => <p key={s.id} className="mt-1"><Link href={`/stays/${s.id}`} className="font-semibold text-coral hover:underline">{s.name}</Link> · {s.city} · {s.status}</p>)}</div>}
+                  {gResults.properties.length > 0 && <div><p className="font-bold text-dim">Properties</p>{gResults.properties.map((p) => <p key={p.id} className="mt-1"><Link href={`/properties/${p.id}?status=all&preview=1`} className="font-semibold text-coral hover:underline">{p.title}</Link> · {p.city} · {p.status}</p>)}</div>}
+                  {gResults.products.length > 0 && <div><p className="font-bold text-dim">Marketplace</p>{gResults.products.map((p) => <p key={p.id} className="mt-1"><Link href={`/marketplace/${p.id}?status=all&preview=1`} className="font-semibold text-coral hover:underline">{p.title}</Link> · {p.city} · {p.status}</p>)}</div>}
+                  {gResults.stays.length > 0 && <div><p className="font-bold text-dim">Stays</p>{gResults.stays.map((s) => <p key={s.id} className="mt-1"><Link href={`/stays/${s.id}?status=all&preview=1`} className="font-semibold text-coral hover:underline">{s.name}</Link> · {s.city} · {s.status}</p>)}</div>}
                   {gResults.bookings.length > 0 && <div><p className="font-bold text-dim">Bookings</p>{gResults.bookings.map((b) => <p key={b.id} className="mt-1"><strong>{b.code}</strong> · {b.stay} · {b.guestName} · {inr(b.total)} · {b.status}</p>)}</div>}
                   {gResults.users.length > 0 && <div><p className="font-bold text-dim">Users</p>{gResults.users.map((u) => <p key={u.id} className="mt-1"><strong>{u.name}</strong>{u.email ? ` · ${u.email}` : ''} · {u.role} · {u.status}</p>)}</div>}
                   {gResults.offers.length > 0 && <div><p className="font-bold text-dim">Offers</p>{gResults.offers.map((o) => <p key={o.id} className="mt-1"><strong>{inr(o.amount)}</strong> on {o.title} · {o.status} · {o.date}</p>)}</div>}
+                  {(gResults.enquiries?.length ?? 0) > 0 && <div><p className="font-bold text-dim">Enquiries</p>{gResults.enquiries!.map((e) => <p key={e.id} className="mt-1"><strong>{e.kind === 'visit' ? 'Visit' : 'Contact'}</strong> · {e.item} · {e.name} · {e.date}</p>)}</div>}
+                  {(gResults.reports?.length ?? 0) > 0 && <div><p className="font-bold text-dim">Reports</p>{gResults.reports!.map((r) => <p key={r.id} className="mt-1"><strong>{r.title}</strong> · {r.reason} · {r.status} · {r.date}</p>)}</div>}
+                  {(gResults.blog?.length ?? 0) > 0 && <div><p className="font-bold text-dim">Blog</p>{gResults.blog!.map((b) => <p key={b.id} className="mt-1"><Link href={`/blog/${b.id}`} className="font-semibold text-coral hover:underline">{b.title}</Link> · {b.tag} · {b.date}</p>)}</div>}
+                  {(gResults.coupons?.length ?? 0) > 0 && <div><p className="font-bold text-dim">Coupons</p>{gResults.coupons!.map((cp) => <p key={cp.code} className="mt-1"><strong>{cp.code}</strong> · {cp.percentOff}% off · {cp.active ? 'Active' : 'Disabled'}</p>)}</div>}
                 </div>
               )}
             </div>
@@ -382,7 +445,7 @@ export default function AdminPortal() {
               <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <div className="bf-card bf-lift rounded-2xl p-4">
                   <h2 className="font-semibold text-text">Live listings by segment</h2>
-                  <div className="mt-4"><BarChart data={[['Properties', propsList.filter((p) => !isHidden('property', p.id, (p as ApiProperty).status)).length], ['Marketplace', prodsList.filter((p) => !isHidden('product', p.id, (p as ApiProduct).status)).length], ['Stays', staysList.filter((s) => !isHidden('stay', s.id, (s as ApiStay).status)).length], ['Blog posts', blogList.filter((b) => !isHidden('blog', b.id, (b as ApiBlogPost).status)).length]]} /></div>
+                  <div className="mt-4"><BarChart data={[['Properties', propsList.filter((p) => statusOf(p as ApiProperty) === 'approved').length], ['Marketplace', prodsList.filter((p) => statusOf(p as ApiProduct) === 'approved').length], ['Stays', staysList.filter((s) => statusOf(s as ApiStay) === 'approved').length], ['Blog posts', blogList.filter((b) => statusOf(b as ApiBlogPost) === 'approved').length]]} /></div>
                   {stats && (
                     <div className="mt-4 space-y-2 border-t border-line pt-4 text-sm">
                       <p className="flex justify-between"><span className="text-dim">Booking revenue (confirmed)</span><strong>{inr(stats.revenue.bookingRevenue)}</strong></p>
@@ -409,7 +472,7 @@ export default function AdminPortal() {
                   <h2 className="font-semibold text-text">Platform health</h2>
                   <ul className="mt-3 space-y-2 text-sm text-dim">
                     <li className="flex items-center justify-between rounded-xl bg-bgsoft px-3 py-2"><span>Catalogue</span><strong className="text-text">{propsList.length + prodsList.length + staysList.length} listings</strong></li>
-                    <li className="flex items-center justify-between rounded-xl bg-bgsoft px-3 py-2"><span>Blog</span><strong className="text-text">{blogList.filter((b) => !isHidden('blog', b.id, (b as ApiBlogPost).status)).length} live posts</strong></li>
+                    <li className="flex items-center justify-between rounded-xl bg-bgsoft px-3 py-2"><span>Blog</span><strong className="text-text">{blogList.filter((b) => statusOf(b as ApiBlogPost) === 'approved').length} live posts</strong></li>
                     <li className="flex items-center justify-between rounded-xl bg-bgsoft px-3 py-2"><span>Hidden by admin</span><strong className="text-text">{hiddenProps.length + hiddenProds.length + hiddenStays.length + hiddenBlog.length} items</strong></li>
                     <li className="flex items-center justify-between rounded-xl bg-bgsoft px-3 py-2"><span>Data mode</span><strong className="text-text">{apiUp ? 'API + Postgres' : 'Offline — browser only'}</strong></li>
                   </ul>
@@ -508,7 +571,7 @@ export default function AdminPortal() {
                     const id = item.id;
                     const title = 'title' in item ? (item as ApiProperty).title : 'name' in item ? (item as ApiStay).name : (item as ApiProduct).title;
                     const city = item.city;
-                    const href = kind === 'property' ? `/properties/${id}` : kind === 'product' ? `/marketplace/${id}` : `/stays/${id}`;
+                    const href = kind === 'property' ? `/properties/${id}?status=all&preview=1` : kind === 'product' ? `/marketplace/${id}?status=all&preview=1` : `/stays/${id}?status=all&preview=1`;
                     const key = `${kind}-${id}`;
                     return (
                       <div key={key} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-bgsoft px-3 py-3">
@@ -538,6 +601,8 @@ export default function AdminPortal() {
                     {selProps.size} selected
                     <button className={btn} disabled={busy === 'bulk-props-hide'} onClick={() => run('bulk-props-hide', () => bulkAction('property', [...selProps], 'hide'))}>{busy === 'bulk-props-hide' ? 'Hiding…' : 'Hide'}</button>
                     <button className={btn} disabled={busy === 'bulk-props-show'} onClick={() => run('bulk-props-show', () => bulkAction('property', [...selProps], 'show'))}>{busy === 'bulk-props-show' ? 'Showing…' : 'Show'}</button>
+                    <button className={btn} disabled={busy === 'bulk-props-approve'} onClick={() => run('bulk-props-approve', () => bulkAction('property', [...selProps], 'approve'))}>{busy === 'bulk-props-approve' ? 'Approving…' : 'Approve'}</button>
+                    <button className={btn} disabled={busy === 'bulk-props-reject'} onClick={() => { if (window.confirm(`Reject ${selProps.size} selected propert${selProps.size === 1 ? 'y' : 'ies'}? They will stay hidden from the public site.`)) run('bulk-props-reject', () => bulkAction('property', [...selProps], 'reject')); }}>{busy === 'bulk-props-reject' ? 'Rejecting…' : 'Reject'}</button>
                     <button className={btnDanger} disabled={busy === 'bulk-props-del'} onClick={() => { if (window.confirm(`Permanently delete ${selProps.size} selected propert${selProps.size === 1 ? 'y' : 'ies'}? This cannot be undone.`)) run('bulk-props-del', () => bulkAction('property', [...selProps], 'delete')); }}>{busy === 'bulk-props-del' ? 'Deleting…' : 'Delete'}</button>
                   </span>
                 )}
@@ -583,6 +648,8 @@ export default function AdminPortal() {
                     {selProds.size} selected
                     <button className={btn} disabled={busy === 'bulk-prods-hide'} onClick={() => run('bulk-prods-hide', () => bulkAction('product', [...selProds], 'hide'))}>{busy === 'bulk-prods-hide' ? 'Hiding…' : 'Hide'}</button>
                     <button className={btn} disabled={busy === 'bulk-prods-show'} onClick={() => run('bulk-prods-show', () => bulkAction('product', [...selProds], 'show'))}>{busy === 'bulk-prods-show' ? 'Showing…' : 'Show'}</button>
+                    <button className={btn} disabled={busy === 'bulk-prods-approve'} onClick={() => run('bulk-prods-approve', () => bulkAction('product', [...selProds], 'approve'))}>{busy === 'bulk-prods-approve' ? 'Approving…' : 'Approve'}</button>
+                    <button className={btn} disabled={busy === 'bulk-prods-reject'} onClick={() => { if (window.confirm(`Reject ${selProds.size} selected item${selProds.size === 1 ? '' : 's'}? They will stay hidden from the public site.`)) run('bulk-prods-reject', () => bulkAction('product', [...selProds], 'reject')); }}>{busy === 'bulk-prods-reject' ? 'Rejecting…' : 'Reject'}</button>
                     <button className={btnDanger} disabled={busy === 'bulk-prods-del'} onClick={() => { if (window.confirm(`Permanently delete ${selProds.size} selected item${selProds.size === 1 ? '' : 's'}? This cannot be undone.`)) run('bulk-prods-del', () => bulkAction('product', [...selProds], 'delete')); }}>{busy === 'bulk-prods-del' ? 'Deleting…' : 'Delete'}</button>
                   </span>
                 )}
@@ -629,6 +696,8 @@ export default function AdminPortal() {
                     {selStays.size} selected
                     <button className={btn} disabled={busy === 'bulk-stays-hide'} onClick={() => run('bulk-stays-hide', () => bulkAction('stay', [...selStays], 'hide'))}>{busy === 'bulk-stays-hide' ? 'Hiding…' : 'Hide'}</button>
                     <button className={btn} disabled={busy === 'bulk-stays-show'} onClick={() => run('bulk-stays-show', () => bulkAction('stay', [...selStays], 'show'))}>{busy === 'bulk-stays-show' ? 'Showing…' : 'Show'}</button>
+                    <button className={btn} disabled={busy === 'bulk-stays-approve'} onClick={() => run('bulk-stays-approve', () => bulkAction('stay', [...selStays], 'approve'))}>{busy === 'bulk-stays-approve' ? 'Approving…' : 'Approve'}</button>
+                    <button className={btn} disabled={busy === 'bulk-stays-reject'} onClick={() => { if (window.confirm(`Reject ${selStays.size} selected stay${selStays.size === 1 ? '' : 's'}? They will stay hidden from the public site.`)) run('bulk-stays-reject', () => bulkAction('stay', [...selStays], 'reject')); }}>{busy === 'bulk-stays-reject' ? 'Rejecting…' : 'Reject'}</button>
                     <button className={btnDanger} disabled={busy === 'bulk-stays-del'} onClick={() => { if (window.confirm(`Permanently delete ${selStays.size} selected stay${selStays.size === 1 ? '' : 's'}? This cannot be undone.`)) run('bulk-stays-del', () => bulkAction('stay', [...selStays], 'delete')); }}>{busy === 'bulk-stays-del' ? 'Deleting…' : 'Delete'}</button>
                   </span>
                 )}
@@ -701,6 +770,34 @@ export default function AdminPortal() {
             </>
           )}
 
+          {tab === 'Orders' && (
+            <>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button className={btn} onClick={() => downloadCsv('brikflo-orders.csv', ['code', 'buyer_name', 'buyer_email', 'items', 'total', 'payment_method', 'coupon_code', 'status', 'date'], (apiOrders ?? []).map((o) => [o.code, o.buyerName, o.buyerEmail, o.items.map((i) => `${i.title} x${i.qty}`).join('; '), o.total, o.paymentMethod ?? '', o.couponCode ?? '', o.status, o.createdAt]))}>↓ Export CSV</button>
+              </div>
+              <div className="bf-card mt-3 overflow-x-auto rounded-2xl">
+                {apiOrders === null ? <p className="p-5 text-sm text-dim">Orders are only available when the API is reachable — the local store keeps no order copies.</p> : apiOrders.length === 0 ? <p className="p-5 text-sm text-dim">No marketplace orders yet. Orders placed from the marketplace checkout will show up here.</p> : (
+                  <table className="w-full min-w-[720px]">
+                    <thead><tr className="border-b border-line"><th className={th}>Code</th><th className={th}>Buyer</th><th className={th}>Items</th><th className={th}>Total</th><th className={th}>Payment</th><th className={th}>Status</th><th className={th}>Date</th></tr></thead>
+                    <tbody>
+                      {apiOrders.filter((o) => match(`${o.code} ${o.buyerName} ${o.buyerEmail}`)).map((o) => (
+                        <tr key={o.code} className="border-t border-line">
+                          <td className={td}><strong>{o.code}</strong></td>
+                          <td className={td}>{o.buyerName}<span className="block text-xs text-faint">{o.buyerEmail}</span></td>
+                          <td className={td}>{o.items.map((i) => `${i.title} × ${i.qty}`).join(', ')}</td>
+                          <td className={td}>{inr(o.total)}</td>
+                          <td className={td}>{o.paymentMethod ?? '—'}</td>
+                          <td className={td}>{o.status === 'cancelled' ? <span className="rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-dim">Cancelled</span> : <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800">Placed</span>}</td>
+                          <td className={td}>{o.createdAt.slice(0, 10)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </>
+          )}
+
           {tab === 'Offers & Enquiries' && (
             <>
               <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
@@ -755,7 +852,7 @@ export default function AdminPortal() {
           {tab === 'Reports' && (
             <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
               <h2 className="px-4 pt-4 font-semibold text-text">Reported ads — moderation queue</h2>
-              <p className="px-4 pt-1 text-[13px] text-dim">Approve keeps the listing live and closes the report. Hide takes the listing down and closes the report. Remove deletes the listing permanently and closes the report.</p>
+              <p className="px-4 pt-1 text-[13px] text-dim">Dismiss report keeps the listing live and closes the report. Hide takes the listing down and closes the report. Remove deletes the listing permanently and closes the report.</p>
               {(openReports ? openReports.length === 0 : reports.length === 0) ? <p className="p-4 text-sm text-dim">No open reports. New reports from visitors land here.</p> : (
                 <table className="w-full min-w-[640px]">
                   <thead><tr className="border-b border-line"><th className={th}>Item</th><th className={th}>Reason</th><th className={th}>Date</th><th className={th}>Actions</th></tr></thead>
@@ -770,7 +867,7 @@ export default function AdminPortal() {
                           <td className={td}>{r.date}</td>
                           <td className={td}>
                             <div className="flex flex-wrap gap-2">
-                              <button className={btn} disabled={busy === `rp-ap-${key}`} onClick={() => run(`rp-ap-${key}`, async () => { if (api) await patchReport(api.id, 'dismissed'); else store.removeReport(r.productId, r.date); await refresh(`Report on "${r.title}" dismissed — listing stays live.`); })}>{busy === `rp-ap-${key}` ? '…' : 'Approve'}</button>
+                              <button className={btn} disabled={busy === `rp-ap-${key}`} onClick={() => run(`rp-ap-${key}`, async () => { if (api) await patchReport(api.id, 'dismissed'); else store.removeReport(r.productId, r.date); await refresh(`Report on "${r.title}" dismissed — listing stays live.`); })}>{busy === `rp-ap-${key}` ? '…' : 'Dismiss report'}</button>
                               <button className={btnDanger} disabled={busy === `rp-hd-${key}`} onClick={() => run(`rp-hd-${key}`, async () => { await patchListingStatus('product', r.productId, 'hidden'); if (api) await patchReport(api.id, 'actioned'); else store.removeReport(r.productId, r.date); await refresh(`"${r.title}" hidden from the site.`); })}>{busy === `rp-hd-${key}` ? '…' : 'Hide listing'}</button>
                               <button className={btnDanger} disabled={busy === `rp-rm-${key}`} onClick={() => { if (window.confirm(`Permanently remove "${r.title}" and close this report? This cannot be undone.`)) run(`rp-rm-${key}`, async () => { await deleteListing('product', r.productId); if (api) await patchReport(api.id, 'actioned'); else store.removeReport(r.productId, r.date); await refresh(`"${r.title}" removed permanently.`); }); }}>{busy === `rp-rm-${key}` ? '…' : 'Remove listing'}</button>
                             </div>
@@ -778,6 +875,57 @@ export default function AdminPortal() {
                         </tr>
                       );
                     })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {tab === 'Reviews' && (
+            <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
+              <h2 className="px-4 pt-4 font-semibold text-text">All reviews</h2>
+              <p className="px-4 pt-1 text-[13px] text-dim">Every review left on the site. Reviews need no approval — delete removes one permanently. There is no hide option (no hide endpoint exists for reviews).</p>
+              {!apiReviews ? <p className="p-4 text-sm text-dim">Reviews need the API — it is unreachable right now.</p> : apiReviews.filter((r) => match(`${r.name} ${r.text} ${r.itemId}`)).length === 0 ? <p className="p-4 text-sm text-dim">No reviews yet.</p> : (
+                <table className="w-full min-w-[640px]">
+                  <thead><tr className="border-b border-line"><th className={th}>Item</th><th className={th}>Author</th><th className={th}>Rating</th><th className={th}>Review</th><th className={th}>Date</th><th className={th}>Action</th></tr></thead>
+                  <tbody>
+                    {apiReviews.filter((r) => match(`${r.name} ${r.text} ${r.itemId}`)).map((r) => {
+                      const item = r.itemType === 'stay' ? staysList.find((s) => s.id === r.itemId) : r.itemType === 'property' ? propsList.find((p) => p.id === r.itemId) : prodsList.find((m) => m.id === r.itemId);
+                      const label = item ? ('title' in item ? item.title : item.name) : r.itemId;
+                      const href = r.itemType === 'stay' ? `/stays/${r.itemId}?status=all&preview=1` : r.itemType === 'property' ? `/properties/${r.itemId}?status=all&preview=1` : `/marketplace/${r.itemId}?status=all&preview=1`;
+                      return (
+                        <tr key={r.id} className="border-t border-line">
+                          <td className={td}><Link href={href} className="font-semibold text-coral hover:underline">{label}</Link><span className="block text-xs text-faint">{r.itemType}</span></td>
+                          <td className={td}>{r.name}</td>
+                          <td className={td}>{r.rating} ★</td>
+                          <td className={td}>{r.text}</td>
+                          <td className={td}>{r.date}</td>
+                          <td className={td}><button className={btnDanger} disabled={busy === `rv-del-${r.id}`} onClick={() => { if (window.confirm(`Permanently delete this review by ${r.name}? This cannot be undone.`)) run(`rv-del-${r.id}`, async () => { await deleteReview(r.id); await refresh('Review deleted.'); }); }}>{busy === `rv-del-${r.id}` ? 'Deleting…' : 'Delete'}</button></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {tab === 'Messages' && (
+            <div className="bf-card mt-4 overflow-x-auto rounded-2xl">
+              <h2 className="px-4 pt-4 font-semibold text-text">Contact messages</h2>
+              <p className="px-4 pt-1 text-[13px] text-dim">Messages sent via the contact form. Read-only — there is no delete endpoint for messages.</p>
+              {!apiMessages ? <p className="p-4 text-sm text-dim">Messages need the API — it is unreachable right now.</p> : apiMessages.filter((m) => match(`${m.name} ${m.email} ${m.message}`)).length === 0 ? <p className="p-4 text-sm text-dim">No contact messages yet.</p> : (
+                <table className="w-full min-w-[640px]">
+                  <thead><tr className="border-b border-line"><th className={th}>Name</th><th className={th}>Email</th><th className={th}>Message</th><th className={th}>Date</th></tr></thead>
+                  <tbody>
+                    {apiMessages.filter((m) => match(`${m.name} ${m.email} ${m.message}`)).map((m) => (
+                      <tr key={m.id} className="border-t border-line">
+                        <td className={td}><strong>{m.name}</strong></td>
+                        <td className={td}>{m.email}</td>
+                        <td className={td}>{m.message}</td>
+                        <td className={td}>{m.createdAt.slice(0, 10)}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               )}
@@ -813,7 +961,8 @@ export default function AdminPortal() {
               <h2 className="px-4 pt-4 font-semibold text-text">Users</h2>
               <p className="px-4 pt-1 text-[13px] text-dim">{apiUsers ? 'Registered users from the database. Blocked users cannot post or book.' : 'Demo data — user accounts live in the database when the API is reachable.'} The signed-in account in this browser is shown below when present.</p>
               <div className="px-4 pt-3">
-                <button className={btn} onClick={() => downloadCsv('brikflo-users.csv', ['id', 'name', 'email', 'role', 'status', 'created_at'], (apiUsers ?? []).map((u) => [u.id, u.name, u.email ?? '', u.role, u.status, u.createdAt]))}>↓ Export CSV</button>
+                <button className={btn} disabled={!apiUsers} onClick={() => downloadCsv('brikflo-users.csv', ['id', 'name', 'email', 'role', 'status', 'created_at'], (apiUsers ?? []).map((u) => [u.id, u.name, u.email ?? '', u.role, u.status, u.createdAt]))}>↓ Export CSV</button>
+                {!apiUsers && <p className="mt-2 text-xs text-dim">User export needs the API — it is unreachable right now, so no file is downloaded.</p>}
               </div>
               {apiUsers ? (
                 <table className="w-full min-w-[560px]">
@@ -943,16 +1092,10 @@ export default function AdminPortal() {
                 <h2 className="font-semibold text-text">Platform settings</h2>
                 <p className="mt-1 text-[13px] text-dim">Saved to the database and applied across the site — the platform fee shows in checkout totals, the banner shows on the homepage when set.</p>
                 {!settings ? <p className="mt-3 text-sm text-dim">Settings need the API — it is unreachable right now.</p> : (
-                  <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); run('settings-save', async () => { await patchSettings({ siteName: siteName.trim() || undefined, supportEmail: supportEmail.trim() || undefined, maintenanceMode: maintMode, allowNewListings: allowListings, platformFeePercent: Math.max(0, Math.min(30, Math.round(+feePct || 0))), maintenanceBanner: banner.trim() }); await refresh('Settings saved — fee, banner and flags are live on the site.'); }); }}>
+                  <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); run('settings-save', async () => { await patchSettings({ platformFeePercent: Math.max(0, Math.min(30, Math.round(+feePct || 0))), maintenanceBanner: banner.trim() }); await refresh('Settings saved — fee and banner are live on the site.'); }); }}>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div><label className={labelCls} htmlFor="st-fee">Platform fee % on stay bookings (0–30)</label><input id="st-fee" type="number" min={0} max={30} value={feePct} onChange={(e) => setFeePct(e.target.value)} className={inputCls} /></div>
-                      <div><label className={labelCls} htmlFor="st-name">Site name</label><input id="st-name" value={siteName} onChange={(e) => setSiteName(e.target.value)} className={inputCls} /></div>
-                      <div><label className={labelCls} htmlFor="st-email">Support email</label><input id="st-email" type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} className={inputCls} /></div>
                       <div><label className={labelCls} htmlFor="st-banner">Maintenance banner (empty = no banner)</label><input id="st-banner" value={banner} onChange={(e) => setBanner(e.target.value)} placeholder="e.g. Scheduled maintenance tonight 2–3 AM" className={inputCls} /></div>
-                    </div>
-                    <div className="flex flex-wrap gap-5 text-sm">
-                      <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={maintMode} onChange={(e) => setMaintMode(e.target.checked)} /> Maintenance mode</label>
-                      <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={allowListings} onChange={(e) => setAllowListings(e.target.checked)} /> Allow new listings</label>
                     </div>
                     <button type="submit" className={btnPrimary} disabled={busy === 'settings-save'}>{busy === 'settings-save' ? 'Saving…' : 'Save settings'}</button>
                   </form>

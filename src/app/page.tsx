@@ -12,7 +12,7 @@ import { Rail, SectionHead } from '@/components/Rail';
 type Segment = 'properties' | 'marketplace' | 'stays';
 
 const HERO_COPY: Record<Segment, { h1: string; sub: string }> = {
-  properties: { h1: 'Find a home that fits your life', sub: '2.4L+ verified flats, villas, PGs and plots across India — RERA-checked, owner-verified, zero surprises.' },
+  properties: { h1: 'Find a home that fits your life', sub: 'Verified flats, villas, PGs and plots across India — RERA-checked, owner-verified, zero surprises.' },
   marketplace: { h1: 'Great finds, honest prices', sub: 'Cars, phones, furniture and more from verified sellers near you. Chat, bargain, and buy with confidence.' },
   stays: { h1: 'Stay somewhere worth remembering', sub: 'Hotels, homestays and villas from ₹999 a night — transparent pricing and free cancellation on most stays.' },
 };
@@ -22,29 +22,36 @@ const HERO_IMG = 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w
 
 const MARQUEE = ['RERA-verified projects', 'KYC-verified owners & sellers', 'Zero-brokerage listings marked clearly', 'Escrow-style stay bookings', 'Inspected PGs & co-living', 'Transparent price history'];
 
-const CATEGORIES: { label: string; count: string; href: string; seg: Segment; icon: string }[] = [
-  { label: 'Flats & Apartments', count: '62,400+', href: '/properties?type=Buy', seg: 'properties', icon: 'home' },
-  { label: 'PG & Co-living', count: '18,900+', href: '/properties?type=PG', seg: 'properties', icon: 'bed' },
-  { label: 'Plots & Land', count: '9,300+', href: '/properties?type=Plot', seg: 'properties', icon: 'map' },
-  { label: 'Commercial', count: '7,650+', href: '/properties?type=Commercial', seg: 'properties', icon: 'briefcase' },
-  { label: 'Cars', count: '84,200+', href: '/marketplace?cat=Vehicles', seg: 'marketplace', icon: 'car' },
-  { label: 'Mobiles', count: '1,12,000+', href: '/marketplace?cat=Electronics', seg: 'marketplace', icon: 'phone' },
-  { label: 'Furniture', count: '46,700+', href: '/marketplace?cat=Furniture', seg: 'marketplace', icon: 'sofa' },
-  { label: 'Electronics', count: '58,300+', href: '/marketplace?cat=Electronics', seg: 'marketplace', icon: 'plug' },
-  { label: 'Hotels', count: '32,500+', href: '/stays?type=Hotel', seg: 'stays', icon: 'building' },
-  { label: 'Homestays', count: '14,800+', href: '/stays?type=Homestay', seg: 'stays', icon: 'home' },
-  { label: 'Villas', count: '6,200+', href: '/stays?type=Resort', seg: 'stays', icon: 'villa' },
-  { label: 'Resorts', count: '3,900+', href: '/stays?type=Resort', seg: 'stays', icon: 'palm' },
+// Category tiles. Counts are computed live from the fetched catalogue
+// (see catCount below) — never hard-coded. "Villas" and "Resorts" were two
+// tiles pointing at the same /stays?type=Resort destination (there is no
+// Villa stay type), so they are merged into a single "Resorts" tile:
+// 11 categories, not 12.
+const CATEGORIES: { label: string; href: string; seg: Segment; icon: string }[] = [
+  { label: 'Flats & Apartments', href: '/properties?type=Buy', seg: 'properties', icon: 'home' },
+  { label: 'PG & Co-living', href: '/properties?type=PG', seg: 'properties', icon: 'bed' },
+  { label: 'Plots & Land', href: '/properties?type=Plot', seg: 'properties', icon: 'map' },
+  { label: 'Commercial', href: '/properties?type=Commercial', seg: 'properties', icon: 'briefcase' },
+  { label: 'Cars', href: '/marketplace?cat=Vehicles', seg: 'marketplace', icon: 'car' },
+  // NOTE: "Mobiles" and "Electronics" both point at ?cat=Electronics — the
+  // catalogue has one Electronics category and no separate Mobiles category,
+  // so both tiles show the same Electronics count. Known limitation.
+  { label: 'Mobiles', href: '/marketplace?cat=Electronics', seg: 'marketplace', icon: 'phone' },
+  { label: 'Furniture', href: '/marketplace?cat=Furniture', seg: 'marketplace', icon: 'sofa' },
+  { label: 'Electronics', href: '/marketplace?cat=Electronics', seg: 'marketplace', icon: 'plug' },
+  { label: 'Hotels', href: '/stays?type=Hotel', seg: 'stays', icon: 'building' },
+  { label: 'Homestays', href: '/stays?type=Homestay', seg: 'stays', icon: 'home' },
+  { label: 'Resorts', href: '/stays?type=Resort', seg: 'stays', icon: 'palm' },
 ];
 
 const CITIES_SHOWCASE = [
-  { name: 'Mumbai', state: 'Maharashtra', listings: '48,200+ listings', img: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=800&q=80', href: '/properties?city=Mumbai' },
-  { name: 'Bengaluru', state: 'Karnataka', listings: '36,400+ listings', img: 'https://images.unsplash.com/photo-1596176530529-78163a4f7af2?w=800&q=80', href: '/properties?city=Bengaluru' },
-  { name: 'Delhi', state: 'Delhi NCR', listings: '29,800+ listings', img: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?w=800&q=80', href: '/properties?city=Delhi' },
-  { name: 'Goa', state: 'Goa', listings: '12,600+ listings', img: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80', href: '/stays?city=Goa' },
-  { name: 'Jaipur', state: 'Rajasthan', listings: '9,300+ listings', img: 'https://images.unsplash.com/photo-1599661046289-e31897846e41?w=800&q=80', href: '/properties?city=Jaipur' },
-  { name: 'Hyderabad', state: 'Telangana', listings: '18,900+ listings', img: 'https://images.unsplash.com/photo-1572445271230-a78b5944a659?w=800&q=80', href: '/properties?city=Hyderabad' },
-  { name: 'Pune', state: 'Maharashtra', listings: '15,200+ listings', img: 'https://images.unsplash.com/photo-1567157577867-05ccb1388e66?w=800&q=80', href: '/properties?city=Pune' },
+  { name: 'Mumbai', state: 'Maharashtra', img: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=800&q=80', href: '/properties?city=Mumbai' },
+  { name: 'Bengaluru', state: 'Karnataka', img: 'https://images.unsplash.com/photo-1596176530529-78163a4f7af2?w=800&q=80', href: '/properties?city=Bengaluru' },
+  { name: 'Delhi', state: 'Delhi NCR', img: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?w=800&q=80', href: '/properties?city=Delhi' },
+  { name: 'Goa', state: 'Goa', img: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80', href: '/stays?city=Goa' },
+  { name: 'Jaipur', state: 'Rajasthan', img: 'https://images.unsplash.com/photo-1599661046289-e31897846e41?w=800&q=80', href: '/properties?city=Jaipur' },
+  { name: 'Hyderabad', state: 'Telangana', img: 'https://images.unsplash.com/photo-1572445271230-a78b5944a659?w=800&q=80', href: '/properties?city=Hyderabad' },
+  { name: 'Pune', state: 'Maharashtra', img: 'https://images.unsplash.com/photo-1567157577867-05ccb1388e66?w=800&q=80', href: '/properties?city=Pune' },
 ];
 
 const TESTIMONIALS = [
@@ -182,6 +189,28 @@ export default function HomePage() {
   const visibleProds = (apiProds ?? PRODUCTS).filter((m) => !hiddenProds.includes(m.id));
   const visibleStays = mergeLocal(markMine(apiStays ?? STAYS), myStays.filter((s) => s.available)).filter((s) => !hiddenStays.includes(s.id) && (s as { available?: boolean }).available !== false);
   const visibleBlog = (apiBlog ?? BLOG_POSTS).filter((b) => !hiddenBlog.includes(b.id));
+  // Live catalogue counts — every number shown on this page comes from the
+  // fetched (API) / seed catalogue, never from hard-coded scale claims.
+  // Seed catalogue: 36 properties / 30 products / 16 stays / 6 blog posts.
+  const totalListings = visibleProps.length + visibleProds.length + visibleStays.length;
+  const distinctCities = new Set([...visibleProps, ...visibleProds, ...visibleStays].map((x) => x.city)).size;
+  const catCount = (label: string): number => {
+    switch (label) {
+      case 'Flats & Apartments': return visibleProps.filter((p) => p.listingType === 'Buy').length;
+      case 'PG & Co-living': return visibleProps.filter((p) => p.listingType === 'PG').length;
+      case 'Plots & Land': return visibleProps.filter((p) => p.listingType === 'Plot').length;
+      case 'Commercial': return visibleProps.filter((p) => p.listingType === 'Commercial').length;
+      case 'Cars': return visibleProds.filter((m) => m.category === 'Vehicles').length;
+      case 'Mobiles': case 'Electronics': return visibleProds.filter((m) => m.category === 'Electronics').length;
+      case 'Furniture': return visibleProds.filter((m) => m.category === 'Furniture').length;
+      case 'Hotels': return visibleStays.filter((s) => s.type === 'Hotel').length;
+      case 'Homestays': return visibleStays.filter((s) => s.type === 'Homestay').length;
+      case 'Resorts': return visibleStays.filter((s) => s.type === 'Resort').length;
+      default: return 0;
+    }
+  };
+  const cityListings = (city: string): number =>
+    [...visibleProps, ...visibleProds, ...visibleStays].filter((x) => x.city === city).length;
   // Admin-featured listings (settings.featuredListingIds), resolved against
   // the visible (approved) catalogue only.
   const featuredIds = siteSettings?.featuredListingIds ?? [];
@@ -196,10 +225,22 @@ export default function HomePage() {
   });
 
   const copy = HERO_COPY[segment];
+  // Properties hero line carries the live homes count (no invented scale).
+  const heroSub = segment === 'properties'
+    ? `${visibleProps.length} homes, PGs and plots across India — RERA-checked, owner-verified, zero surprises.`
+    : copy.sub;
+  // "Search everything" target for the current hero segment: the new
+  // cross-section /search page (segment forms still route to list pages).
+  const heroGlobalQ = segment === 'properties' ? (locality || city) : segment === 'marketplace' ? (mKeyword || mCity) : dest;
 
   const goSearch = () => {
     if (segment === 'properties') {
-      const budgetMap: Record<string, string> = { 'Under ₹50L': 'Under 50L', '₹50L – ₹1Cr': 'Under 1 Cr', '₹1Cr – ₹2Cr': '1–2 Cr', 'Above ₹2Cr': 'Above 2 Cr' };
+      // Budget bucket contract (shared with the properties list page):
+      // the hero sends the exact string '50L–1 Cr' (en dash, no ₹, no spaces
+      // around the dash). The list page must treat it as
+      // 5,000,000 <= price < 10,000,000 — do NOT map it to 'Under 1 Cr',
+      // which drops the lower bound and matches sub-₹50L homes.
+      const budgetMap: Record<string, string> = { 'Under ₹50L': 'Under 50L', '₹50L – ₹1Cr': '50L–1 Cr', '₹1Cr – ₹2Cr': '1–2 Cr', 'Above ₹2Cr': 'Above 2 Cr' };
       const params = new URLSearchParams();
       params.set('type', mode);
       if (city) params.set('city', city);
@@ -226,7 +267,7 @@ export default function HomePage() {
 
   const segBtn = (s: Segment, label: string) => (
     <button key={s} onClick={() => setSegment(s)} role="tab" aria-selected={segment === s}
-      className={`flex-1 rounded-xl px-2 py-2.5 text-[13px] font-bold transition sm:flex-none sm:px-4 sm:text-sm ${segment === s ? 'text-white' : 'text-white/65 hover:text-white'}`}
+      className={`flex-1 whitespace-nowrap rounded-xl px-2 py-2.5 text-xs font-bold transition sm:flex-none sm:px-4 sm:text-sm ${segment === s ? 'text-white' : 'text-white/65 hover:text-white'}`}
       style={segment === s ? { background: SEG_COLORS[s] } : undefined}>{label}</button>
   );
 
@@ -254,7 +295,7 @@ export default function HomePage() {
             India&apos;s all-in-one home, marketplace &amp; stays app
           </p>
           <h1 className="mt-4 max-w-2xl font-display text-[30px] font-extrabold leading-[1.08] text-white sm:text-5xl">{copy.h1}</h1>
-          <p className="mt-3 max-w-xl text-[15px] text-white/75 sm:text-base">{copy.sub}</p>
+          <p className="mt-3 max-w-xl text-[15px] text-white/75 sm:text-base">{heroSub}</p>
 
           <div className="mt-6 flex w-full gap-1 rounded-2xl bg-black/30 p-1.5 backdrop-blur-md sm:mt-7 sm:w-fit" role="tablist" aria-label="Search segment">
             {segBtn('properties', '🏠 Properties')}
@@ -344,8 +385,9 @@ export default function HomePage() {
             <Link href="/stays?city=Goa" className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">Goa</Link>
             <span className="ml-1 flex items-center gap-1.5 text-[12.5px] text-white/70">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" /><path d="m9 12 2 2 4-4" /></svg>
-              12.5L+ verified listings
+              {totalListings} live listings
             </span>
+            <Link href={`/search?q=${encodeURIComponent(heroGlobalQ)}`} className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">Search everything →</Link>
           </div>
         </div>
       </section>
@@ -387,7 +429,7 @@ export default function HomePage() {
 
       {/* Category grid — 6 on mobile, all 12 on tap / desktop */}
       <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14">
-        <SectionHead kicker="Browse" title="Everything, under one roof" sub="Twelve launch categories across homes, pre-loved finds and getaways." />
+        <SectionHead kicker="Browse" title="Everything, under one roof" sub="Eleven launch categories across homes, pre-loved finds and getaways." />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
           {CATEGORIES.map((c, i) => (
             <Link key={c.label} href={c.href} className={`bf-card bf-lift bf-fade-up block rounded-2xl p-4 ${i >= 6 && !allCats ? 'hidden sm:block' : ''}`} style={{ animationDelay: `${i * 50}ms` }}>
@@ -395,13 +437,13 @@ export default function HomePage() {
                 <CatIcon name={c.icon} />
               </span>
               <p className="mt-3 truncate text-[14.5px] font-bold text-text">{c.label}</p>
-              <p className="text-xs text-faint">{c.count} listings</p>
+              <p className="text-xs text-faint">{catCount(c.label).toLocaleString('en-IN')} listings</p>
             </Link>
           ))}
         </div>
         <button type="button" onClick={() => setAllCats(!allCats)} aria-expanded={allCats}
           className="mt-3 w-full rounded-xl border border-line bg-white px-4 py-2.5 text-[13.5px] font-bold text-text sm:hidden">
-          {allCats ? 'Show fewer categories ▲' : 'Show all 12 categories ▼'}
+          {allCats ? 'Show fewer categories ▲' : 'Show all 11 categories ▼'}
         </button>
       </section>
 
@@ -463,7 +505,7 @@ export default function HomePage() {
               <span className="absolute bottom-0 left-0 p-4 text-white">
                 <span className="block font-display text-lg font-extrabold">{c.name}</span>
                 <span className="block text-xs text-white/75">{c.state}</span>
-                <span className="mt-0.5 block text-xs font-semibold">{c.listings}</span>
+                <span className="mt-0.5 block text-xs font-semibold">{cityListings(c.name).toLocaleString('en-IN')} listings</span>
               </span>
             </Link>
           ))}
@@ -477,10 +519,10 @@ export default function HomePage() {
         <span className="pointer-events-none absolute -bottom-24 -left-10 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
         <div className="relative mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 text-center lg:grid-cols-4">
           {[
-            { v: 12.5, d: 1, s: 'L+', l: 'Active listings' },
-            { v: 850, d: 0, s: '+', l: 'Cities covered' },
-            { v: 42, d: 0, s: 'L+', l: 'Happy users' },
-            { v: 96, d: 0, s: '%', l: 'Verified sellers' },
+            { v: totalListings, d: 0, s: '', l: 'Live listings' },
+            { v: distinctCities, d: 0, s: '', l: 'Cities covered' },
+            { v: visibleProps.length, d: 0, s: '', l: 'Homes & plots' },
+            { v: visibleStays.length, d: 0, s: '', l: 'Stays listed' },
           ].map((st) => (
             <div key={st.l}>
               <p className="font-display text-3xl font-extrabold text-white sm:text-4xl"><CountUp value={st.v} suffix={st.s} decimals={st.d} /></p>
@@ -488,6 +530,7 @@ export default function HomePage() {
             </div>
           ))}
         </div>
+        <p className="relative mx-auto mt-6 max-w-7xl px-4 text-center text-[12px] text-white/45">Live catalogue counts — they grow as new listings are approved.</p>
       </section>
 
       {/* Testimonials — collapsed on mobile */}
@@ -548,12 +591,12 @@ export default function HomePage() {
           <span className="pointer-events-none absolute -bottom-24 -left-10 h-64 w-64 rounded-full bg-coral/15 blur-3xl" />
           <div className="relative grid items-center gap-8 lg:grid-cols-[1fr_auto]">
             <div>
-              <p className="w-fit rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white">One app for home, finds &amp; holidays</p>
+              <p className="w-fit rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white">One place for home, finds &amp; holidays</p>
               <h2 className="mt-4 max-w-xl font-display text-3xl font-extrabold text-white sm:text-4xl">Carry Brikflo in your pocket</h2>
-              <p className="mt-2 max-w-lg text-[15px] text-white/70">Properties, marketplace and stays — verified, transparent, and all in one app.</p>
+              <p className="mt-2 max-w-lg text-[15px] text-white/70">Properties, marketplace and stays — verified, transparent, and all in one place. Create a free account to post, save and book.</p>
               <div className="mt-6 flex flex-wrap gap-3">
-                <Link href="/auth" className="bf-btn-3d rounded-xl px-6 py-3.5 text-[15px] font-bold text-white">Get the Android app</Link>
-                <Link href="/auth" className="rounded-xl bg-white/10 px-6 py-3.5 text-[15px] font-bold text-white ring-1 ring-white/25 hover:bg-white/15">Get the iOS app</Link>
+                <Link href="/auth" className="bf-btn-3d rounded-xl px-6 py-3.5 text-[15px] font-bold text-white">Create an account</Link>
+                <Link href="/auth" className="rounded-xl bg-white/10 px-6 py-3.5 text-[15px] font-bold text-white ring-1 ring-white/25 hover:bg-white/15">Sign in</Link>
               </div>
             </div>
             {/* 3D phone mockup */}
@@ -573,14 +616,14 @@ export default function HomePage() {
                     ].map((r) => (
                       <div key={r.t} className="flex items-center gap-2.5 rounded-xl border border-line p-2">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={r.img} alt="" className="h-11 w-11 rounded-lg object-cover" />
+                        <img src={r.img} alt={r.t} className="h-11 w-11 rounded-lg object-cover" />
                         <span>
                           <span className="block text-[11.5px] font-bold text-text">{r.t}</span>
                           <span className="block text-[11px] font-semibold text-coral">{r.p}</span>
                         </span>
                       </div>
                     ))}
-                    <div className="rounded-xl bg-navy px-3 py-2 text-center text-[11px] font-bold text-white">View 36 properties →</div>
+                    <div className="rounded-xl bg-navy px-3 py-2 text-center text-[11px] font-bold text-white">View {visibleProps.length} properties →</div>
                   </div>
                 </div>
               </div>

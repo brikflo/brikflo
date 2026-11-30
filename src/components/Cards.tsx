@@ -13,7 +13,11 @@ function CardImg({ src, alt }: { src: string; alt: string }) {
     <>
       {!loaded && !broken && <div className="absolute inset-0 animate-pulse bg-surface2" aria-hidden />}
       {broken ? (
-        <div className="flex h-full w-full items-center justify-center bg-surface2 text-4xl" aria-label={alt}>🏠</div>
+        <div className="flex h-full w-full items-center justify-center bg-surface2 text-faint" role="img" aria-label={alt}>
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" />
+          </svg>
+        </div>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={alt} loading="lazy" onLoad={() => setLoaded(true)} onError={() => setBroken(true)} className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${loaded ? 'opacity-100' : 'opacity-0'}`} />
@@ -74,7 +78,7 @@ export function PropertyCard({ p, className = '' }: { p: Property; className?: s
   const priceNote = isRental ? 'per month' : `₹${Math.round(p.price / p.area).toLocaleString('en-IN')} / sq.ft.`;
   return (
     <Link href={`/properties/${p.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
-      <div className="relative h-44 overflow-hidden bg-surface2 sm:h-48">
+      <div className="relative aspect-[4/3] overflow-hidden bg-surface2">
         <CardImg src={p.img} alt={p.title} />
         <span className="absolute left-3 top-3 rounded-full bg-segprop px-2.5 py-1 text-[11px] font-bold text-white">{propertyBadge(p)}</span>
         <span className="absolute right-3 top-3"><SaveBtn id={p.id} /></span>
@@ -88,14 +92,14 @@ export function PropertyCard({ p, className = '' }: { p: Property; className?: s
       <div className="p-4">
         <div className="flex items-start justify-between gap-2">
           <p className="font-display text-lg font-extrabold text-text">{p.priceLabel}</p>
-          <span className="mt-1 text-[11px] font-medium text-faint">★ {p.rating}</span>
+          {p.rating > 0 ? <span className="mt-1 text-[11px] font-medium text-faint">★ {p.rating}</span> : <span className="mt-1 text-[11px] font-medium text-faint">New</span>}
         </div>
         <h3 className="mt-0.5 truncate text-[15px] font-semibold text-text">{p.title}</h3>
         <p className="mt-0.5 flex items-center gap-1 text-[13px] text-dim"><PinIcon />{p.locality}, {p.city}</p>
-        <div className="mt-3 flex items-center gap-4 border-t border-line pt-3 text-[12.5px] text-dim">
-          {p.bhk ? <span className="flex items-center gap-1.5 whitespace-nowrap"><BedIcon />{p.bhk} BHK</span> : null}
-          <span className="flex items-center gap-1.5 whitespace-nowrap"><AreaIcon />{p.area.toLocaleString('en-IN')} sq.ft.</span>
-          <span className="flex items-center gap-1.5 whitespace-nowrap"><SofaIcon />{p.furnishing}</span>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3 text-[12.5px] text-dim">
+          {p.bhk ? <span className="flex items-center gap-1.5"><BedIcon />{p.bhk} BHK</span> : null}
+          <span className="flex items-center gap-1.5"><AreaIcon />{p.area.toLocaleString('en-IN')} sq.ft.</span>
+          <span className="flex items-center gap-1.5"><SofaIcon />{p.furnishing}</span>
         </div>
         <p className="mt-2 truncate text-[11.5px] text-faint">{priceNote} · Posted by {p.postedBy}</p>
       </div>
@@ -107,7 +111,7 @@ export function ProductCard({ m, className = '' }: { m: Product; className?: str
   const used = m.condition !== 'New';
   return (
     <Link href={`/marketplace/${m.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
-      <div className="relative h-44 overflow-hidden bg-surface2">
+      <div className="relative aspect-[4/3] overflow-hidden bg-surface2">
         <CardImg src={m.img} alt={m.title} />
         <span className="absolute left-3 top-3 rounded-full bg-segmarket px-2.5 py-1 text-[11px] font-bold text-white">{m.condition}</span>
         <span className="absolute right-3 top-3"><SaveBtn id={m.id} /></span>
@@ -122,7 +126,7 @@ export function ProductCard({ m, className = '' }: { m: Product; className?: str
         <h3 className="mt-0.5 line-clamp-2 min-h-[40px] text-[14.5px] font-semibold leading-snug text-text">{m.title}</h3>
         <p className="mt-1 flex items-center justify-between text-[12.5px] text-dim">
           <span>{m.category} · {m.city}</span>
-          <span className="text-faint">★ {m.rating}</span>
+          {m.rating > 0 ? <span className="text-faint">★ {m.rating}</span> : <span className="text-faint">New</span>}
         </p>
       </div>
     </Link>
@@ -133,21 +137,26 @@ export function StayCard({ s, className = '' }: { s: Stay; className?: string })
   const taxes = Math.round(s.price * 0.12);
   return (
     <Link href={`/stays/${s.id}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
-      <div className="relative h-44 overflow-hidden bg-surface2 sm:h-48">
+      <div className="relative aspect-[4/3] overflow-hidden bg-surface2">
         <CardImg src={s.img} alt={s.name} />
         <span className="absolute left-3 top-3 rounded-full bg-segstay px-2.5 py-1 text-[11px] font-bold text-white">{s.type}</span>
         <span className="absolute right-3 top-3"><SaveBtn id={s.id} /></span>
-        <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">★ {s.rating} ({s.reviews.toLocaleString('en-IN')})</span>
+        {s.rating > 0 ? (
+          <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">★ {s.rating} ({s.reviews.toLocaleString('en-IN')})</span>
+        ) : s.reviews > 0 ? (
+          <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">{s.reviews.toLocaleString('en-IN')} reviews</span>
+        ) : (
+          <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">New</span>
+        )}
       </div>
       <div className="p-4">
         <h3 className="truncate text-[15.5px] font-semibold text-text">{s.name}</h3>
         <p className="mt-0.5 text-[13px] text-dim">{s.area}, {s.city}</p>
-        <div className="mt-2"><Stars rating={s.rating} /></div>
-        <div className="mt-2 flex flex-nowrap gap-1.5 overflow-hidden">
+        {s.rating > 0 ? <div className="mt-2"><Stars rating={s.rating} /></div> : null}
+        <div className="bf-fade-right mt-2 flex flex-nowrap gap-1.5 overflow-hidden">
           {s.amenities.slice(0, 2).map((a) => (
             <span key={a} className="shrink-0 whitespace-nowrap rounded-full bg-surface2 px-2.5 py-1 text-[11px] font-medium text-dim">{a}</span>
           ))}
-          <span className="shrink-0 whitespace-nowrap rounded-full bg-[#171717]/10 px-2.5 py-1 text-[11px] font-semibold text-[#171717]">Free cancellation</span>
         </div>
         <div className="mt-3 border-t border-line pt-3">
           <p className="font-display text-lg font-extrabold text-text">{inr(s.price)} <span className="font-sans text-xs font-normal text-faint">per night + {inr(taxes)} taxes</span></p>

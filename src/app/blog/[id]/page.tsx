@@ -33,7 +33,7 @@ export default function BlogArticle({ params }: { params: { id: string } }) {
       <Link href="/blog" className="text-sm font-medium text-brand hover:underline">← All articles</Link>
       <span className="ml-3 rounded-full bg-coral/10 px-3 py-1 text-xs font-semibold text-brand">{post.tag}</span>
       <h1 className="mt-4 text-3xl font-bold leading-tight">{post.title}</h1>
-      <p className="mt-2 text-sm text-faint">{post.date} · 5 min read</p>
+      <p className="mt-2 text-sm text-faint">{post.date} · {Math.max(1, Math.ceil(post.body.join(' ').split(/\s+/).filter(Boolean).length / 200))} min read</p>
       <p className="mt-6 text-lg leading-relaxed text-dim">{post.excerpt}</p>
       <div className="mt-6 space-y-4">
         {post.body.map((para, i) => <p key={i} className="leading-relaxed text-dim">{para}</p>)}
@@ -41,7 +41,7 @@ export default function BlogArticle({ params }: { params: { id: string } }) {
       <h2 className="mt-12 text-xl font-bold">Read next</h2>
       <div className="mt-4 space-y-3">
         {related.map((r) => (
-          <Link key={r.id} href={`/blog/${r.id}`} className="block rounded-2xl border border-line p-5 hover:border-brand">
+          <Link key={r.id} href={`/blog/${r.id}`} className="bf-card bf-lift block rounded-2xl p-5 hover:border-brand">
             <p className="font-semibold">{r.title}</p>
             <p className="mt-1 text-sm text-dim">{r.excerpt}</p>
           </Link>

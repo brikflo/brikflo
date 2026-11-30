@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useSaved } from '@/lib/saved';
 import { store, type AuthState } from '@/lib/store';
@@ -49,12 +49,35 @@ function DashboardIcon() {
   );
 }
 
+function CartIcon() {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+    </svg>
+  );
+}
+
 export default function Header() {
   const pathname = usePathname();
+  const router = useRouter();
   const { count } = useSaved();
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const submitSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const query = q.trim();
+    setOpen(false);
+    router.push(`/search?q=${encodeURIComponent(query)}`);
+  };
   const [auth, setAuth] = useState<AuthState | null>(null);
   const [unread, setUnread] = useState(0);
+  const [cartCount, setCartCount] = useState(0);
+  useEffect(() => {
+    const sync = () => setCartCount(store.getCartCount());
+    sync();
+    window.addEventListener('brikflo:cart', sync);
+    return () => window.removeEventListener('brikflo:cart', sync);
+  }, []);
   useEffect(() => {
     setAuth(store.getAuth());
     const read = store.getReadNotifications();
@@ -91,10 +114,23 @@ export default function Header() {
           })}
         </nav>
 
+        {/* Global cross-section search → /search?q= (min 2 chars; the
+            search page itself shows the prompt state for shorter queries). */}
+        <form role="search" onSubmit={submitSearch} className="hidden min-w-0 md:flex md:w-36 lg:w-52">
+          <label htmlFor="header-search" className="sr-only">Search homes, finds, stays and guides</label>
+          <input id="header-search" type="search" value={q} onChange={(e) => setQ(e.target.value)}
+            placeholder="Search homes, finds, stays…"
+            className="w-full rounded-full border border-line bg-surface2 px-3.5 py-2 text-[13px] font-medium text-text outline-none placeholder:text-faint focus:border-coral focus:bg-white focus:ring-2 focus:ring-coral/25" />
+        </form>
+
         <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0">
           <Link href="/wishlist" className="relative flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2" aria-label="Saved items">
             <HeartIcon filled={count > 0} />
             {count > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold text-white">{count}</span>}
+          </Link>
+          <Link href="/marketplace/checkout" className="relative flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2" aria-label="Marketplace cart">
+            <CartIcon />
+            {cartCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold text-white">{cartCount}</span>}
           </Link>
           <Link href="/notifications" className="relative hidden h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Notifications">
             <BellIcon />
@@ -119,10 +155,19 @@ export default function Header() {
       </div>
       {open && (
         <nav className="border-t border-line bg-white px-4 py-3 lg:hidden" aria-label="Mobile">
+          <form role="search" onSubmit={submitSearch} className="mb-2">
+            <label htmlFor="header-search-mobile" className="sr-only">Search homes, finds, stays and guides</label>
+            <input id="header-search-mobile" type="search" value={q} onChange={(e) => setQ(e.target.value)}
+              placeholder="Search homes, finds, stays…"
+              className="w-full rounded-full border border-line bg-surface2 px-3.5 py-2.5 text-sm font-medium text-text outline-none placeholder:text-faint focus:border-coral focus:bg-white focus:ring-2 focus:ring-coral/25" />
+          </form>
           <div className="flex flex-col gap-1">
             {SEGMENTS.map((s) => (
               <Link key={s.key} href={s.href} onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">{s.label}</Link>
             ))}
+            <Link href="/chat" onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">Chat</Link>
+            <Link href="/notifications" onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">Notifications{unread > 0 ? ` (${unread} unread)` : ''}</Link>
+            <Link href="/wishlist" onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">Wishlist{count > 0 ? ` (${count} saved)` : ''}</Link>
             <Link href="/blog" onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">Blog</Link>
             <Link href="/help" onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">Help</Link>
             <div className="mt-2 flex gap-2">

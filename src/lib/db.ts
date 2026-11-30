@@ -5,6 +5,7 @@
 // on first query, unpooled answers in ~1s); Vercel injects both vars, so
 // this preference is safe in production too. Never log the URL.
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
+import { randomUUID } from 'node:crypto';
 
 export function getConnectionString(): string {
   const url =
@@ -41,7 +42,7 @@ export function isDbConfigured(): boolean {
 }
 
 export function newId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+  return `${prefix}-${randomUUID()}`;
 }
 
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -81,7 +82,7 @@ export interface ApiStay {
 export interface ApiBooking {
   id: string; code: string; stayId: string | null; stay: string; city: string;
   room: string; nights: number; guests: number; total: number; method: string;
-  guestName: string; guestEmail: string; guestPhone: string;
+  guestName: string; guestEmail: string; guestPhone: string; gstin: string | null;
   checkIn: string | null; checkOut: string | null; couponCode: string | null;
   status: 'confirmed' | 'cancelled'; date: string; createdAt: string;
 }
@@ -137,6 +138,20 @@ export interface ApiNotification {
 export interface ApiBlogPost {
   id: string; title: string; date: string; tag: string; excerpt: string;
   body: string[]; img: string | null; status: ListingStatus; createdAt: string;
+}
+
+export interface ApiOrderItem { productId: string; title: string; qty: number; price: number }
+
+export interface ApiOrder {
+  id: string; code: string; buyerName: string; buyerEmail: string; buyerPhone: string;
+  address: string; items: ApiOrderItem[]; subtotal: number; discount: number;
+  tax: number; platformFee: number; total: number; couponCode: string | null;
+  paymentMethod: string | null;
+  status: 'placed' | 'cancelled'; createdAt: string;
+}
+
+export interface ApiContactMessage {
+  id: string; name: string; email: string; message: string; createdAt: string;
 }
 
 // ---------------------------------------------------------------- mappers
@@ -205,7 +220,7 @@ export function mapBooking(r: Row): ApiBooking {
     stay: str(r.stay_name), city: str(r.city), room: str(r.room),
     nights: num(r.nights), guests: num(r.guests), total: num(r.total),
     method: str(r.method), guestName: str(r.guest_name), guestEmail: str(r.guest_email),
-    guestPhone: str(r.guest_phone),
+    guestPhone: str(r.guest_phone), gstin: (r.gstin as string | null) ?? null,
     checkIn: r.check_in ? dateStr(r.check_in) : null,
     checkOut: r.check_out ? dateStr(r.check_out) : null,
     couponCode: (r.coupon_code as string | null) ?? null,
@@ -304,6 +319,46 @@ export function mapBlogPost(r: Row): ApiBlogPost {
   };
 }
 
+export function mapOrder(r: Row): ApiOrder {
+  const itemsRaw = r.items;
+  const items: ApiOrderItem[] = Array.isArray(itemsRaw)
+    ? (itemsRaw as Record<string, unknown>[]).map((it) => ({
+        productId: str(it.productId), title: str(it.title),
+        qty: num(it.qty), price: num(it.price),
+      }))
+    : [];
+  return {
+    id: str(r.id), code: str(r.code), buyerName: str(r.buyer_name),
+    buyerEmail: str(r.buyer_email), buyerPhone: str(r.buyer_phone),
+    address: str(r.address), items, subtotal: num(r.subtotal),
+    discount: num(r.discount), tax: num(r.tax), platformFee: num(r.platform_fee),
+    total: num(r.total), couponCode: (r.coupon_code as string | null) ?? null,
+    paymentMethod: (r.payment_method as string | null) ?? null,
+    status: (str(r.status, 'placed') as ApiOrder['status']),
+    createdAt: isoStr(r.created_at),
+  };
+}
+
+export function mapContactMessage(r: Row): ApiContactMessage {
+  return {
+    id: str(r.id), name: str(r.name), email: str(r.email),
+    message: str(r.message), createdAt: isoStr(r.created_at),
+  };
+}
+
+/**
+ * Guest PII stripping. Public booking/enquiry responses must not carry
+ * guest email/phone — only an admin (x-admin-passcode) sees them.
+ * Callers map the row first, then strip unless isAdmin(req).
+ */
+export function stripBookingPII(b: ApiBooking): ApiBooking {
+  return { ...b, guestEmail: '', guestPhone: '' };
+}
+
+export function stripEnquiryPII(e: ApiEnquiry): ApiEnquiry {
+  return { ...e, phone: '' };
+}
+
 /** Insert one audit row. Best-effort: never fail the caller's request. */
 export async function logAudit(
   action: string,
@@ -316,7 +371,10 @@ export async function logAudit(
     const sql = getSql();
     await sql`INSERT INTO audit_log (id, actor, action, entity_type, entity_id, detail)
       VALUES (${newId('al')}, ${actor}, ${action}, ${entityType}, ${entityId}, ${detail ?? null})`;
-  } catch {
-    // Audit must never break the request it records.
+  } catch (err) {
+    // Audit must never break the request it records — but a failing audit
+    // trail must not fail silently either, so it is logged server-side.
+    console.error('[audit] failed to record', action, entityType, entityId,
+      err instanceof Error ? err.message : 'unknown error');
   }
 }

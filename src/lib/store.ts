@@ -59,8 +59,53 @@ export const store = {
   addReport: (r: Report) => { const all = store.getReports(); all.unshift(r); write('brikflo-reports', all); },
   removeReport: (productId: string, date: string) => write('brikflo-reports', store.getReports().filter((r) => !(r.productId === productId && r.date === date))),
 
-  getTrip: (): { checkIn: string; checkOut: string; guests: number } | null => read<{ checkIn: string; checkOut: string; guests: number } | null>('brikflo-trip', null),
-  setTrip: (t: { checkIn: string; checkOut: string; guests: number }) => write('brikflo-trip', t),
+  getTrip: (): { checkIn: string; checkOut: string; guests: number; savedAt?: number } | null => {
+    const t = read<{ checkIn: string; checkOut: string; guests: number; savedAt?: number } | null>('brikflo-trip', null);
+    // Trips older than 7 days are stale — ignore them (a trip with no
+    // savedAt predates this rule, so its age is unknown: ignore it too).
+    if (!t || !t.savedAt || Date.now() - t.savedAt > 7 * 24 * 60 * 60 * 1000) return null;
+    return t;
+  },
+  setTrip: (t: { checkIn: string; checkOut: string; guests: number }) => write('brikflo-trip', { ...t, savedAt: Date.now() }),
+
+  // Marketplace cart (local-only until /api/orders exists): persisted in
+  // localStorage; listeners get a `brikflo:cart` window event on change.
+  getCart: (): { productId: string; qty: number }[] => read<{ productId: string; qty: number }[]>('brikflo-cart', []),
+  getCartCount: (): number => store.getCart().reduce((a, i) => a + i.qty, 0),
+  addToCart: (productId: string, qty = 1) => {
+    const cart = store.getCart();
+    const line = cart.find((i) => i.productId === productId);
+    if (line) line.qty = Math.min(99, line.qty + qty);
+    else cart.push({ productId, qty: Math.max(1, Math.min(99, qty)) });
+    write('brikflo-cart', cart);
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('brikflo:cart'));
+  },
+  updateCartQty: (productId: string, qty: number) => {
+    const cart = qty <= 0 ? store.getCart().filter((i) => i.productId !== productId) : store.getCart().map((i) => (i.productId === productId ? { ...i, qty: Math.min(99, qty) } : i));
+    write('brikflo-cart', cart);
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('brikflo:cart'));
+  },
+  removeFromCart: (productId: string) => {
+    write('brikflo-cart', store.getCart().filter((i) => i.productId !== productId));
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('brikflo:cart'));
+  },
+  clearCart: () => {
+    write('brikflo-cart', []);
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('brikflo:cart'));
+  },
+
+  // Chat threads created for a seller with no seed thread (keyed by seller
+  // name — never silently fall back to another seller's thread).
+  getCustomChats: (): { id: string; name: string; item: string }[] => read<{ id: string; name: string; item: string }[]>('brikflo-chat-custom', []),
+  addCustomChat: (name: string, item = '') => {
+    const all = store.getCustomChats();
+    const id = `seller-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'seller'}`;
+    const existing = all.find((c) => c.id === id);
+    if (existing) return existing;
+    const thread = { id, name, item };
+    write('brikflo-chat-custom', [...all, thread]);
+    return thread;
+  },
 
   // Admin: hidden listings (offline fallback — the API stores status now).
   // Hidden items disappear from every public page in this browser.

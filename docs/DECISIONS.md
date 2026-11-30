@@ -2,6 +2,22 @@
 
 Routine decisions, newest first. (Phase 1 backend: 30 Nov 2026.)
 
+## 2026-11-30 — Round 3 thorough add/fix/test pass (Prince's order 12:24 IST)
+
+- **Deep audit found 1 P0, ~30 P1, ~50 P2** (full list in `.audit-findings.md`). P0: no server-side auth on any API route — the admin passcode was a hardcoded client-side constant, displayed on the admin page itself. Fixed: `x-admin-passcode` header vs `ADMIN_PASSCODE` env var (401 wrong/missing, 503 unset); Vercel env var set + verified (Production, Secret). Client passcode now lives in sessionStorage, never displayed.
+- **Admin preview of pending listings needs the header in a server component.** Detail wrappers (`?status=all`) are server components and cannot read sessionStorage, so admin sign-in also sets a `SameSite=Strict` cookie (`brikflo-admin-passcode`, 24h) that the wrappers forward as the header; cleared on sign-out/auth-failure. Same trust level as the sessionStorage copy; never in a URL.
+- **New listings get rating 0, not 5.** POST properties/marketplace/stays hardcoded `rating 5` (and amenities `['Power Backup','Parking']`, MRP `price × 1.15`, stays amenities `['Free WiFi']`). All removed: rating defaults to 0 (column is NOT NULL), amenities default to [], MRP defaults to price (no savings line when mrp ≤ price). Cards show "New" when rating is 0; "Free cancellation" chip removed from stay cards (no such promise in the data).
+- **Rent/PG price labels are monthly.** Server `computePriceLabel` now takes listingType: Rent/PG → `₹X/mo` (en-IN grouping); ≥₹99,50,000 → `₹X.XX Cr`; else `₹N L`. Matches the client helper in `data.ts`.
+- **Marketplace PATCH split.** `{status}` is an admin action (header required); `{price, mrp}` is a seller owner-edit (no header) — the dashboard price edit called it without a header and got 400/401. Validates integers, mrp ≥ price, audit-logs `product.price_updated`.
+- **DELETE offers/enquiries ungated; reports/bookings stay gated.** The dashboard withdraw/delete buttons call them without a header, and the admin calls them the same way — gating broke both. `deleteReportApi` now sends the admin header instead (reports DELETE stays admin-only).
+- **GET /api/users gated** (demo emails). `getUsers` sends the admin header; the dashboard admin KPIs fall back to "—" without it.
+- **Admin search gained enquiries/reports/blog/coupons groups** (all 10 groups now served); admin gained an 18th tab, Orders (read-only + CSV export), so marketplace checkout orders are visible.
+- **Orders store the demo payment method** (`payment_method` column, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`; checkout sends UPI/Card/COD-demo). Orders have no DELETE/PATCH endpoint by design — test orders are removed by direct SQL (temp script in `scripts/`, deleted after use).
+- **Pagination is server-side** (`?limit=&offset=`, `total` in every list response); list pages fetch `?limit=200` and paginate client-side (12/page) — fine at current catalogue size.
+- **Header cart indicator added** (count badge from `store.getCartCount()`, `brikflo:cart` event, links to checkout).
+- **Migration re-run verified idempotent:** `npm run seed` re-applied `schema.sql` (49 statements, incl. new `orders.payment_method`, `bookings.gstin`, `contact_messages`) with counts unchanged (36/30/16/32 rooms/6/1/5 users, 0 bookings).
+- **Local test pass 93/93** (33 routes + 4 soft-404s, API totals/gates/pagination/search, full write flow incl. server-computed order totals, BRIK10, gstin persistence, cookie preview, and full cleanup back to seed counts); **internal links 149/149** in built HTML. `tsc --noEmit` clean, `npm run build` clean. Live write-check result appended below once the deploy is verified.
+
 ## 2026-11-30 — Phase 3 full-platform test pass (Neon DB + curl + built-HTML crawl)
 
 - **Enquiry visit date was silently dropped (fixed).** ContactForm lets the user pick a visit date and confirms it in the success message, but `POST /api/enquiries` ignored `body.date` and always stored `today()` — a visit booked for a future date was recorded and shown in the dashboard as today. The API now honours a valid `YYYY-MM-DD` date and falls back to today otherwise. Verified by re-posting with a future date after the fix.

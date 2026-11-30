@@ -33,7 +33,7 @@ export default function NotificationsPage() {
         {list.map((n) => {
           const isUnread = n.unread && !readIds.includes(n.id);
           return (
-            <div key={n.id} className={`rounded-2xl border p-5 ${isUnread ? 'border-brand bg-coral/10' : 'border-line bg-white'}`}>
+            <div key={n.id} className={`bf-card rounded-2xl p-5 ${isUnread ? 'border-brand bg-coral/10' : ''}`}>
               <div className="flex items-start justify-between gap-3"><p className="font-semibold">{n.title}</p><span className="text-xs text-faint">{n.time}</span></div>
               <p className="mt-1 text-sm text-dim">{n.body}</p>
               {isUnread && <span className="mt-2 inline-block rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-white">New</span>}

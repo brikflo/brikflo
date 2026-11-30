@@ -1,8 +1,11 @@
 // GET /api/marketplace/[id] — one product.
-// PATCH — admin: change status (pending/approved/rejected/hidden).
-// DELETE — remove the product permanently.
+// PATCH — { status } is an admin action (pending/approved/rejected/hidden);
+// { price, mrp } is a seller owner-edit (no admin header).
+// DELETE — remove the product permanently, plus dependent offers, reports,
+// reviews and enquiries in the same handler (owner-remove flow — still
+// open by design, see report).
 import { getSql, isDbConfigured, logAudit, mapProduct } from '@/lib/db';
-import { fail, ok, parseBody, serverError } from '@/lib/http';
+import { fail, ok, parseBody, reqInt, requireAdmin, resolveDetailStatus, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,12 +14,13 @@ const STATUSES = ['pending', 'approved', 'rejected', 'hidden'];
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
-    const includeAll = new URL(req.url).searchParams.get('status') === 'all';
+    const gate = resolveDetailStatus(req);
+    if (gate.error) return gate.error;
     const sql = getSql();
     const rows = await sql`SELECT * FROM products WHERE id = ${params.id}`;
     if (rows.length === 0) return fail('Product not found', 404);
     const item = mapProduct(rows[0]);
-    if (!includeAll && item.status !== 'approved') {
+    if (!gate.includeAll && item.status !== 'approved') {
       return fail('Product not found', 404);
     }
     return ok({ item });
@@ -30,17 +34,40 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (!isDbConfigured()) return fail('Database is not configured', 500);
     const body = await parseBody(req);
     if (!body) return fail('Invalid JSON body', 400);
-    const status = typeof body.status === 'string' ? body.status : null;
-    if (!status || !STATUSES.includes(status)) {
-      return fail('status must be pending, approved, rejected or hidden', 400);
-    }
     const sql = getSql();
     const rows = await sql`SELECT * FROM products WHERE id = ${params.id}`;
     if (rows.length === 0) return fail('Product not found', 404);
-    const updated = await sql`UPDATE products SET status = ${status}, updated_at = now()
+    const status = typeof body.status === 'string' ? body.status : null;
+    if (status !== null) {
+      // Any status change is an admin action.
+      const auth = requireAdmin(req);
+      if (auth) return auth;
+      if (!STATUSES.includes(status)) {
+        return fail('status must be pending, approved, rejected or hidden', 400);
+      }
+      const updated = await sql`UPDATE products SET status = ${status}, updated_at = now()
+        WHERE id = ${params.id} RETURNING *`;
+      const item = mapProduct(updated[0]);
+      await logAudit(`product.${status}`, 'product', params.id, item.title);
+      return ok({ item });
+    }
+    // Seller owner-edit: price and/or mrp. No admin header needed.
+    const priceRaw = body.price === undefined ? undefined : reqInt(body, 'price');
+    const mrpRaw = body.mrp === undefined ? undefined : reqInt(body, 'mrp');
+    if (priceRaw === undefined && mrpRaw === undefined) {
+      return fail('nothing to update — send status, price or mrp', 400);
+    }
+    if (priceRaw === null || mrpRaw === null) return fail('price and mrp must be integers', 400);
+    if (priceRaw !== undefined && priceRaw <= 0) return fail('price must be an integer above 0', 400);
+    if (mrpRaw !== undefined && mrpRaw <= 0) return fail('mrp must be an integer above 0', 400);
+    const current = rows[0] as Record<string, unknown>;
+    const newPrice = priceRaw ?? Number(current.price);
+    const newMrp = mrpRaw ?? Number(current.mrp);
+    if (newMrp < newPrice) return fail('mrp must be at least the price', 400);
+    const updated = await sql`UPDATE products SET price = ${newPrice}, mrp = ${newMrp}, updated_at = now()
       WHERE id = ${params.id} RETURNING *`;
     const item = mapProduct(updated[0]);
-    await logAudit(`product.${status}`, 'product', params.id, item.title);
+    await logAudit('product.price_updated', 'product', params.id, item.title);
     return ok({ item });
   } catch (err) {
     return serverError(err);
@@ -53,6 +80,11 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
     const sql = getSql();
     const rows = await sql`DELETE FROM products WHERE id = ${params.id} RETURNING id, title`;
     if (rows.length === 0) return fail('Product not found', 404);
+    // No orphans: dependent offers, reports, reviews and enquiries go too.
+    await sql`DELETE FROM offers WHERE product_id = ${params.id}`;
+    await sql`DELETE FROM reports WHERE product_id = ${params.id}`;
+    await sql`DELETE FROM reviews WHERE item_id = ${params.id} AND item_type = 'product'`;
+    await sql`DELETE FROM enquiries WHERE item_id = ${params.id}`;
     await logAudit('product.deleted', 'product', params.id, String(rows[0].title ?? ''));
     return ok({ ok: true, id: params.id });
   } catch (err) {

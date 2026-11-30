@@ -1,31 +1,29 @@
 // GET /api/properties — list with filters q / city / type / budget.
 //   Public callers see approved listings only (pending/rejected/hidden are admin-only);
-//   ?status=all returns every row (admin use).
+//   ?status=all (or a single status) returns other rows but requires the admin header.
+//   Unknown ?budget= / ?status= values are 400s, not silent fallbacks.
 // POST /api/properties — create a user listing (status 'pending', source 'user').
-import { getSql, isDbConfigured, mapProperty, newId } from '@/lib/db';
-import { fail, firstError, ok, optBool, optStr, parseBody, parseLimit, reqNum, reqStr, serverError } from '@/lib/http';
+//   `type` is allow-listed; priceLabel is always computed server-side with the
+//   shared rule (see computePriceLabel) — any client priceLabel is ignored.
+import { getSql, isDbConfigured, logAudit, mapProperty, newId } from '@/lib/db';
+import { computePriceLabel, fail, firstError, likePattern, ok, optBool, optStr, paged, parseBody, parsePage, reqInt, reqStr, resolveStatusParam, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
 const LISTING_TYPES = ['Buy', 'Rent', 'PG', 'Commercial', 'Plot'];
 const FURNISHINGS = ['Furnished', 'Semi-Furnished', 'Unfurnished'];
+// Property `type` allow-list: the audit list, plus 'Row House' — the post
+// form and the seed data both use it (House/Commercial/Shop are accepted
+// even though the form does not send them yet).
+const PROPERTY_TYPES = ['Apartment', 'Villa', 'House', 'Row House', 'Plot', 'PG', 'Commercial', 'Shop', 'Office'];
+const STATUSES = ['pending', 'approved', 'rejected', 'hidden'];
 
-function budgetRange(budget: string | null): [number | null, number | null] {
-  switch (budget) {
-    case 'Under 50L': return [null, 5000000];
-    case 'Under 1 Cr': return [null, 10000000];
-    case '1–2 Cr': return [10000000, 20000000];
-    case 'Above 2 Cr': return [20000000, null];
-    default: return [null, null];
-  }
-}
-
-function priceLabel(price: number, listingType: string): string {
-  if (listingType === 'Rent' || listingType === 'PG') return `₹${price.toLocaleString('en-IN')}/mo`;
-  if (price >= 10000000) return `₹${(price / 10000000).toFixed(2).replace(/\.00$/, '')} Cr`;
-  if (price >= 100000) return `₹${Math.round(price / 100000)} L`;
-  return `₹${price.toLocaleString('en-IN')}`;
-}
+const BUDGETS: Record<string, [number | null, number | null]> = {
+  'Under 50L': [null, 5000000],
+  'Under 1 Cr': [null, 10000000],
+  '1–2 Cr': [10000000, 20000000],
+  'Above 2 Cr': [20000000, null],
+};
 
 export async function GET(req: Request) {
   try {
@@ -34,22 +32,34 @@ export async function GET(req: Request) {
     const q = sp.get('q') || null;
     const city = sp.get('city') || null;
     const type = sp.get('type') || sp.get('listingType') || null;
-    const [minPrice, maxPrice] = budgetRange(sp.get('budget'));
-    const includeAll = sp.get('status') === 'all';
-    const limit = parseLimit(sp);
+    const budgetRaw = sp.get('budget');
+    if (budgetRaw !== null && !(budgetRaw in BUDGETS)) return fail('Unknown budget', 400);
+    const [minPrice, maxPrice] = budgetRaw ? BUDGETS[budgetRaw] : [null, null];
+    const gate = resolveStatusParam(req, STATUSES);
+    if (gate.error) return gate.error;
+    const { limit, offset } = parsePage(sp);
+    const like = q ? likePattern(q) : null;
     if (type && !LISTING_TYPES.includes(type)) return fail('Unknown listing type', 400);
     const sql = getSql();
-    const rows = await sql`
-      SELECT * FROM properties
-      WHERE (${q}::text IS NULL OR title ILIKE '%' || ${q} || '%' OR locality ILIKE '%' || ${q} || '%' OR city ILIKE '%' || ${q} || '%')
+    const [totalRows] = await sql`
+      SELECT count(*)::int AS total FROM properties
+      WHERE (${like}::text IS NULL OR title ILIKE ${like} ESCAPE '\' OR locality ILIKE ${like} ESCAPE '\' OR city ILIKE ${like} ESCAPE '\')
         AND (${city}::text IS NULL OR city = ${city})
         AND (${type}::text IS NULL OR listing_type = ${type})
         AND (${minPrice}::bigint IS NULL OR price >= ${minPrice})
         AND (${maxPrice}::bigint IS NULL OR price < ${maxPrice})
-        AND (${includeAll}::boolean OR status = 'approved')
+        AND (${gate.includeAll}::boolean OR status = ${gate.statusFilter ?? 'approved'})`;
+    const rows = await sql`
+      SELECT * FROM properties
+      WHERE (${like}::text IS NULL OR title ILIKE ${like} ESCAPE '\' OR locality ILIKE ${like} ESCAPE '\' OR city ILIKE ${like} ESCAPE '\')
+        AND (${city}::text IS NULL OR city = ${city})
+        AND (${type}::text IS NULL OR listing_type = ${type})
+        AND (${minPrice}::bigint IS NULL OR price >= ${minPrice})
+        AND (${maxPrice}::bigint IS NULL OR price < ${maxPrice})
+        AND (${gate.includeAll}::boolean OR status = ${gate.statusFilter ?? 'approved'})
       ORDER BY created_at ASC
-      LIMIT ${limit}`;
-    return ok({ items: rows.map(mapProperty), count: rows.length });
+      LIMIT ${limit} OFFSET ${offset}`;
+    return ok(paged(rows.map(mapProperty), Number(totalRows.total ?? 0), limit, offset));
   } catch (err) {
     return serverError(err);
   }
@@ -61,7 +71,7 @@ const TYPE_IMG: Record<string, string> = {
   'Row House': 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80',
   Plot: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&q=80',
   Office: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=800&q=80',
-  PG: 'https://images.unsplash.com/photo-1555854871-9e6a3e91d9b0?w=800&q=80',
+  PG: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=800&q=80',
 };
 
 export async function POST(req: Request) {
@@ -72,24 +82,30 @@ export async function POST(req: Request) {
     const title = reqStr(body, 'title', 200);
     const city = reqStr(body, 'city', 100);
     const locality = reqStr(body, 'locality', 200);
-    const price = reqNum(body, 'price');
-    const area = reqNum(body, 'area');
+    const price = reqInt(body, 'price');
+    const area = reqInt(body, 'area');
     const listingType = reqStr(body, 'listingType', 50);
+    const bhk = body.bhk === undefined ? 0 : reqInt(body, 'bhk');
+    const baths = body.baths === undefined ? 0 : reqInt(body, 'baths');
     const err = firstError([
       !title ? 'title is required' : null,
       !city ? 'city is required' : null,
       !locality ? 'locality is required' : null,
-      price === null || price <= 0 ? 'price must be above 0' : null,
-      area === null || area <= 0 ? 'area must be above 0' : null,
+      price === null || price <= 0 ? 'price must be an integer above 0' : null,
+      area === null || area <= 0 ? 'area must be an integer above 0' : null,
       !listingType || !LISTING_TYPES.includes(listingType) ? 'listingType must be Buy, Rent, PG, Commercial or Plot' : null,
+      bhk === null ? 'bhk must be an integer' : null,
+      baths === null ? 'baths must be an integer' : null,
+      bhk !== null && (bhk < 0 || bhk > 20) ? 'bhk must be 0–20' : null,
+      baths !== null && (baths < 0 || baths > 20) ? 'baths must be 0–20' : null,
     ]);
     if (err) return fail(err, 400);
-    const bhk = reqNum(body, 'bhk') ?? 0;
-    const baths = reqNum(body, 'baths') ?? 0;
     const type = reqStr(body, 'type', 100) || 'Apartment';
+    if (!PROPERTY_TYPES.includes(type)) {
+      return fail('type must be one of: ' + PROPERTY_TYPES.join(', '), 400);
+    }
     const furnishing = reqStr(body, 'furnishing', 50) || 'Unfurnished';
     if (!FURNISHINGS.includes(furnishing)) return fail('furnishing must be Furnished, Semi-Furnished or Unfurnished', 400);
-    if (bhk < 0 || baths < 0 || bhk > 20 || baths > 20) return fail('bhk/baths out of range', 400);
     const img = optStr(body, 'img', 2000) || TYPE_IMG[type] || TYPE_IMG.Apartment;
     const desc = optStr(body, 'desc', 5000) || 'Posted on Brikflo.';
     // RERA flag + poster role used to be hardcoded (false / 'Owner') and the
@@ -99,19 +115,22 @@ export async function POST(req: Request) {
     const postedByRaw = optStr(body, 'postedBy', 50);
     const postedBy = ['Owner', 'Agent', 'Builder'].includes(postedByRaw ?? '') ? (postedByRaw as string) : 'Owner';
     const amenitiesRaw = body.amenities;
-    const amenities = Array.isArray(amenitiesRaw) ? amenitiesRaw.map(String).slice(0, 20) : ['Power Backup', 'Parking'];
+    const amenities = Array.isArray(amenitiesRaw) ? amenitiesRaw.map(String).slice(0, 20) : [];
     const sql = getSql();
     const id = newId('up');
-    const label = optStr(body, 'priceLabel', 100) || priceLabel(price as number, listingType as string);
+    // priceLabel is ALWAYS computed server-side; a client-supplied label is ignored.
+    const label = computePriceLabel(price as number, listingType);
     const rows = await sql`INSERT INTO properties
       (id, title, city, locality, price, price_label, bhk, baths, area, type,
        furnishing, posted_by, rera, img, amenities, description, rating, views,
        listing_type, status, source)
       VALUES (${id}, ${title}, ${city}, ${locality}, ${price}, ${label},
         ${bhk}, ${baths}, ${area}, ${type}, ${furnishing}, ${postedBy}, ${rera}, ${img},
-        ${JSON.stringify(amenities)}, ${desc}, 5, 1, ${listingType}, 'pending', 'user')
+        ${JSON.stringify(amenities)}, ${desc}, 0, 1, ${listingType}, 'pending', 'user')
       RETURNING *`;
-    return ok({ item: mapProperty(rows[0]) }, 201);
+    const item = mapProperty(rows[0]);
+    await logAudit('property.created', 'property', id, item.title, 'public');
+    return ok({ item }, 201);
   } catch (err) {
     return serverError(err);
   }

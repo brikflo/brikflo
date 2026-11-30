@@ -3,7 +3,7 @@ export default function TermsPage() {
     <div className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="text-3xl font-bold">Terms of Use</h1>
       <p className="mt-2 text-sm text-faint">Last updated: November 2026 · Demo version</p>
-      <div className="mt-6 space-y-4 leading-relaxed text-dim">
+      <div className="bf-card mt-6 space-y-4 rounded-2xl p-6 leading-relaxed text-dim">
         <p><strong>1. The service.</strong> Brikflo is a demo super-app for properties, marketplace listings and stays in India. All listings, prices and reviews shown are realistic mock data.</p>
         <p><strong>2. No real transactions.</strong> No payment is processed and no real money moves on this site. Checkout, offers and bookings are demonstrations only.</p>
         <p><strong>3. Your content.</strong> Anything you post (ads, messages, reviews) must be lawful, accurate and yours to share. We may remove content that is misleading or harmful.</p>

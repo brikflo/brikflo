@@ -10,7 +10,15 @@ const BLOG_IMG: Record<string, string> = {
   b2: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=800&q=80',
   b3: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80',
   b4: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&q=80',
+  b5: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800&q=80',
+  b6: 'https://images.unsplash.com/photo-1617806118233-18e1de247200?w=800&q=80',
 };
+
+/** Read time from the article body (≈200 words/min, minimum 1 min). */
+function readMinutes(body: string[]): number {
+  const words = body.join(' ').split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.ceil(words / 200));
+}
 
 export default function BlogPage() {
   const [hidden, setHidden] = useState<string[]>([]);
@@ -38,7 +46,7 @@ export default function BlogPage() {
             <div className="p-5">
               <div className="flex items-center gap-2">
                 <span className="rounded-full bg-coral/10 px-2.5 py-1 text-[11.5px] font-bold text-coral">{b.tag}</span>
-                <span className="text-[11.5px] text-faint">{b.date} · 5 min read</span>
+                <span className="text-[11.5px] text-faint">{b.date} · {readMinutes(b.body)} min read</span>
               </div>
               <h2 className="mt-3 font-display text-[16.5px] font-bold leading-snug text-text">{b.title}</h2>
               <p className="mt-2 text-[13.5px] leading-relaxed text-dim">{b.excerpt}</p>

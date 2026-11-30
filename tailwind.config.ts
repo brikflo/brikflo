@@ -1,5 +1,9 @@
 import type { Config } from 'tailwindcss';
 
+// Brand palette: red #D92323 / white / black #0A0A0A. Semantic colours are an
+// intentional exception, not brand drift — green = success, amber = warning,
+// red = error/destructive states (e.g. form errors, delete actions). Do not
+// "fix" green/amber usage by recolouring it into the brand palette.
 const config: Config = {
   content: ['./src/**/*.{js,ts,jsx,tsx,mdx}'],
   theme: {

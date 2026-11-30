@@ -1,17 +1,20 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { store, type Review } from '@/lib/store';
-import { getReviews, submitReview } from '@/lib/api';
+import { getReviews, submitReview, ApiError } from '@/lib/api';
 
 export type SeedReview = { n: string; t: string; r: number };
 
 /** Reviews for a stay / property / product: seed reviews (if any) plus
  * reviews visitors leave here, stored in the database via the API
  * (localStorage is the offline fallback). */
-export default function ReviewsSection({ itemId, itemType, seed = [], seedCount }: {
+export default function ReviewsSection({ itemId, itemType, seed = [] }: {
   itemId: string;
   itemType: Review['itemType'];
   seed?: SeedReview[];
+  // NOTE: a legacy `seedCount` prop may still be passed by callers — it is
+  // deliberately ignored here. It was a seed-data total, not a count of real
+  // reviews, so it must never be shown as a review count.
   seedCount?: number;
 }) {
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -34,14 +37,24 @@ export default function ReviewsSection({ itemId, itemType, seed = [], seedCount 
     ...seed.map((s) => ({ name: s.n, rating: s.r, text: s.t, date: '' })),
     ...reviews,
   ];
-  const total = (seedCount ?? seed.length) + reviews.length;
+  // Only reviews actually shown count: seed reviews rendered here plus
+  // reviews returned by the API / saved on this device. Any seed total
+  // passed in by callers is NOT a real review count and is never shown.
+  const shown = all.length;
   const avg = all.length > 0 ? (all.reduce((a, r) => a + r.rating, 0) / all.length).toFixed(1) : null;
 
   const submit = async () => {
     if (!name.trim()) { setError('Please add your name.'); return; }
     if (!text.trim()) { setError('Please write a few words about your experience.'); return; }
     const r: Review = { itemId, itemType, name: name.trim(), rating, text: text.trim(), date: new Date().toISOString().slice(0, 10) };
-    const res = await submitReview(r);
+    let res;
+    try {
+      res = await submitReview(r);
+    } catch (err) {
+      // API rejected the review (4xx/5xx): show the error, never a success.
+      setError(err instanceof ApiError ? err.message : 'Could not submit your review. Please try again.');
+      return;
+    }
     setOfflineNote(res.offline);
     const fresh = await getReviews(itemId).catch(() => null);
     setReviews(fresh ?? store.getReviews(itemId));
@@ -54,7 +67,7 @@ export default function ReviewsSection({ itemId, itemType, seed = [], seedCount 
     <div>
       <div className="flex flex-wrap items-baseline gap-2">
         <h2 className="text-xl font-bold">Reviews</h2>
-        {avg && <span className="text-sm text-dim">★ {avg} average · {total.toLocaleString('en-IN')} review{total !== 1 ? 's' : ''}</span>}
+        {avg && <span className="text-sm text-dim">★ {avg} average from {shown} review{shown !== 1 ? 's' : ''} shown</span>}
       </div>
       <div className="mt-4 space-y-3">
         {all.length === 0 && <p className="text-sm text-dim">No reviews yet — be the first to share your experience.</p>}

@@ -1,4 +1,7 @@
 User-agent: *
 Allow: /
 
+Disallow: /admin
+Disallow: /api/admin/
+
 Sitemap: https://brikflo-eight.vercel.app/sitemap.xml

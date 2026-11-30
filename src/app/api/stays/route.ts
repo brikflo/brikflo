@@ -1,12 +1,17 @@
 // GET /api/stays — list with filters q / city / type / max (per-night price).
+//   ?status=all (or a single status) is admin-only; unknown ?status= and
+//   non-numeric ?max= are 400s. LIKE wildcards in q are escaped.
 // POST /api/stays — host a stay (status 'pending', source 'user').
-// Rooms are returned inline on each stay.
-import { getSql, isDbConfigured, mapRoom, mapStay, newId } from '@/lib/db';
-import { fail, firstError, ok, optStr, parseBody, parseLimit, reqNum, reqStr, serverError } from '@/lib/http';
+//   Rooms are returned inline on each stay. Stay + rooms are inserted in
+//   ONE statement (CTE) so a failed room insert can never leave a
+//   roomless stay behind.
+import { getSql, isDbConfigured, logAudit, mapRoom, mapStay, newId } from '@/lib/db';
+import { fail, firstError, likePattern, ok, optStr, paged, parseBody, parsePage, reqInt, reqStr, resolveStatusParam, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
 const STAY_TYPES = ['Hotel', 'Resort', 'Homestay', 'Houseboat', 'Camp'];
+const STATUSES = ['pending', 'approved', 'rejected', 'hidden'];
 
 export async function GET(req: Request) {
   try {
@@ -16,21 +21,38 @@ export async function GET(req: Request) {
     const city = sp.get('city') || null;
     const type = sp.get('type') || null;
     const maxRaw = sp.get('max');
-    const max = maxRaw !== null && /^\d+$/.test(maxRaw) ? Number(maxRaw) : null;
-    const includeAll = sp.get('status') === 'all';
-    const limit = parseLimit(sp);
+    if (maxRaw !== null && !/^\d+$/.test(maxRaw)) return fail('max must be a number', 400);
+    const max = maxRaw !== null ? Number(maxRaw) : null;
+    const gate = resolveStatusParam(req, STATUSES);
+    if (gate.error) return gate.error;
+    const { limit, offset } = parsePage(sp);
+    const like = q ? likePattern(q) : null;
     if (type && !STAY_TYPES.includes(type)) return fail('Unknown stay type', 400);
     const sql = getSql();
-    const rows = await sql`
-      SELECT * FROM stays
-      WHERE (${q}::text IS NULL OR name ILIKE '%' || ${q} || '%' OR city ILIKE '%' || ${q} || '%' OR area ILIKE '%' || ${q} || '%')
+    const [totalRows] = await sql`
+      SELECT count(*)::int AS total FROM stays
+      WHERE (${like}::text IS NULL OR name ILIKE ${like} ESCAPE '\' OR city ILIKE ${like} ESCAPE '\' OR area ILIKE ${like} ESCAPE '\')
         AND (${city}::text IS NULL OR city = ${city})
         AND (${type}::text IS NULL OR type = ${type})
         AND (${max}::bigint IS NULL OR price <= ${max})
-        AND (${includeAll}::boolean OR status = 'approved')
+        AND (${gate.includeAll}::boolean OR status = ${gate.statusFilter ?? 'approved'})`;
+    const rows = await sql`
+      SELECT * FROM stays
+      WHERE (${like}::text IS NULL OR name ILIKE ${like} ESCAPE '\' OR city ILIKE ${like} ESCAPE '\' OR area ILIKE ${like} ESCAPE '\')
+        AND (${city}::text IS NULL OR city = ${city})
+        AND (${type}::text IS NULL OR type = ${type})
+        AND (${max}::bigint IS NULL OR price <= ${max})
+        AND (${gate.includeAll}::boolean OR status = ${gate.statusFilter ?? 'approved'})
       ORDER BY created_at ASC
-      LIMIT ${limit}`;
-    const roomRows = await sql`SELECT * FROM rooms ORDER BY id ASC`;
+      LIMIT ${limit} OFFSET ${offset}`;
+    // Rooms only for the page of stays returned (not the whole table).
+    const stayIds = rows.map((r) => String(r.id));
+    const roomRows = stayIds.length > 0
+      ? await sql.query(
+          'SELECT * FROM rooms WHERE stay_id = ANY($1::text[]) ORDER BY id ASC',
+          [stayIds],
+        )
+      : [];
     const roomsByStay = new Map<string, ReturnType<typeof mapRoom>[]>();
     for (const r of roomRows) {
       const room = mapRoom(r);
@@ -39,7 +61,7 @@ export async function GET(req: Request) {
       roomsByStay.set(String(r.stay_id), list);
     }
     const items = rows.map((r) => mapStay(r, roomsByStay.get(String(r.id)) ?? []));
-    return ok({ items, count: items.length });
+    return ok(paged(items, Number(totalRows.total ?? 0), limit, offset));
   } catch (err) {
     return serverError(err);
   }
@@ -61,58 +83,82 @@ export async function POST(req: Request) {
     const name = reqStr(body, 'name', 200);
     const city = reqStr(body, 'city', 100);
     const area = reqStr(body, 'area', 200);
-    const price = reqNum(body, 'price');
+    const price = reqInt(body, 'price');
     const type = reqStr(body, 'type', 50) || 'Homestay';
     const err = firstError([
       !name ? 'name is required' : null,
       !city ? 'city is required' : null,
       !area ? 'area is required' : null,
-      price === null || price <= 0 ? 'price must be above 0' : null,
+      price === null || price <= 0 ? 'price must be an integer above 0' : null,
       !STAY_TYPES.includes(type) ? 'type must be Hotel, Resort, Homestay, Houseboat or Camp' : null,
     ]);
     if (err) return fail(err, 400);
     // Rooms: either a rooms[] array or a single roomName/sleeps pair.
+    // Every rooms[] entry must be a non-null object first — a null entry
+    // used to 500 (reading .name of null); it is a 400 now.
     type RoomInput = { name: string; price: number; sleeps: number };
     let rooms: RoomInput[] = [];
     if (Array.isArray(body.rooms)) {
-      for (const r of body.rooms as Record<string, unknown>[]) {
-        const rn = typeof r.name === 'string' ? r.name.trim() : '';
-        const rp = typeof r.price === 'number' ? r.price : Number(r.price);
-        const rs = typeof r.sleeps === 'number' ? r.sleeps : Number(r.sleeps ?? 2);
-        if (!rn || !Number.isFinite(rp) || rp <= 0 || !Number.isFinite(rs) || rs < 1) {
-          return fail('each room needs a name, a price above 0 and sleeps of at least 1', 400);
+      for (const r of body.rooms as unknown[]) {
+        if (r === null || typeof r !== 'object' || Array.isArray(r)) {
+          return fail('each room must be an object with a name, price and sleeps', 400);
         }
-        rooms.push({ name: rn, price: rp, sleeps: Math.min(12, Math.floor(rs)) });
+        const rec = r as Record<string, unknown>;
+        const rn = typeof rec.name === 'string' ? rec.name.trim() : '';
+        const rp = typeof rec.price === 'number' ? rec.price : Number(rec.price);
+        const rs = typeof rec.sleeps === 'number' ? rec.sleeps : Number(rec.sleeps ?? 2);
+        if (!rn || !Number.isInteger(rp) || rp <= 0 || !Number.isInteger(rs) || rs < 1 || rs > 12) {
+          return fail('each room needs a name, an integer price above 0 and integer sleeps of 1–12', 400);
+        }
+        rooms.push({ name: rn, price: rp, sleeps: rs });
       }
     }
     if (rooms.length === 0) {
+      const sleepsRaw = body.sleeps === undefined ? 2 : reqInt(body, 'sleeps');
+      if (sleepsRaw === null || sleepsRaw < 1 || sleepsRaw > 12) {
+        return fail('sleeps must be an integer 1–12', 400);
+      }
       rooms = [{
         name: reqStr(body, 'roomName', 200) || 'Standard Room',
         price: price as number,
-        sleeps: Math.max(1, Math.min(12, reqNum(body, 'sleeps') ?? 2)),
+        sleeps: sleepsRaw,
       }];
     }
     if (rooms.length > 10) return fail('at most 10 rooms', 400);
     const amenitiesRaw = body.amenities;
-    const amenities = Array.isArray(amenitiesRaw) ? amenitiesRaw.map(String).slice(0, 20) : ['Free WiFi'];
+    const amenities = Array.isArray(amenitiesRaw) ? amenitiesRaw.map(String).slice(0, 20) : [];
     const img = optStr(body, 'img', 2000) || TYPE_IMG[type] || TYPE_IMG.Homestay;
     const desc = optStr(body, 'desc', 5000) || 'Listed on Brikflo.';
     const sql = getSql();
     const id = newId('us');
-    const rows = await sql`INSERT INTO stays
-      (id, name, city, area, price, rating, reviews, type, img, description,
-       amenities, available, status, source)
-      VALUES (${id}, ${name}, ${city}, ${area}, ${price}, 5, 0, ${type}, ${img},
-        ${desc}, ${JSON.stringify(amenities)}, true, 'pending', 'user')
-      RETURNING *`;
-    const insertedRooms = [];
-    for (let i = 0; i < rooms.length; i++) {
-      const r = rooms[i];
-      const roomRows = await sql`INSERT INTO rooms (id, stay_id, name, price, sleeps)
-        VALUES (${`${id}-r${i}`}, ${id}, ${r.name}, ${r.price}, ${r.sleeps}) RETURNING *`;
-      insertedRooms.push(mapRoom(roomRows[0]));
-    }
-    return ok({ item: mapStay(rows[0], insertedRooms) }, 201);
+    // ONE statement: insert the stay and all its rooms atomically (CTE).
+    // Either everything lands or nothing does — no roomless stay.
+    const params: unknown[] = [
+      id, name, city, area, price, type, img, desc, JSON.stringify(amenities),
+    ];
+    const roomSelects: string[] = [];
+    rooms.forEach((r, i) => {
+      const base = 10 + i * 4;
+      params.push(`${id}-r${i}`, r.name, r.price, r.sleeps);
+      roomSelects.push(`SELECT $${base}::text, s.id, $${base + 1}::text, $${base + 2}::bigint, $${base + 3}::int FROM s`);
+    });
+    await sql.query(
+      `WITH s AS (
+         INSERT INTO stays
+           (id, name, city, area, price, rating, reviews, type, img, description,
+            amenities, available, status, source)
+         VALUES ($1, $2, $3, $4, $5, 0, 0, $6, $7, $8, $9, true, 'pending', 'user')
+         RETURNING id
+       )
+       INSERT INTO rooms (id, stay_id, name, price, sleeps)
+       ${roomSelects.join(' UNION ALL ')}`,
+      params,
+    );
+    const stayRows = await sql`SELECT * FROM stays WHERE id = ${id}`;
+    const roomRows = await sql`SELECT * FROM rooms WHERE stay_id = ${id} ORDER BY id ASC`;
+    const item = mapStay(stayRows[0], roomRows.map(mapRoom));
+    await logAudit('stay.created', 'stay', id, item.name, 'public');
+    return ok({ item }, 201);
   } catch (err) {
     return serverError(err);
   }

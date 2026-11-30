@@ -1,26 +1,54 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { PROPERTIES, emi, inr } from '@/lib/data';
+import { PROPERTIES, emi, inr, mergeLocalApproved, type Property } from '@/lib/data';
+import { store } from '@/lib/store';
+import { getProperties, markMine, type ApiProperty } from '@/lib/api';
 import { useSaved } from '@/lib/saved';
 
 export default function ComparePage() {
   const { saved } = useSaved();
-  const savedProps = PROPERTIES.filter((p) => saved.includes(p.id));
-  const pool = savedProps.length >= 2 ? savedProps : PROPERTIES;
-  const [aId, setAId] = useState(pool[0].id);
-  const [bId, setBId] = useState(pool[1].id);
-  // Never compare a property with itself; keep the second pick valid as the pool changes.
+  const [apiProps, setApiProps] = useState<ApiProperty[] | null>(null);
+  const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
   useEffect(() => {
-    if (aId === bId) {
-      const other = pool.find((p) => p.id !== aId);
+    setMyProps(store.getMyProperties());
+    let cancelled = false;
+    getProperties('?limit=200').then((items) => { if (!cancelled) setApiProps(items); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  // Pool is API properties first, seed fallback — not seed-only.
+  const pool: (Property | ApiProperty)[] = useMemo(
+    () => (apiProps ? mergeLocalApproved(markMine(apiProps), myProps) : [...myProps, ...PROPERTIES]),
+    [apiProps, myProps],
+  );
+  const savedProps = pool.filter((p) => saved.includes(p.id));
+  const comparePool = savedProps.length >= 2 ? savedProps : pool;
+  const [aId, setAId] = useState(comparePool[0]?.id ?? '');
+  const [bId, setBId] = useState(comparePool[1]?.id ?? '');
+  // Keep the picks valid as the pool loads/changes; never compare a
+  // property with itself.
+  useEffect(() => {
+    if (!comparePool.find((p) => p.id === aId)) setAId(comparePool[0]?.id ?? '');
+  }, [comparePool, aId]);
+  useEffect(() => {
+    if (!comparePool.find((p) => p.id === bId) || aId === bId) {
+      const other = comparePool.find((p) => p.id !== aId);
       if (other) setBId(other.id);
     }
-  }, [aId, bId, pool]);
-  const a = PROPERTIES.find((p) => p.id === aId) || pool[0];
-  const b = PROPERTIES.find((p) => p.id === bId) || pool[1];
+  }, [aId, bId, comparePool]);
+  const a = pool.find((p) => p.id === aId) || comparePool[0];
+  const b = pool.find((p) => p.id === bId) || comparePool[1];
   const emiFor = (p: (typeof PROPERTIES)[number]) =>
     p.listingType === 'Rent' || p.listingType === 'PG' ? `${p.priceLabel} (no EMI)` : `${inr(emi(Math.round(p.price * 0.8), 8.5, 20))}/mo`;
+  const ratingOf = (p: (typeof PROPERTIES)[number]) => (p.rating != null ? `★ ${p.rating}` : 'Not rated yet');
+  if (!a || !b) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-8">
+        <h1 className="text-3xl font-bold">Compare Properties</h1>
+        <p className="mt-1 text-dim">Loading properties…</p>
+      </div>
+    );
+  }
   const rows: [string, string, string][] = [
     ['Price', a.priceLabel, b.priceLabel],
     ['Listing type', a.listingType, b.listingType],
@@ -29,7 +57,7 @@ export default function ComparePage() {
     ['Furnishing', a.furnishing, b.furnishing],
     ['Posted by', a.postedBy, b.postedBy],
     ['RERA', a.rera ? 'Yes' : 'No', b.rera ? 'Yes' : 'No'],
-    ['Rating', `★ ${a.rating}`, `★ ${b.rating}`],
+    ['Rating', ratingOf(a), ratingOf(b)],
     ['EMI (20% down, 8.5%, 20y)', emiFor(a), emiFor(b)],
   ];
   const sel = 'w-full rounded-lg border border-line px-3 py-2 text-sm';
@@ -38,10 +66,10 @@ export default function ComparePage() {
       <h1 className="text-3xl font-bold">Compare Properties</h1>
       <p className="mt-1 text-dim">{savedProps.length >= 2 ? 'Comparing your saved properties — pick any two below.' : 'Save properties with the ♡ button and they will appear here to compare. Showing two popular listings for now.'}</p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        <div><label className="text-sm font-medium" htmlFor="cmp-a">First property</label><select id="cmp-a" value={aId} onChange={(e) => setAId(e.target.value)} className={`${sel} mt-1`}>{pool.map((p) => <option key={p.id} value={p.id}>{p.title} — {p.priceLabel}</option>)}</select></div>
-        <div><label className="text-sm font-medium" htmlFor="cmp-b">Second property</label><select id="cmp-b" value={bId} onChange={(e) => setBId(e.target.value)} className={`${sel} mt-1`}>{pool.filter((p) => p.id !== aId).map((p) => <option key={p.id} value={p.id}>{p.title} — {p.priceLabel}</option>)}</select></div>
+        <div className="bf-card bf-lift rounded-2xl p-4"><label className="text-sm font-medium" htmlFor="cmp-a">First property</label><select id="cmp-a" value={aId} onChange={(e) => setAId(e.target.value)} className={`${sel} mt-1`}>{comparePool.map((p) => <option key={p.id} value={p.id}>{p.title} — {p.priceLabel}</option>)}</select></div>
+        <div className="bf-card bf-lift rounded-2xl p-4"><label className="text-sm font-medium" htmlFor="cmp-b">Second property</label><select id="cmp-b" value={bId} onChange={(e) => setBId(e.target.value)} className={`${sel} mt-1`}>{comparePool.filter((p) => p.id !== aId).map((p) => <option key={p.id} value={p.id}>{p.title} — {p.priceLabel}</option>)}</select></div>
       </div>
-      <div className="mt-6 overflow-x-auto rounded-2xl border border-line">
+      <div className="bf-card mt-6 overflow-x-auto rounded-2xl">
         <table className="w-full min-w-[560px] text-sm">
           <thead><tr className="bg-bgsoft"><th className="p-4 text-left"></th><th className="p-4 text-left"><Link href={`/properties/${a.id}`} className="font-semibold text-brand hover:underline">{a.title}</Link><p className="font-normal text-faint">{a.locality}, {a.city}</p></th><th className="p-4 text-left"><Link href={`/properties/${b.id}`} className="font-semibold text-brand hover:underline">{b.title}</Link><p className="font-normal text-faint">{b.locality}, {b.city}</p></th></tr></thead>
           <tbody>{rows.map(([label, x, y]) => (<tr key={label} className="border-t border-line"><td className="p-4 font-medium text-faint">{label}</td><td className="p-4">{x}</td><td className="p-4">{y}</td></tr>))}</tbody>

@@ -1,12 +1,15 @@
 // GET /api/marketplace — list with filters q / city / cat / max.
+//   ?status=all (or a single status) is admin-only; unknown ?status= and
+//   non-numeric ?max= are 400s. LIKE wildcards in q are escaped.
 // POST /api/marketplace — create a user product (status 'pending', source 'user').
-import { getSql, isDbConfigured, mapProduct, newId } from '@/lib/db';
-import { fail, firstError, ok, optStr, parseBody, parseLimit, reqNum, reqStr, serverError } from '@/lib/http';
+import { getSql, isDbConfigured, logAudit, mapProduct, newId } from '@/lib/db';
+import { fail, firstError, likePattern, ok, optStr, paged, parseBody, parsePage, reqInt, reqStr, resolveStatusParam, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
 const CATEGORIES = ['Electronics', 'Furniture', 'Vehicles', 'Fashion', 'Sports', 'Appliances'];
 const CONDITIONS = ['New', 'Used — Like New', 'Used — Good'];
+const STATUSES = ['pending', 'approved', 'rejected', 'hidden'];
 
 export async function GET(req: Request) {
   try {
@@ -16,21 +19,31 @@ export async function GET(req: Request) {
     const city = sp.get('city') || null;
     const cat = sp.get('cat') || sp.get('category') || null;
     const maxRaw = sp.get('max');
-    const max = maxRaw !== null && /^\d+$/.test(maxRaw) ? Number(maxRaw) : null;
-    const includeAll = sp.get('status') === 'all';
-    const limit = parseLimit(sp);
+    if (maxRaw !== null && !/^\d+$/.test(maxRaw)) return fail('max must be a number', 400);
+    const max = maxRaw !== null ? Number(maxRaw) : null;
+    const gate = resolveStatusParam(req, STATUSES);
+    if (gate.error) return gate.error;
+    const { limit, offset } = parsePage(sp);
+    const like = q ? likePattern(q) : null;
     if (cat && !CATEGORIES.includes(cat)) return fail('Unknown category', 400);
     const sql = getSql();
-    const rows = await sql`
-      SELECT * FROM products
-      WHERE (${q}::text IS NULL OR title ILIKE '%' || ${q} || '%' OR category ILIKE '%' || ${q} || '%' OR city ILIKE '%' || ${q} || '%')
+    const [totalRows] = await sql`
+      SELECT count(*)::int AS total FROM products
+      WHERE (${like}::text IS NULL OR title ILIKE ${like} ESCAPE '\' OR category ILIKE ${like} ESCAPE '\' OR city ILIKE ${like} ESCAPE '\')
         AND (${city}::text IS NULL OR city = ${city})
         AND (${cat}::text IS NULL OR category = ${cat})
         AND (${max}::bigint IS NULL OR price <= ${max})
-        AND (${includeAll}::boolean OR status = 'approved')
+        AND (${gate.includeAll}::boolean OR status = ${gate.statusFilter ?? 'approved'})`;
+    const rows = await sql`
+      SELECT * FROM products
+      WHERE (${like}::text IS NULL OR title ILIKE ${like} ESCAPE '\' OR category ILIKE ${like} ESCAPE '\' OR city ILIKE ${like} ESCAPE '\')
+        AND (${city}::text IS NULL OR city = ${city})
+        AND (${cat}::text IS NULL OR category = ${cat})
+        AND (${max}::bigint IS NULL OR price <= ${max})
+        AND (${gate.includeAll}::boolean OR status = ${gate.statusFilter ?? 'approved'})
       ORDER BY created_at ASC
-      LIMIT ${limit}`;
-    return ok({ items: rows.map(mapProduct), count: rows.length });
+      LIMIT ${limit} OFFSET ${offset}`;
+    return ok(paged(rows.map(mapProduct), Number(totalRows.total ?? 0), limit, offset));
   } catch (err) {
     return serverError(err);
   }
@@ -52,18 +65,22 @@ export async function POST(req: Request) {
     if (!body) return fail('Invalid JSON body', 400);
     const title = reqStr(body, 'title', 200);
     const category = reqStr(body, 'category', 100);
-    const price = reqNum(body, 'price');
+    const price = reqInt(body, 'price');
     const city = reqStr(body, 'city', 100);
+    const mrpRaw = body.mrp === undefined ? undefined : reqInt(body, 'mrp');
     const err = firstError([
       !title ? 'title is required' : null,
       !category || !CATEGORIES.includes(category) ? 'category must be one of: ' + CATEGORIES.join(', ') : null,
-      price === null || price <= 0 ? 'price must be above 0' : null,
+      price === null || price <= 0 ? 'price must be an integer above 0' : null,
       !city ? 'city is required' : null,
+      mrpRaw === null ? 'mrp must be an integer' : null,
     ]);
     if (err) return fail(err, 400);
     const condition = reqStr(body, 'condition', 50) || 'Used — Like New';
     if (!CONDITIONS.includes(condition)) return fail('condition is invalid', 400);
-    const mrp = reqNum(body, 'mrp') ?? Math.round((price as number) * 1.15);
+    // No MRP supplied means no MRP (mrp = price, so no savings line) —
+    // never invent one from the price.
+    const mrp = mrpRaw ?? (price as number);
     if (mrp < (price as number)) return fail('mrp must be at least the price', 400);
     const img = optStr(body, 'img', 2000) || CATEGORY_IMG[category as string];
     const desc = optStr(body, 'desc', 5000) || 'Posted on Brikflo.';
@@ -73,9 +90,11 @@ export async function POST(req: Request) {
       (id, title, category, price, mrp, condition, city, seller, verified, img,
        description, rating, status, source)
       VALUES (${id}, ${title}, ${category}, ${price}, ${mrp}, ${condition}, ${city},
-        'You', false, ${img}, ${desc}, 5, 'pending', 'user')
+        'You', false, ${img}, ${desc}, 0, 'pending', 'user')
       RETURNING *`;
-    return ok({ item: mapProduct(rows[0]) }, 201);
+    const item = mapProduct(rows[0]);
+    await logAudit('product.created', 'product', id, item.title, 'public');
+    return ok({ item }, 201);
   } catch (err) {
     return serverError(err);
   }

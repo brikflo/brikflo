@@ -1,7 +1,8 @@
 // GET /api/notifications — list (?unread=true).
 // POST /api/notifications — broadcast a notification (userId null = everyone).
+//   Admin header required.
 import { getSql, isDbConfigured, logAudit, mapNotification, newId } from '@/lib/db';
-import { fail, ok, optStr, parseBody, parseLimit, reqStr, serverError } from '@/lib/http';
+import { fail, ok, optStr, paged, parseBody, parsePage, reqStr, requireAdmin, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,13 +11,17 @@ export async function GET(req: Request) {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
     const sp = new URL(req.url).searchParams;
     const unreadOnly = sp.get('unread') === 'true';
+    const { limit, offset } = parsePage(sp);
     const sql = getSql();
+    const [totalRows] = await sql`
+      SELECT count(*)::int AS total FROM notifications
+      WHERE (${unreadOnly}::boolean IS FALSE OR unread = true)`;
     const rows = await sql`
       SELECT * FROM notifications
       WHERE (${unreadOnly}::boolean IS FALSE OR unread = true)
       ORDER BY created_at DESC
-      LIMIT ${parseLimit(sp)}`;
-    return ok({ items: rows.map(mapNotification), count: rows.length });
+      LIMIT ${limit} OFFSET ${offset}`;
+    return ok(paged(rows.map(mapNotification), Number(totalRows.total ?? 0), limit, offset));
   } catch (err) {
     return serverError(err);
   }
@@ -25,6 +30,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
+    const auth = requireAdmin(req);
+    if (auth) return auth;
     const body = await parseBody(req);
     if (!body) return fail('Invalid JSON body', 400);
     const title = reqStr(body, 'title', 300);

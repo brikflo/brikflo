@@ -2,68 +2,68 @@
 import { useEffect, useState } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import { LEADS, PROPERTIES, PRODUCTS, STAYS, inr } from '@/lib/data';
+import { PROPERTIES, PRODUCTS, STAYS, inr } from '@/lib/data';
 import { store } from '@/lib/store';
 import { useSaved } from '@/lib/saved';
 import {
-  getBookings, getOffers, getEnquiries, getProducts, getStays,
-  cancelBooking, patchOffer, patchStay, deleteListing,
-  type ApiBooking, type ApiOffer, type ApiProduct, type ApiStay,
+  getBookings, getOffers, getEnquiries, getProperties, getProducts, getStays,
+  getUsers, getReports, getNotifications,
+  cancelBooking, patchOffer, patchStay, patchListingStatus, patchProduct,
+  deleteListing, deleteOfferApi, deleteEnquiryApi, mergeLocalApproved,
+  type ApiBooking, type ApiOffer, type ApiEnquiry, type ApiProduct, type ApiStay,
+  type ApiProperty, type ApiUser, type ApiReport, type ApiNotification,
 } from '@/lib/api';
 
-const ROLE_META: Record<string, { title: string; kpis: [string, string][]; rows: [string, string, string][] }> = {
-  user: { title: 'My Dashboard', kpis: [['Saved items', '12'], ['Enquiries sent', '8'], ['Bookings', '4'], ['Offers made', '3']], rows: [['Casa Palmera, Goa', 'Booking · BF-ST-8842', 'Confirmed'], ['Lakeview 2 BHK', 'Enquiry', 'Owner replied'], ['iPhone 13', 'Offer ₹31,000', 'Accepted']] },
-  seller: { title: 'Seller / Agent Dashboard', kpis: [['Active listings', '24'], ['Leads this month', '57'], ['Visits scheduled', '14'], ['Deals closed', '6']], rows: LEADS.map((l) => [l.name, `${l.item} · ${l.budget}`, l.stage]) },
-  host: { title: 'Hotel Host Dashboard', kpis: [['Occupancy', '78%'], ['Bookings', '132'], ['Payout this month', '₹2.4 L'], ['Avg rating', '4.7']], rows: [['Casa Palmera — Deluxe Room', 'Dec 12–15 · 2 guests', 'Confirmed'], ['Lake Palace Inn — Suite', 'Dec 18–20 · 3 guests', 'Confirmed'], ['Coorg Estate — Cottage', 'Dec 22–24 · 4 guests', 'Pending']] },
-  builder: { title: 'Builder Dashboard', kpis: [['Projects', '5'], ['Units available', '86'], ['Units sold', '142'], ['Site visits', '38']], rows: [['Sunrise Heights', '3 BHK · ₹2.85 Cr', '12 units left'], ['Hill Crest', '3 BHK · ₹1.68 Cr', '8 units left'], ['Tech Park Residences', '2 BHK · ₹1.10 Cr', 'Sold out']] },
-  admin: { title: 'Admin Dashboard', kpis: [['KYC pending', '23'], ['Listings flagged', '7'], ['Open tickets', '11'], ['Users', '1,24,580']], rows: [['KYC — Rajesh Kumar', 'Aadhaar + PAN', 'Pending review'], ['Listing — Luxury Villa ₹9 Cr', 'Price mismatch', 'Flagged'], ['Ticket #4821', 'Refund request', 'Open']] },
+const ROLE_TITLE: Record<string, string> = {
+  user: 'My Dashboard',
+  seller: 'Seller / Agent Dashboard',
+  host: 'Hotel Host Dashboard',
+  builder: 'Builder Dashboard',
+  admin: 'Admin Dashboard',
 };
 
 const ROLE_LABEL: Record<string, string> = { user: 'User', seller: 'Seller/Agent', host: 'Hotel Host', builder: 'Builder', admin: 'Admin' };
 
-const SIDEBAR_NAV: [string, string][] = [
-  ['Overview', ''],
-  ['My listings', '/marketplace/post'],
-  ['Bookings', '/dashboard/user'],
-  ['Messages', '/chat'],
-  ['Saved items', '/wishlist'],
-  ['Notifications', '/notifications'],
-];
+const ROLE_DASHBOARD: Record<string, string> = {
+  user: '/dashboard/user',
+  seller: '/dashboard/seller',
+  host: '/dashboard/host',
+  builder: '/dashboard/builder',
+  admin: '/dashboard/admin',
+};
 
-function AreaChart() {
+/** Area chart fed with real daily counts (bookings + enquiries). */
+function AreaChart({ data }: { data: { label: string; bookings: number; enquiries: number }[] }) {
   const W = 560, H = 200, P = 28;
-  const months = ['Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const views = [120, 190, 150, 240, 210];
-  const leads = [40, 65, 55, 80, 72];
-  const max = 260;
-  const x = (i: number) => P + (i * (W - 2 * P)) / (months.length - 1);
+  const max = Math.max(1, ...data.map((d) => Math.max(d.bookings, d.enquiries)));
+  const x = (i: number) => P + (i * (W - 2 * P)) / (data.length - 1);
   const y = (v: number) => H - P - (v / max) * (H - 2 * P);
-  const line = (data: number[]) => data.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(v)}`).join(' ');
-  const area = (data: number[]) => `${line(data)} L${x(data.length - 1)},${H - P} L${x(0)},${H - P} Z`;
+  const line = (key: 'bookings' | 'enquiries') => data.map((d, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(d[key])}`).join(' ');
+  const area = (key: 'bookings' | 'enquiries') => `${line(key)} L${x(data.length - 1)},${H - P} L${x(0)},${H - P} Z`;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-56 w-full" role="img" aria-label="Views and leads chart, August to December">
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-56 w-full" role="img" aria-label="Bookings and enquiries chart, last 7 days">
       {[0.25, 0.5, 0.75, 1].map((f) => (
         <line key={f} x1={P} x2={W - P} y1={H - P - f * (H - 2 * P)} y2={H - P - f * (H - 2 * P)} stroke="#E7E7EA" strokeWidth="1" />
       ))}
-      <path d={area(views)} fill="#D92323" opacity="0.12" />
-      <path d={line(views)} fill="none" stroke="#D92323" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-      <path d={area(leads)} fill="#111111" opacity="0.08" />
-      <path d={line(leads)} fill="none" stroke="#111111" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-      {months.map((m, i) => (
-        <text key={m} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#8E8E99">{m}</text>
+      <path d={area('bookings')} fill="#D92323" opacity="0.12" />
+      <path d={line('bookings')} fill="none" stroke="#D92323" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      <path d={area('enquiries')} fill="#111111" opacity="0.08" />
+      <path d={line('enquiries')} fill="none" stroke="#111111" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      {data.map((d, i) => (
+        <text key={d.label} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#8E8E99">{d.label}</text>
       ))}
-      {views.map((v, i) => (<circle key={i} cx={x(i)} cy={y(v)} r="3.5" fill="#D92323" stroke="#fff" strokeWidth="1.5" />))}
+      {data.map((d, i) => (<circle key={i} cx={x(i)} cy={y(d.bookings)} r="3.5" fill="#D92323" stroke="#fff" strokeWidth="1.5" />))}
     </svg>
   );
 }
 
 function BarChart({ data }: { data: [string, number][] }) {
-  const max = Math.max(...data.map((d) => d[1]));
+  const max = Math.max(1, ...data.map((d) => d[1]));
   return (
     <div className="space-y-3">
       {data.map(([label, v]) => (
         <div key={label} className="flex items-center gap-3">
-          <span className="w-12 text-xs text-faint">{label}</span>
+          <span className="w-24 shrink-0 text-xs text-faint">{label}</span>
           <div className="h-6 flex-1 overflow-hidden rounded bg-surface2"><div className="h-full rounded bg-coral" style={{ width: `${Math.round((v / max) * 100)}%` }} /></div>
           <span className="w-10 text-right text-sm font-semibold text-text">{v}</span>
         </div>
@@ -72,24 +72,57 @@ function BarChart({ data }: { data: [string, number][] }) {
   );
 }
 
+/** Daily counts for the last 7 days, from real rows dated YYYY-MM-DD. */
+function last7Days(bookings: { date: string }[], enquiries: { date: string }[]): { label: string; bookings: number; enquiries: number }[] {
+  const days: { label: string; bookings: number; enquiries: number }[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400000);
+    const iso = d.toISOString().slice(0, 10);
+    days.push({
+      label: iso.slice(5),
+      bookings: bookings.filter((b) => b.date === iso).length,
+      enquiries: enquiries.filter((e) => e.date === iso).length,
+    });
+  }
+  return days;
+}
+
 export default function DashboardPage({ params }: { params: { role: string } }) {
-  const meta = ROLE_META[params.role];
+  const title = ROLE_TITLE[params.role];
   const { count: savedCount } = useSaved();
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState('');
+  const [noticeError, setNoticeError] = useState(false);
   const [bookings, setBookings] = useState<ReturnType<typeof store.getBookings>>([]);
   const [offers, setOffers] = useState<ReturnType<typeof store.getOffers>>([]);
   const [enquiries, setEnquiries] = useState<ReturnType<typeof store.getEnquiries>>([]);
   const [myListings, setMyListings] = useState<ReturnType<typeof store.getListings>>([]);
   const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
+  const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
+  const [pendingListings, setPendingListings] = useState<ReturnType<typeof store.getListings>>([]);
+  const [pendingStays, setPendingStays] = useState<ReturnType<typeof store.getMyStays>>([]);
+  const [pendingProps, setPendingProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
+  // API rows (null = API unreachable): the status badge for a merged item
+  // always comes from its API row, never from the local copy.
+  const [apiProps, setApiProps] = useState<ApiProperty[] | null>(null);
+  const [apiProds, setApiProds] = useState<ApiProduct[] | null>(null);
+  const [apiStays, setApiStays] = useState<ApiStay[] | null>(null);
+  const [apiUsers, setApiUsers] = useState<ApiUser[] | null>(null);
+  const [apiReports, setApiReports] = useState<ApiReport[] | null>(null);
+  const [hasUnread, setHasUnread] = useState(false);
   const [stayPrices, setStayPrices] = useState<Record<string, string>>({});
+  const [adPrices, setAdPrices] = useState<Record<string, string>>({});
   const [dashSearch, setDashSearch] = useState('');
   const [cancelMsg, setCancelMsg] = useState('');
   // API ids for rows shown, so actions can hit the API (store rows have none).
   const [apiOfferByKey, setApiOfferByKey] = useState<Record<string, ApiOffer>>({});
+  const [apiEnquiryByKey, setApiEnquiryByKey] = useState<Record<string, ApiEnquiry>>({});
   const [apiBookingIdByCode, setApiBookingIdByCode] = useState<Record<string, string>>({});
   // API is the source of truth; the local store is the offline fallback.
   const loadData = async () => {
-    const [b, o, e, prods, stays] = await Promise.allSettled([
-      getBookings(), getOffers(), getEnquiries(), getProducts(), getStays(),
+    const [b, o, e, props, prods, stays, usr, rep, nts] = await Promise.allSettled([
+      getBookings(), getOffers(), getEnquiries(), getProperties(), getProducts(), getStays(),
+      getUsers(), getReports(), getNotifications(),
     ]);
     if (b.status === 'fulfilled') {
       const map: Record<string, string> = {};
@@ -108,125 +141,245 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
       setApiOfferByKey(map);
     } else setOffers(store.getOffers());
     if (e.status === 'fulfilled') {
-      setEnquiries(e.value.map((x) => ({ kind: x.kind, item: x.item, name: x.name, phone: x.phone, date: x.date })));
+      const map: Record<string, ApiEnquiry> = {};
+      setEnquiries(e.value.map((x) => {
+        map[x.item + x.date] = x;
+        return { kind: x.kind, item: x.item, name: x.name, phone: x.phone, date: x.date };
+      }));
+      setApiEnquiryByKey(map);
     } else setEnquiries(store.getEnquiries());
+    const localListings = store.getListings();
+    const localStays = store.getMyStays();
+    const localProps = store.getMyProperties();
+    if (props.status === 'fulfilled') {
+      setApiProps(props.value);
+      const mine = props.value.filter((x: ApiProperty) => x.source === 'user');
+      setMyProps(mergeLocalApproved(mine.map((x: ApiProperty) => ({ ...x, mine: true as const })), localProps));
+      setPendingProps(localProps.filter((l) => !mine.some((x) => x.id === l.id)));
+    } else {
+      setApiProps(null);
+      setMyProps(localProps);
+      setPendingProps([]);
+    }
     if (prods.status === 'fulfilled') {
-      setMyListings(prods.value.filter((x: ApiProduct) => x.source === 'user').map((x: ApiProduct) => ({
+      setApiProds(prods.value);
+      const mine = prods.value.filter((x: ApiProduct) => x.source === 'user');
+      setMyListings(mergeLocalApproved(mine.map((x: ApiProduct) => ({
         id: x.id, title: x.title, category: x.category, price: x.price, mrp: x.mrp,
         condition: x.condition as 'New' | 'Used — Like New' | 'Used — Good', city: x.city,
         seller: x.seller, verified: x.verified, img: x.img, desc: x.desc, rating: x.rating, mine: true as const,
-      })));
-    } else setMyListings(store.getListings());
+      })), localListings));
+      setPendingListings(localListings.filter((l) => !mine.some((x) => x.id === l.id)));
+    } else {
+      setApiProds(null);
+      setMyListings(localListings);
+      setPendingListings([]);
+    }
     if (stays.status === 'fulfilled') {
-      setMyStays(stays.value.filter((x: ApiStay) => x.source === 'user').map((x: ApiStay) => ({
-        ...x, mine: true as const, available: x.available,
-      })));
-    } else setMyStays(store.getMyStays());
+      setApiStays(stays.value);
+      const mine = stays.value.filter((x: ApiStay) => x.source === 'user');
+      setMyStays(mergeLocalApproved(mine.map((x: ApiStay) => ({ ...x, mine: true as const, available: x.available })), localStays));
+      setPendingStays(localStays.filter((l) => !mine.some((x) => x.id === l.id)));
+    } else {
+      setApiStays(null);
+      setMyStays(localStays);
+      setPendingStays([]);
+    }
+    if (usr.status === 'fulfilled') setApiUsers(usr.value);
+    else setApiUsers(null);
+    if (rep.status === 'fulfilled') setApiReports(rep.value);
+    else setApiReports(null);
+    if (nts.status === 'fulfilled') setHasUnread(nts.value.some((n: ApiNotification) => n.unread));
+    else setHasUnread(false);
+    setLoading(false);
   };
   useEffect(() => { loadData(); }, []);
-  const [adminMsg, setAdminMsg] = useState('');
-  if (!meta) notFound();
+  if (!title) notFound();
 
-  const kpis: [string, string][] = [...meta.kpis];
-  if (params.role === 'user') {
-    kpis[0] = ['Saved items', String(savedCount)];
-    kpis[1] = ['Enquiries sent', String(enquiries.length)];
-    kpis[2] = ['Bookings', String(bookings.length)];
-    kpis[3] = ['Offers made', String(offers.length)];
-  }
-  if (params.role === 'seller') {
-    kpis[0] = ['Active listings', String(24 + myListings.length)];
-  }
+  const showNotice = (msg: string, isError = false) => { setNoticeError(isError); setNotice(msg); };
+  /** Run a dashboard action: errors go in the notice, never a success message. */
+  const runAction = async (fn: () => Promise<void>, okMsg: string) => {
+    try {
+      await fn();
+      await loadData();
+      showNotice(okMsg);
+    } catch (err) {
+      showNotice(err instanceof Error ? `Failed: ${err.message}` : 'Failed: something went wrong. Please try again.', true);
+    }
+  };
 
+  // Status of a merged item, from its API row (local copies carry no status).
+  const prodStatus = (id: string): string | null => apiProds?.find((x) => x.id === id)?.status ?? null;
+  const stayStatus = (id: string): { status: string | null; available: boolean | null } => {
+    const row = apiStays?.find((x) => x.id === id);
+    return { status: row?.status ?? null, available: row ? row.available : null };
+  };
+  const propStatus = (id: string): string | null => apiProps?.find((x) => x.id === id)?.status ?? null;
+  const apiOffline = apiProds === null && apiStays === null && apiProps === null;
+
+  // ---- KPIs: every figure is computed from real rows. No invented numbers.
+  const acceptedOffers = offers.filter((o) => o.status === 'Accepted').length;
+  const openReports = apiReports ? apiReports.filter((r) => r.status === 'open').length : null;
+  const hostAvgRating = myStays.length > 0
+    ? (myStays.reduce((s, x) => s + (x.rating || 0), 0) / myStays.length).toFixed(1)
+    : '—';
+  const kpis: [string, string][] = params.role === 'user' ? [
+    ['Saved items', String(savedCount)],
+    ['Enquiries sent', String(enquiries.length)],
+    ['Bookings', String(bookings.length)],
+    ['Offers made', String(offers.length)],
+  ] : params.role === 'seller' ? [
+    ['Active ads', String(apiProds === null ? myListings.length : apiProds.filter((x) => x.source === 'user' && x.status === 'approved').length)],
+    ['Pending review', String(pendingListings.length)],
+    ['Offers received', String(offers.length)],
+    ['Deals closed', String(acceptedOffers)],
+  ] : params.role === 'host' ? [
+    ['My stays', String(myStays.length)],
+    ['Bookings', String(bookings.length)],
+    ['Avg rating', hostAvgRating],
+    ['Paused stays', String(apiStays === null ? myStays.filter((s) => !s.available).length : apiStays.filter((x) => x.source === 'user' && !x.available).length)],
+  ] : params.role === 'builder' ? [
+    ['My properties', String(myProps.length)],
+    ['Pending review', String(pendingProps.length)],
+    ['Visit enquiries', String(enquiries.filter((e) => e.kind === 'visit').length)],
+    ['Enquiries', String(enquiries.length)],
+  ] : [
+    ['Users', apiUsers === null ? '—' : String(apiUsers.length)],
+    ['Bookings', String(bookings.length)],
+    ['Open reports', openReports === null ? String(store.getReports().length) : String(openReports)],
+    ['Offers', String(offers.length)],
+  ];
+
+  // ---- Recent activity rows, all from real rows (no demo rows anywhere).
   const userRows: [string, string, string][] = params.role === 'user'
     ? [
         ...bookings.map((b): [string, string, string] => [`${b.stay}, ${b.city}`, `Booking · ${b.code}`, 'Confirmed']),
         ...offers.map((o): [string, string, string] => [o.title, `Offer ${inr(o.amount)}`, o.status === 'Countered' ? `Countered ${inr(o.counter || o.amount)}` : (o.status || 'Sent')]),
         ...enquiries.map((e): [string, string, string] => [e.item, `Visit enquiry · ${e.date}`, 'Requested']),
-        ...meta.rows,
       ].slice(0, 6)
     : params.role === 'seller'
       ? [
-          ...myListings.map((l): [string, string, string] => [l.title, `${l.category} · ${inr(l.price)}`, 'Your ad — Live']),
-          ...meta.rows,
-        ]
-      : meta.rows;
+          ...myListings.map((l): [string, string, string] => [l.title, `${l.category} · ${inr(l.price)}`, prodStatus(l.id) === 'pending' ? 'Pending review' : prodStatus(l.id) === 'hidden' ? 'Paused' : 'Your ad — Live']),
+          ...offers.map((o): [string, string, string] => [o.title, `Offer ${inr(o.amount)}`, o.status || 'Sent']),
+        ].slice(0, 6)
+      : params.role === 'host'
+        ? [
+            ...bookings.map((b): [string, string, string] => [`${b.stay}, ${b.city}`, `Booking · ${b.code} · ${b.date}`, 'Confirmed']),
+            ...myStays.map((s): [string, string, string] => [s.name, `${s.city} · ${inr(s.price)}/night`, stayStatus(s.id).available === false ? 'Paused' : 'Your stay — Live']),
+          ].slice(0, 6)
+        : params.role === 'builder'
+          ? [
+              ...myProps.map((p): [string, string, string] => [p.title, `${p.city} · ${p.priceLabel}`, propStatus(p.id) === 'pending' ? 'Pending review' : 'Your property — Live']),
+              ...enquiries.map((e): [string, string, string] => [e.item, `Enquiry · ${e.date}`, e.kind === 'visit' ? 'Visit requested' : 'Contact']),
+            ].slice(0, 6)
+          : [
+              ...(apiReports ?? []).filter((r) => r.status === 'open').slice(0, 3).map((r): [string, string, string] => [r.title, `Report · ${r.reason}`, 'Open']),
+              ...bookings.slice(0, 3).map((b): [string, string, string] => [`${b.stay}, ${b.city}`, `Booking · ${b.code}`, 'Confirmed']),
+            ];
   const filteredRows = dashSearch
     ? userRows.filter((r) => r.join(' ').toLowerCase().includes(dashSearch.toLowerCase()))
     : userRows;
+  const chartData = last7Days(bookings, enquiries);
+  const chartHasData = chartData.some((d) => d.bookings > 0 || d.enquiries > 0);
+  const sidebarNav: [string, string][] = [
+    ['Overview', ROLE_DASHBOARD[params.role]],
+    ['My listings', '#my-listings'],
+    ['Bookings', ROLE_DASHBOARD[params.role]],
+    ['Messages', '/chat'],
+    ['Saved items', '/wishlist'],
+    ['Notifications', '/notifications'],
+  ];
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-bold text-dim"><Link href="/" className="hover:text-coral">← Home</Link> / {meta.title}</p>
+        <p className="text-sm font-bold text-dim"><Link href="/" className="hover:text-coral">← Home</Link> / {title}</p>
         <div className="flex flex-wrap gap-2">
-          {Object.keys(ROLE_META).map((r) => (
+          {Object.keys(ROLE_TITLE).map((r) => (
             <Link key={r} href={`/dashboard/${r}`} className={`rounded-full px-3 py-1.5 text-[13px] font-bold ${r === params.role ? 'bg-navy text-white' : 'bg-surface2 text-dim hover:bg-line'}`}>{ROLE_LABEL[r]}</Link>
           ))}
         </div>
       </div>
-      <h1 className="mt-3 font-display text-2xl font-extrabold text-text">{meta.title}</h1>
+      <h1 className="mt-3 font-display text-2xl font-extrabold text-text">{title}</h1>
+      {notice && <p className={`bf-fade-up mt-3 rounded-xl p-3 text-sm font-medium ${noticeError ? 'bg-red-50 text-red-800' : 'bg-green-50 text-green-800'}`}>{notice}</p>}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[230px_1fr]">
-        {/* Sidebar */}
-        <aside className="bf-card h-fit rounded-2xl p-2 lg:sticky lg:top-24">
-          {SIDEBAR_NAV.map(([label, href], i) => (
-            <Link key={label} href={href || `/dashboard/${params.role}`} className={`block rounded-xl px-3.5 py-2.5 text-[13.5px] font-bold ${i === 0 ? 'bg-coral text-white' : 'text-dim hover:bg-surface2'}`}>{label}</Link>
+        {/* Sidebar — horizontal scroll strip on mobile, vertical sidebar at lg. */}
+        <aside className="bf-card flex h-fit gap-1 overflow-x-auto rounded-2xl p-2 lg:sticky lg:top-24 lg:block">
+          {sidebarNav.map(([label, href], i) => (
+            <Link key={label} href={href} className={`shrink-0 rounded-xl px-3.5 py-2.5 text-[13.5px] font-bold lg:block lg:w-full ${i === 0 ? 'bg-coral text-white' : 'text-dim hover:bg-surface2'}`}>{label}</Link>
           ))}
         </aside>
 
         <div className="min-w-0">
+          {loading ? (
+            <div className="bf-card rounded-2xl p-5" aria-busy="true" aria-label="Loading dashboard">
+              <p className="text-sm font-semibold text-text">Loading dashboard…</p>
+              <div className="mt-4 space-y-3">
+                <div className="h-4 animate-pulse rounded bg-surface2" />
+                <div className="h-4 w-5/6 animate-pulse rounded bg-surface2" />
+                <div className="h-4 w-2/3 animate-pulse rounded bg-surface2" />
+              </div>
+            </div>
+          ) : (
+          <>
           {/* Content top bar */}
           <div className="bf-card flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3">
             <input value={dashSearch} onChange={(e) => setDashSearch(e.target.value)} placeholder="Search dashboard…" aria-label="Search dashboard" className="min-w-[160px] flex-1 rounded-full bg-surface2 px-4 py-2 text-sm text-text outline-none focus:ring-2 focus:ring-coral/30" />
             <Link href="/notifications" className="relative flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2" aria-label="Notifications">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-coral" />
+              {hasUnread && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-coral" />}
             </Link>
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-coral text-sm font-bold text-white">PM</span>
             <span>
               <span className="block text-sm font-bold text-text">Prince M.</span>
-              <span className="block text-xs text-faint">{ROLE_LABEL[params.role]} account · KYC verified</span>
+              <span className="block text-xs text-faint">{ROLE_LABEL[params.role]} account</span>
             </span>
           </div>
 
           {/* KPI cards */}
           <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
             {kpis.map(([label, value]) => (
-              <div key={label} className="bf-card rounded-2xl p-4">
+              <div key={label} className="bf-card min-w-0 rounded-2xl p-4">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-coral/10 text-coral">
                   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" /></svg>
                 </span>
-                <p className="mt-3 font-display text-2xl font-extrabold text-text">{value}</p>
-                <p className="text-[13px] text-dim">{label}</p>
+                <p className="mt-3 truncate font-display text-2xl font-extrabold text-text">{value}</p>
+                <p className="truncate text-[13px] text-dim">{label}</p>
               </div>
             ))}
           </div>
 
           {/* Charts */}
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <div className="bf-card rounded-2xl p-4">
-              <h2 className="font-semibold text-text">Views &amp; leads — last 5 months</h2>
+            <div className="bf-card min-w-0 rounded-2xl p-4">
+              <h2 className="font-semibold text-text">Bookings &amp; enquiries — last 7 days</h2>
               <div className="mt-2 flex items-center gap-4 text-xs font-semibold text-dim">
-                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-coral" /> Views</span>
-                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-navy" /> Leads</span>
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-coral" /> Bookings</span>
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-navy" /> Enquiries</span>
               </div>
-              <AreaChart />
+              {chartHasData ? <AreaChart data={chartData} /> : <p className="mt-3 text-sm text-dim">No bookings or enquiries in the last 7 days — activity will appear here when it happens.</p>}
             </div>
-            <div className="bf-card rounded-2xl p-4">
+            <div className="bf-card min-w-0 rounded-2xl p-4">
               <h2 className="font-semibold text-text">Recent activity</h2>
-              {dashSearch && filteredRows.length === 0 && <p className="mt-3 text-sm text-dim">No activity matches “{dashSearch}”.</p>}
-              <table className="mt-4 w-full text-sm">
-                <tbody>
-                  {filteredRows.map((r) => (
-                    <tr key={r[0]} className="border-t border-line">
-                      <td className="py-3 pr-2 font-medium text-text">{r[0]}</td>
-                      <td className="py-3 pr-2 text-dim">{r[1]}</td>
-                      <td className="py-3"><span className="rounded-full bg-coral/10 px-2.5 py-1 text-xs font-semibold text-coral">{r[2]}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {userRows.length === 0 ? <p className="mt-3 text-sm text-dim">No activity yet — bookings, offers and enquiries will appear here when they happen.</p> : (
+                <>
+                  {dashSearch && filteredRows.length === 0 && <p className="mt-3 text-sm text-dim">No activity matches “{dashSearch}”.</p>}
+                  <div className="overflow-x-auto">
+                    <table className="mt-4 w-full min-w-[420px] text-sm">
+                      <tbody>
+                        {filteredRows.map((r) => (
+                          <tr key={r[0] + r[1]} className="border-t border-line">
+                            <td className="py-3 pr-2 font-medium text-text">{r[0]}</td>
+                            <td className="py-3 pr-2 text-dim">{r[1]}</td>
+                            <td className="py-3"><span className="rounded-full bg-coral/10 px-2.5 py-1 text-xs font-semibold text-coral">{r[2]}</span></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
@@ -238,49 +391,100 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                 {bookings.map((b) => (
                   <li key={b.code} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
                     <span><strong>{b.stay}</strong> · {b.city} · {b.room} · {b.nights} night{b.nights > 1 ? 's' : ''} · {b.code} · {inr(b.total)}</span>
-                    <button onClick={() => { if (window.confirm(`Cancel booking ${b.code} for ${b.stay}? This cannot be undone.`)) (async () => { await cancelBooking(apiBookingIdByCode[b.code] ?? b.code, b.code); await loadData(); setCancelMsg(`Booking ${b.code} cancelled.`); })(); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Cancel booking</button>
+                    <button onClick={() => { if (window.confirm(`Cancel booking ${b.code} for ${b.stay}? This cannot be undone.`)) runAction(async () => { await cancelBooking(apiBookingIdByCode[b.code] ?? b.code, b.code); setCancelMsg(`Booking ${b.code} cancelled.`); }, ''); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Cancel booking</button>
                   </li>
                 ))}
               </ul>
             </div>
           )}
 
+          {params.role === 'user' && (
+            <div className="bf-card mt-4 rounded-2xl p-4" id="my-listings">
+              <h2 className="font-semibold text-text">My offers &amp; enquiries</h2>
+              <p className="mt-1 text-[13px] text-dim">Withdraw an offer or delete an enquiry you sent — both need a confirm and take effect across the site.</p>
+              {offers.length === 0 && enquiries.length === 0 ? <p className="mt-3 text-sm text-dim">No offers or enquiries yet.</p> : (
+                <ul className="mt-3 space-y-2 text-sm">
+                  {offers.map((o) => {
+                    const api = apiOfferByKey[o.productId + o.date];
+                    return (
+                      <li key={o.productId + o.date} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
+                        <span><Link href={`/marketplace/${o.productId}`} className="font-semibold text-coral hover:underline">{o.title}</Link> · offer {inr(o.amount)} · {o.status || 'Sent'} · {o.date}</span>
+                        <button onClick={() => { if (window.confirm(`Withdraw your offer of ${inr(o.amount)} on "${o.title}"?`)) runAction(async () => { if (api) await deleteOfferApi(api); else store.removeOffer(o.productId, o.date); }, 'Offer withdrawn.'); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Withdraw offer</button>
+                      </li>
+                    );
+                  })}
+                  {enquiries.map((e) => {
+                    const api = apiEnquiryByKey[e.item + e.date];
+                    return (
+                      <li key={e.item + e.date} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
+                        <span><strong>{e.kind === 'visit' ? 'Visit' : 'Contact'} enquiry</strong> · {e.item} · {e.name} · {e.date}</span>
+                        <button onClick={() => { if (window.confirm(`Delete your enquiry about "${e.item}"?`)) runAction(async () => { if (api) await deleteEnquiryApi(api); else store.removeEnquiry(e.item, e.date); }, 'Enquiry deleted.'); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Delete enquiry</button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+
           {params.role === 'admin' && (
-            <div className="bf-card mt-4 rounded-2xl p-4">
-              <h2 className="font-semibold text-text">Segment GMV share</h2>
-              <div className="mt-4"><BarChart data={[['Properties', 46], ['Marketplace', 31], ['Stays', 23]]} /></div>
+            <div className="bf-card mt-4 rounded-2xl p-4" id="my-listings">
+              <h2 className="font-semibold text-text">Listings by segment</h2>
+              <p className="mt-1 text-[13px] text-dim">Live (approved) listings per segment, counted from real rows. Full moderation lives in the admin portal.</p>
+              {apiProps === null && apiProds === null && apiStays === null ? <p className="mt-3 text-sm text-dim">Counts unavailable — the API is unreachable right now.</p> : (
+                <div className="mt-4"><BarChart data={[
+                  ['Properties', (apiProps ?? []).filter((x) => x.status === 'approved').length],
+                  ['Marketplace', (apiProds ?? []).filter((x) => x.status === 'approved').length],
+                  ['Stays', (apiStays ?? []).filter((x) => x.status === 'approved').length],
+                ]} /></div>
+              )}
+              <Link href="/admin" className="mt-4 inline-block rounded-xl bg-coral px-4 py-2 text-sm font-bold text-white hover:bg-coral-dark">Open admin portal →</Link>
             </div>
           )}
 
           {params.role === 'host' && (
-            <div className="bf-card mt-4 rounded-2xl p-4">
+            <div className="bf-card mt-4 rounded-2xl p-4" id="my-listings">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-semibold text-text">My stays</h2>
                 <Link href="/stays/host" className="bf-btn-3d rounded-xl px-4 py-2 text-sm font-bold text-white">+ List a stay — FREE</Link>
               </div>
-              {myStays.length === 0 ? (
+              {myStays.length === 0 && pendingStays.length === 0 ? (
                 <p className="mt-3 text-sm text-dim">No stays listed yet. List your first stay — it appears in Stays, on the homepage and in search.</p>
               ) : (
                 <ul className="mt-3 space-y-3 text-sm">
-                  {myStays.map((s) => (
-                    <li key={s.id} className="rounded-xl bg-bgsoft p-3">
+                  {myStays.map((s) => {
+                    const st = stayStatus(s.id);
+                    const badge = st.status === null ? null : st.status === 'pending' ? 'Pending review' : st.status === 'rejected' ? 'Rejected' : st.available === false ? 'Paused' : 'Live';
+                    return (
+                      <li key={s.id} className="rounded-xl bg-bgsoft p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span><Link href={`/stays/${s.id}`} className="font-semibold text-coral hover:underline">{s.name}</Link> · {s.city} · {s.type}</span>
+                          {badge && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge === 'Live' ? 'bg-coral/10 text-coral' : badge === 'Pending review' ? 'bg-amber-100 text-amber-800' : badge === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>{badge}</span>}
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <label className="text-xs text-faint">Price / night ₹
+                            <input type="number" min={1} value={stayPrices[s.id] ?? String(s.price)} onChange={(e) => setStayPrices((m) => ({ ...m, [s.id]: e.target.value }))} className="ml-1 w-24 rounded border border-line bg-white px-2 py-1 text-sm text-text" />
+                          </label>
+                          <button onClick={() => { const v = +(stayPrices[s.id] ?? s.price); if (v > 0) runAction(async () => { await patchStay(s.id, { price: v }); }, 'Stay price updated — rooms follow the stay price.'); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Save price</button>
+                          <button onClick={() => runAction(async () => { await patchStay(s.id, { available: !s.available }); }, s.available ? 'Bookings paused for this stay.' : 'Bookings resumed for this stay.')} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">{s.available ? 'Pause bookings' : 'Resume bookings'}</button>
+                          <button onClick={() => { if (window.confirm(`Permanently remove "${s.name}"? This cannot be undone.`)) runAction(async () => { await deleteListing('stay', s.id); }, `"${s.name}" removed.`); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100">Remove</button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                  {pendingStays.map((s) => (
+                    <li key={`pending-${s.id}`} className="rounded-xl bg-amber-50 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span><Link href={`/stays/${s.id}`} className="font-semibold text-coral hover:underline">{s.name}</Link> · {s.city} · {s.type}</span>
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${s.available ? 'bg-coral/10 text-coral' : 'bg-amber-100 text-amber-800'}`}>{s.available ? 'Live' : 'Paused'}</span>
+                        <span><strong>{s.name}</strong> · {s.city} · {s.type}</span>
+                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">Pending review</span>
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <label className="text-xs text-faint">Price / night ₹
-                          <input type="number" min={1} value={stayPrices[s.id] ?? String(s.price)} onChange={(e) => setStayPrices((m) => ({ ...m, [s.id]: e.target.value }))} className="ml-1 w-24 rounded border border-line bg-white px-2 py-1 text-sm text-text" />
-                        </label>
-                        <button onClick={async () => { const v = +(stayPrices[s.id] ?? s.price); if (v > 0) { await patchStay(s.id, { price: v }); await loadData(); } }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Save price</button>
-                        <button onClick={async () => { await patchStay(s.id, { available: !s.available }); await loadData(); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">{s.available ? 'Pause bookings' : 'Resume bookings'}</button>
-                        <button onClick={() => { if (window.confirm(`Permanently remove "${s.name}"? This cannot be undone.`)) (async () => { await deleteListing('stay', s.id); await loadData(); })(); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100">Remove</button>
-                      </div>
+                      <p className="mt-1 text-xs text-dim">Waiting for admin review — it is not live on the site yet.</p>
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="mt-3 text-[13px] text-dim">Rooms on your stay follow the first room's price. Availability pauses bookings instantly across the site.</p>
+              <p className="mt-3 text-[13px] text-dim">Rooms on your stay follow the stay price. Availability pauses bookings instantly across the site.</p>
+              {apiOffline && <p className="mt-2 text-[13px] text-dim">API unreachable — showing browser data; live / pending status is unknown right now.</p>}
             </div>
           )}
 
@@ -302,11 +506,11 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                         </div>
                         {status === 'Sent' && (
                           <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <button onClick={async () => { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Accepted' }); else store.updateOffer(o.productId, o.date, { status: 'Accepted' }); await loadData(); }} className="rounded-full bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700">Accept {inr(o.amount)}</button>
-                            <button onClick={async () => { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Declined' }); else store.updateOffer(o.productId, o.date, { status: 'Declined' }); await loadData(); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Decline</button>
+                            <button onClick={() => runAction(async () => { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Accepted' }); else store.updateOffer(o.productId, o.date, { status: 'Accepted' }); }, 'Offer accepted.')} className="rounded-full bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700">Accept {inr(o.amount)}</button>
+                            <button onClick={() => runAction(async () => { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Declined' }); else store.updateOffer(o.productId, o.date, { status: 'Declined' }); }, 'Offer declined.')} className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Decline</button>
                             <span className="flex items-center gap-1 text-xs text-faint">Counter ₹
                               <input type="number" min={1} id={`counter-${o.productId}-${o.date}`} placeholder={String(o.amount)} className="w-24 rounded border border-line bg-white px-2 py-1 text-sm text-text" />
-                              <button onClick={async () => { const el = document.getElementById(`counter-${o.productId}-${o.date}`) as HTMLInputElement | null; const v = +(el?.value || 0); if (v > 0) { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Countered', counter: v }); else store.updateOffer(o.productId, o.date, { status: 'Countered', counter: v }); await loadData(); } }} className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral">Send counter</button>
+                              <button onClick={() => { const el = document.getElementById(`counter-${o.productId}-${o.date}`) as HTMLInputElement | null; const v = +(el?.value || 0); if (v > 0) runAction(async () => { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Countered', counter: v }); else store.updateOffer(o.productId, o.date, { status: 'Countered', counter: v }); }, 'Counter sent.'); }} className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral">Send counter</button>
                             </span>
                           </div>
                         )}
@@ -321,39 +525,101 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
           )}
 
           {params.role === 'seller' && (
-            <div className="bf-card mt-4 rounded-2xl p-4">
-              <h3 className="font-semibold text-text">Leads pipeline</h3>
-              <div className="mt-2 flex flex-wrap gap-2">{['New (18)', 'Contacted (16)', 'Visit Scheduled (12)', 'Negotiation (7)', 'Closed (6)'].map((s) => <span key={s} className="rounded-full bg-surface2 px-3 py-1 text-xs font-medium text-dim">{s}</span>)}</div>
-              <Link href="/marketplace/post" className="mt-4 inline-block rounded-xl bg-coral px-4 py-2 text-sm font-bold text-white hover:bg-coral-dark">+ New listing</Link>
-              {myListings.length > 0 && (
-                <div className="mt-4">
-                  <h3 className="font-semibold text-text">My ads</h3>
-                  <ul className="mt-2 space-y-2 text-sm">
-                    {myListings.map((l) => (
-                      <li key={l.id} className="flex items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
-                        <span><Link href={`/marketplace/${l.id}`} className="font-medium text-coral hover:underline">{l.title}</Link> · {inr(l.price)}</span>
-                        <button onClick={() => { if (window.confirm(`Permanently remove "${l.title}"? This cannot be undone.`)) (async () => { await deleteListing('product', l.id); await loadData(); })(); }} className="rounded-full border border-line px-3 py-1 text-xs font-semibold text-text hover:border-coral hover:text-coral">Remove</button>
+            <div className="bf-card mt-4 rounded-2xl p-4" id="my-listings">
+              <h3 className="font-semibold text-text">My ads</h3>
+              <p className="mt-1 text-[13px] text-dim">Edit the price, pause an ad, or resume it. Pausing hides the ad at once; resuming sends it for admin re-review before it goes live again.</p>
+              {myListings.length === 0 && pendingListings.length === 0 ? (
+                <p className="mt-3 text-sm text-dim">No ads yet. Post your first ad — it appears in the marketplace once approved.</p>
+              ) : (
+                <ul className="mt-3 space-y-3 text-sm">
+                  {myListings.map((l) => {
+                    const st = prodStatus(l.id);
+                    const badge = st === null ? null : st === 'pending' ? 'Pending review' : st === 'rejected' ? 'Rejected' : st === 'hidden' ? 'Paused' : 'Live';
+                    const paused = st === 'hidden';
+                    return (
+                      <li key={l.id} className="rounded-xl bg-bgsoft p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span><Link href={`/marketplace/${l.id}`} className="font-semibold text-coral hover:underline">{l.title}</Link> · {inr(l.price)} · {l.city}</span>
+                          {badge && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge === 'Live' ? 'bg-coral/10 text-coral' : badge === 'Pending review' ? 'bg-amber-100 text-amber-800' : badge === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>{badge}</span>}
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <label className="text-xs text-faint">Price ₹
+                            <input type="number" min={1} value={adPrices[l.id] ?? String(l.price)} onChange={(e) => setAdPrices((m) => ({ ...m, [l.id]: e.target.value }))} className="ml-1 w-24 rounded border border-line bg-white px-2 py-1 text-sm text-text" />
+                          </label>
+                          <button onClick={() => { const v = +(adPrices[l.id] ?? l.price); if (v > 0) (async () => { try { const res = await patchProduct(l.id, { price: v }); await loadData(); showNotice(res.offline ? 'Price saved offline — it will sync when the API returns.' : 'Ad price updated.'); } catch (err) { showNotice(err instanceof Error ? `Failed: ${err.message}` : 'Failed: something went wrong. Please try again.', true); } })(); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Save price</button>
+                          {paused ? (
+                            <button onClick={() => runAction(async () => { await patchListingStatus('product', l.id, 'pending'); }, 'Ad resumed — sent for admin re-review before it goes live again.')} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Resume (re-review)</button>
+                          ) : (
+                            <button onClick={() => runAction(async () => { await patchListingStatus('product', l.id, 'hidden'); }, 'Ad paused — hidden from the site.')} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Pause ad</button>
+                          )}
+                          <button onClick={() => { if (window.confirm(`Permanently remove "${l.title}"? This cannot be undone.`)) runAction(async () => { await deleteListing('product', l.id); }, `"${l.title}" removed.`); }} className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100">Remove</button>
+                        </div>
                       </li>
-                    ))}
-                  </ul>
-                </div>
+                    );
+                  })}
+                  {pendingListings.map((l) => (
+                    <li key={`pending-${l.id}`} className="rounded-xl bg-amber-50 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span><strong>{l.title}</strong> · {inr(l.price)} · {l.city}</span>
+                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">Pending review</span>
+                      </div>
+                      <p className="mt-1 text-xs text-dim">Waiting for admin review — it is not live on the site yet.</p>
+                    </li>
+                  ))}
+                </ul>
               )}
+              <div className="mt-4">
+                <h3 className="font-semibold text-text">Offers pipeline</h3>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {([
+                    ['Sent', offers.filter((o) => (o.status || 'Sent') === 'Sent').length],
+                    ['Countered', offers.filter((o) => o.status === 'Countered').length],
+                    ['Accepted', acceptedOffers],
+                    ['Declined', offers.filter((o) => o.status === 'Declined').length],
+                  ] as [string, number][]).map(([label, n]) => <span key={label} className="rounded-full bg-surface2 px-3 py-1 text-xs font-medium text-dim">{label} ({n})</span>)}
+                </div>
+              </div>
+              <Link href="/marketplace/post" className="mt-4 inline-block rounded-xl bg-coral px-4 py-2 text-sm font-bold text-white hover:bg-coral-dark">+ New listing</Link>
+              {apiOffline && <p className="mt-2 text-[13px] text-dim">API unreachable — showing browser data; live / pending status is unknown right now.</p>}
             </div>
           )}
 
-          {params.role === 'admin' && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <button onClick={() => setAdminMsg('KYC approved (demo) — Rajesh Kumar is now verified.')} className="rounded-xl bg-coral px-4 py-2 text-sm font-bold text-white hover:bg-coral-dark">Approve KYC</button>
-              <button onClick={() => setAdminMsg('Ticket #4821 assigned to the support team (demo).')} className="rounded-xl border border-line px-4 py-2 text-sm font-bold text-text hover:border-coral">Assign ticket</button>
-              {adminMsg && <p className="w-full rounded-xl bg-green-50 p-3 text-sm text-green-800">{adminMsg}</p>}
+          {params.role === 'builder' && (
+            <div className="bf-card mt-4 rounded-2xl p-4" id="my-listings">
+              <h2 className="font-semibold text-text">My properties</h2>
+              {myProps.length === 0 && pendingProps.length === 0 ? (
+                <p className="mt-3 text-sm text-dim">No properties posted yet.</p>
+              ) : (
+                <ul className="mt-3 space-y-2 text-sm">
+                  {myProps.map((p) => {
+                    const st = propStatus(p.id);
+                    const badge = st === null ? null : st === 'pending' ? 'Pending review' : st === 'rejected' ? 'Rejected' : st === 'hidden' ? 'Paused' : 'Live';
+                    return (
+                      <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
+                        <span><Link href={`/properties/${p.id}`} className="font-semibold text-coral hover:underline">{p.title}</Link> · {p.city} · {p.priceLabel}</span>
+                        {badge && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge === 'Live' ? 'bg-coral/10 text-coral' : badge === 'Pending review' ? 'bg-amber-100 text-amber-800' : badge === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>{badge}</span>}
+                      </li>
+                    );
+                  })}
+                  {pendingProps.map((p) => (
+                    <li key={`pending-${p.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2">
+                      <span><strong>{p.title}</strong> · {p.city} · {p.priceLabel}</span>
+                      <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">Pending review</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {apiOffline && <p className="mt-2 text-[13px] text-dim">API unreachable — showing browser data; live / pending status is unknown right now.</p>}
             </div>
           )}
 
           <div className="mt-4 grid gap-4 md:grid-cols-3">
-            <Link href="/properties" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse properties</p><p className="text-sm text-dim">{PROPERTIES.length} listings</p></Link>
-            <Link href="/marketplace" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse marketplace</p><p className="text-sm text-dim">{PRODUCTS.length} products</p></Link>
-            <Link href="/stays" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse stays</p><p className="text-sm text-dim">{STAYS.length} stays</p></Link>
+            <Link href="/properties" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse properties</p><p className="text-sm text-dim">{(apiProps ?? PROPERTIES).length} listings</p></Link>
+            <Link href="/marketplace" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse marketplace</p><p className="text-sm text-dim">{(apiProds ?? PRODUCTS).length} products</p></Link>
+            <Link href="/stays" className="bf-card block rounded-2xl p-5 transition hover:shadow-lift"><p className="font-semibold text-text">Browse stays</p><p className="text-sm text-dim">{(apiStays ?? STAYS).length} stays</p></Link>
           </div>
+          </>
+          )}
         </div>
       </div>
     </div>

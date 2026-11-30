@@ -1,7 +1,7 @@
 // GET /api/blog/[id] — one post.
 // PATCH — admin: change status (pending/approved/rejected/hidden).
 import { getSql, isDbConfigured, logAudit, mapBlogPost } from '@/lib/db';
-import { fail, ok, parseBody, serverError } from '@/lib/http';
+import { fail, ok, parseBody, requireAdmin, resolveDetailStatus, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,12 +10,13 @@ const STATUSES = ['pending', 'approved', 'rejected', 'hidden'];
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
-    const includeAll = new URL(req.url).searchParams.get('status') === 'all';
+    const gate = resolveDetailStatus(req);
+    if (gate.error) return gate.error;
     const sql = getSql();
     const rows = await sql`SELECT * FROM blog_posts WHERE id = ${params.id}`;
     if (rows.length === 0) return fail('Post not found', 404);
     const item = mapBlogPost(rows[0]);
-    if (!includeAll && item.status !== 'approved') {
+    if (!gate.includeAll && item.status !== 'approved') {
       return fail('Post not found', 404);
     }
     return ok({ item });
@@ -27,6 +28,8 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
+    const auth = requireAdmin(req);
+    if (auth) return auth;
     const body = await parseBody(req);
     if (!body) return fail('Invalid JSON body', 400);
     const status = typeof body.status === 'string' ? body.status : null;

@@ -1,8 +1,9 @@
-// GET /api/bookings/[id] — one booking (id or booking code, e.g. BF-ST-1234).
+// GET /api/bookings/[id] — one booking (id or booking code, e.g. BF-ST-XXXXXX).
+//   Guest email/phone are stripped unless the admin header is present.
 // PATCH — cancel: { "status": "cancelled" } or { "action": "cancel" }.
-// DELETE — remove the booking record.
-import { getSql, isDbConfigured, logAudit, mapBooking } from '@/lib/db';
-import { fail, ok, parseBody, serverError } from '@/lib/http';
+// DELETE — remove the booking record (admin header required).
+import { getSql, isDbConfigured, logAudit, mapBooking, stripBookingPII } from '@/lib/db';
+import { fail, isAdmin, ok, parseBody, requireAdmin, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,12 +12,13 @@ async function findBooking(sql: ReturnType<typeof getSql>, id: string) {
   return rows;
 }
 
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(req: Request, { params }: { params: { id: string } }) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
     const rows = await findBooking(getSql(), params.id);
     if (rows.length === 0) return fail('Booking not found', 404);
-    return ok({ item: mapBooking(rows[0]) });
+    const item = mapBooking(rows[0]);
+    return ok({ item: isAdmin(req) ? item : stripBookingPII(item) });
   } catch (err) {
     return serverError(err);
   }
@@ -43,9 +45,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 }
 
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, { params }: { params: { id: string } }) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
+    const auth = requireAdmin(req);
+    if (auth) return auth;
     const sql = getSql();
     const rows = await findBooking(sql, params.id);
     if (rows.length === 0) return fail('Booking not found', 404);

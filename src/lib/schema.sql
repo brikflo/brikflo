@@ -3,9 +3,15 @@
 -- Ids are TEXT so the seed ids (p1, m1, s1, b1, ...) keep working in
 -- frontend links. Arrays (amenities, blog body) are JSONB.
 -- Listing status: pending | approved | rejected | hidden.
---   Seed rows are 'approved'. New user posts are 'pending' but still
---   listed publicly in Phase 1 (see docs/DECISIONS.md); the admin
---   phase will gate visibility on approval.
+--   Seed rows are 'approved'. New user posts are 'pending' and stay
+--   invisible publicly until an admin approves them: every public
+--   list/detail endpoint serves status='approved' only. Admin-only views
+--   (?status=all, /api/admin/*, status PATCHes) require the
+--   x-admin-passcode header, checked server-side against ADMIN_PASSCODE
+--   (see src/lib/http.ts requireAdmin). Guest PII (booking email/phone,
+--   enquiry phone) is stripped from public responses the same way.
+--   Server-side pricing: booking totals and order totals are computed by
+--   the API from DB prices (client-supplied totals are ignored).
 
 CREATE TABLE IF NOT EXISTS properties (
   id TEXT PRIMARY KEY,
@@ -232,7 +238,43 @@ CREATE INDEX IF NOT EXISTS idx_blog_posts_status ON blog_posts (status);
 -- bookings.coupon_code records which coupon a booking used (usage counts).
 -- settings gains platform fee %, featured listing ids, maintenance banner.
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS coupon_code TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS gstin TEXT;
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS platform_fee_percent INTEGER NOT NULL DEFAULT 0 CHECK (platform_fee_percent >= 0 AND platform_fee_percent <= 30);
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS featured_listing_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS maintenance_banner TEXT;
 CREATE INDEX IF NOT EXISTS idx_bookings_coupon_code ON bookings (coupon_code);
+
+-- Contact form messages (POST /api/contact, public; GET /api/contact admin-only).
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_contact_messages_created ON contact_messages (created_at DESC);
+
+-- Marketplace orders (POST /api/orders, public; GET /api/orders admin-only).
+-- Totals are computed server-side from approved product prices; the client
+-- only sends product ids + quantities. items is a JSONB snapshot
+-- [{productId, title, qty, price}] so the order survives later edits.
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  buyer_name TEXT NOT NULL DEFAULT '',
+  buyer_email TEXT NOT NULL DEFAULT '',
+  buyer_phone TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  subtotal BIGINT NOT NULL DEFAULT 0 CHECK (subtotal >= 0),
+  discount BIGINT NOT NULL DEFAULT 0 CHECK (discount >= 0),
+  tax BIGINT NOT NULL DEFAULT 0 CHECK (tax >= 0),
+  platform_fee BIGINT NOT NULL DEFAULT 0 CHECK (platform_fee >= 0),
+  total BIGINT NOT NULL DEFAULT 0 CHECK (total >= 0),
+  coupon_code TEXT,
+  status TEXT NOT NULL DEFAULT 'placed' CHECK (status IN ('placed','cancelled')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_orders_code ON orders (code);
+CREATE INDEX IF NOT EXISTS idx_orders_created ON orders (created_at DESC);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT;

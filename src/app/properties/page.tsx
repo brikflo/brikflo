@@ -1,13 +1,15 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { PROPERTIES, type ListingType } from '@/lib/data';
+import { PROPERTIES, CITIES, mergeLocalApproved, type ListingType } from '@/lib/data';
 import { PropertyCard } from '@/components/Cards';
 import { store } from '@/lib/store';
-import { getProperties, mergeLocal, markMine, type ApiProperty } from '@/lib/api';
+import { getProperties, markMine, type ApiProperty } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
 
 const TYPES: ('All' | ListingType)[] = ['All', 'Buy', 'Rent', 'PG', 'Plot', 'Commercial'];
+const BUDGETS = ['All', 'Under 50L', '50L–1 Cr', 'Under 1 Cr', '1–2 Cr', 'Above 2 Cr'];
+const PAGE_SIZE = 12;
 
 export default function PropertiesPage() {
   const [q, setQ] = useState('');
@@ -19,9 +21,12 @@ export default function PropertiesPage() {
     const t = sp.get('type');
     if (t && (TYPES as string[]).includes(t)) setType(t as 'All' | ListingType);
     const b = sp.get('budget');
-    if (b && ['Under 50L', 'Under 1 Cr', '1–2 Cr', 'Above 2 Cr'].includes(b)) setBudget(b);
+    if (b && BUDGETS.includes(b)) setBudget(b);
     const bh = sp.get('bhk');
     if (bh && ['1', '2', '3', '4', '5+'].includes(bh)) setBhk(bh);
+    const f = sp.get('furnishing');
+    if (f && ['Furnished', 'Semi-Furnished', 'Unfurnished'].includes(f)) setFurn(f);
+    if (sp.get('rera') === '1') setReraOnly(true);
     setSavedSearches(store.getSavedSearches());
   }, []);
   const [bhk, setBhk] = useState('All');
@@ -31,21 +36,24 @@ export default function PropertiesPage() {
   const [reraOnly, setReraOnly] = useState(false);
   const [sort, setSort] = useState('popular');
   const [type, setType] = useState<'All' | ListingType>('All');
-  const [view, setView] = useState<'grid' | 'list' | 'map'>('grid');
+  const [view, setView] = useState<'grid' | 'list'>('grid');
   const [savedSearches, setSavedSearches] = useState<{ label: string; href: string }[]>([]);
   const [savedMsg, setSavedMsg] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
   const [apiProps, setApiProps] = useState<ApiProperty[] | null>(null);
+  const [page, setPage] = useState(1);
   const mounted = useMounted();
   useEffect(() => { setMyProps(store.getMyProperties()); }, [mounted]);
-  // API is the source of truth; seed data is the offline fallback.
+  // API is the source of truth; seed data is the offline fallback. Local
+  // mirror items only surface when the API knows them (approved) — see
+  // mergeLocalApproved — so pending posts stay off public lists.
   useEffect(() => {
     let cancelled = false;
-    getProperties().then((items) => { if (!cancelled) setApiProps(items); }).catch(() => {});
+    getProperties('?limit=200').then((items) => { if (!cancelled) setApiProps(items); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
-  const ALL = useMemo(() => mergeLocal(markMine(apiProps ?? PROPERTIES), myProps), [myProps, apiProps]);
+  const ALL = useMemo(() => (apiProps ? mergeLocalApproved(markMine(apiProps), myProps) : [...myProps, ...PROPERTIES]), [myProps, apiProps]);
 
   const list = useMemo(() => {
     let out = ALL.filter((p) => {
@@ -58,6 +66,7 @@ export default function PropertiesPage() {
       if (postedBy !== 'All' && p.postedBy !== postedBy) return false;
       if (reraOnly && !p.rera) return false;
       if (budget === 'Under 50L' && p.price >= 5000000) return false;
+      if (budget === '50L–1 Cr' && (p.price < 5000000 || p.price >= 10000000)) return false;
       if (budget === 'Under 1 Cr' && p.price >= 10000000) return false;
       if (budget === '1–2 Cr' && (p.price < 10000000 || p.price > 20000000)) return false;
       if (budget === 'Above 2 Cr' && p.price <= 20000000) return false;
@@ -69,10 +78,24 @@ export default function PropertiesPage() {
     return out;
   }, [q, homeCity, type, bhk, budget, furn, postedBy, reraOnly, sort, mounted, ALL]);
 
+  // Back to page 1 whenever the filters change.
+  useEffect(() => { setPage(1); }, [q, homeCity, type, bhk, budget, furn, postedBy, reraOnly, sort]);
+  const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const pageSafe = Math.min(page, pageCount);
+  const pageItems = list.slice((pageSafe - 1) * PAGE_SIZE, pageSafe * PAGE_SIZE);
+
   const sel = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium text-text outline-none focus:border-coral focus:ring-2 focus:ring-coral/25';
   const saveSearch = () => {
-    const parts = [type !== 'All' ? type : 'All types', q ? `"${q}"` : '', bhk !== 'All' ? `${bhk} BHK` : '', budget !== 'All' ? budget : ''].filter(Boolean).join(' · ');
-    const href = `/properties?type=${type}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
+    const parts = [type !== 'All' ? type : 'All types', homeCity || '', q ? `"${q}"` : '', bhk !== 'All' ? `${bhk} BHK` : '', budget !== 'All' ? budget : '', furn !== 'All' ? furn : '', reraOnly ? 'RERA only' : ''].filter(Boolean).join(' · ');
+    const sp = new URLSearchParams();
+    if (type !== 'All') sp.set('type', type);
+    if (q) sp.set('q', q);
+    if (homeCity) sp.set('city', homeCity);
+    if (budget !== 'All') sp.set('budget', budget);
+    if (bhk !== 'All') sp.set('bhk', bhk);
+    if (furn !== 'All') sp.set('furnishing', furn);
+    if (reraOnly) sp.set('rera', '1');
+    const href = `/properties?${sp.toString()}`;
     store.addSavedSearch({ label: parts || 'All properties', href });
     setSavedSearches(store.getSavedSearches());
     setSavedMsg('Search saved — find it below.');
@@ -85,12 +108,16 @@ export default function PropertiesPage() {
         <input id="f-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search locality or city…" className={sel} />
       </div>
       <div>
+        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-city">City</label>
+        <select id="f-city" className={sel} value={homeCity} onChange={(e) => setHomeCity(e.target.value)}><option value="">All cities</option>{CITIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+      </div>
+      <div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-bhk">BHK</label>
         <select id="f-bhk" className={sel} value={bhk} onChange={(e) => setBhk(e.target.value)}><option>All</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select>
       </div>
       <div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-budget">Budget</label>
-        <select id="f-budget" className={sel} value={budget} onChange={(e) => setBudget(e.target.value)}><option>All</option><option>Under 50L</option><option>Under 1 Cr</option><option>1–2 Cr</option><option>Above 2 Cr</option></select>
+        <select id="f-budget" className={sel} value={budget} onChange={(e) => setBudget(e.target.value)}>{BUDGETS.map((b) => <option key={b}>{b}</option>)}</select>
       </div>
       <div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-furn">Furnishing</label>
@@ -107,6 +134,16 @@ export default function PropertiesPage() {
       </div>
       <button onClick={saveSearch} className="w-full rounded-xl border border-line px-3 py-2.5 text-sm font-bold text-text hover:border-coral hover:text-coral">🔔 Save this search</button>
       {savedMsg && <p className="rounded-xl bg-green-50 p-3 text-sm text-green-800">{savedMsg}</p>}
+    </div>
+  );
+
+  const pager = pageCount > 1 && (
+    <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+      <button disabled={pageSafe === 1} onClick={() => setPage(pageSafe - 1)} className="rounded-xl border border-line bg-white px-3.5 py-2 text-sm font-bold disabled:opacity-40">← Prev</button>
+      {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
+        <button key={n} onClick={() => setPage(n)} aria-current={pageSafe === n ? 'page' : undefined} className={`rounded-xl px-3.5 py-2 text-sm font-bold ${pageSafe === n ? 'bg-navy text-white' : 'border border-line bg-white text-dim hover:text-text'}`}>{n}</button>
+      ))}
+      <button disabled={pageSafe === pageCount} onClick={() => setPage(pageSafe + 1)} className="rounded-xl border border-line bg-white px-3.5 py-2 text-sm font-bold disabled:opacity-40">Next →</button>
     </div>
   );
 
@@ -132,9 +169,9 @@ export default function PropertiesPage() {
         <aside className={`bf-card shrink-0 rounded-2xl p-4 lg:sticky lg:top-24 lg:block lg:h-fit lg:w-[260px] ${showFilters ? 'block' : 'hidden'}`}>{filters}</aside>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-dim">{list.length} result{list.length !== 1 ? 's' : ''}</p>
+            <p className="text-sm text-dim">{list.length} result{list.length !== 1 ? 's' : ''}{pageCount > 1 ? ` · page ${pageSafe} of ${pageCount}` : ''}</p>
             <div className="flex rounded-xl border border-line bg-white text-sm" role="group" aria-label="View">
-              {(['grid', 'list', 'map'] as const).map((v) => (
+              {(['grid', 'list'] as const).map((v) => (
                 <button key={v} onClick={() => setView(v)} aria-pressed={view === v} className={`px-3.5 py-2 font-bold capitalize ${view === v ? 'bg-navy text-white first:rounded-l-xl last:rounded-r-xl' : 'text-dim hover:text-text'}`}>{v}</button>
               ))}
             </div>
@@ -150,11 +187,11 @@ export default function PropertiesPage() {
           )}
 
           {view === 'grid' && (
-            <div className="mt-4 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{list.map((p) => <PropertyCard key={p.id} p={p} className="w-full" />)}</div>
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{pageItems.map((p) => <PropertyCard key={p.id} p={p} className="w-full" />)}</div>
           )}
           {view === 'list' && (
             <div className="mt-4 space-y-3">
-              {list.map((p) => (
+              {pageItems.map((p) => (
                 <a key={p.id} href={`/properties/${p.id}`} className="bf-card flex flex-col gap-4 p-4 transition hover:shadow-lift sm:flex-row">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.img} alt={p.title} className="h-36 w-full rounded-xl object-cover sm:w-56" />
@@ -163,18 +200,13 @@ export default function PropertiesPage() {
                     <h3 className="mt-1 font-semibold text-text">{p.title}</h3>
                     <p className="text-sm text-dim">{p.locality}, {p.city} · {p.type}</p>
                     <p className="mt-2 text-sm text-dim">{p.bhk ? `${p.bhk} BHK · ` : ''}{p.baths ? `${p.baths} Bath · ` : ''}{p.area.toLocaleString('en-IN')} sqft · {p.furnishing} · {p.postedBy}{p.rera ? ' · RERA' : ''}</p>
-                    <p className="mt-1 text-xs text-faint">★ {p.rating} · {p.views.toLocaleString('en-IN')} views</p>
+                    <p className="mt-1 text-xs text-faint">{p.rating != null ? `★ ${p.rating} · ` : ''}{p.views.toLocaleString('en-IN')} views</p>
                   </div>
                 </a>
               ))}
             </div>
           )}
-          {view === 'map' && (
-            <div className="mt-4 overflow-hidden rounded-2xl border border-line">
-              <iframe title="Map of properties in India" src="https://www.openstreetmap.org/export/embed.html?bbox=68.0%2C7.0%2C97.0%2C36.0&layer=mapnik" className="h-[480px] w-full border-0" loading="lazy" />
-              <p className="bg-bgsoft px-4 py-2 text-xs text-dim">Map: © OpenStreetMap contributors — showing India. Open a listing for its exact locality map.</p>
-            </div>
-          )}
+          {pager}
           {list.length === 0 && <p className="mt-8 rounded-2xl bg-bgsoft p-8 text-center text-dim">No properties match these filters. Try clearing a filter.</p>}
         </div>
       </div>

@@ -5,7 +5,7 @@ const FAQS = [
   { q: 'How do I post a property or product?', a: 'Go to Post FREE Ad, pick a category, add details and photos, and publish. It takes under 2 minutes.' },
   { q: 'How does the EMI calculator work?', a: 'Enter the property price and adjust down payment, rate and tenure. The EMI is indicative — your lender confirms the final figure.' },
   { q: 'How do stay bookings work?', a: 'Pick a room, choose nights and guests, apply coupon BRIK10 for 10% off, and confirm. This demo does not charge real money.' },
-  { q: 'Is my data safe?', a: 'Saved items live only in your browser (localStorage). No account data leaves your device in this demo build.' },
+  { q: 'Is my data safe?', a: 'This is a demo. Forms you fill in — bookings, offers, enquiries, reviews, listings and contact messages — are sent to Brikflo\u2019s demo API and stored in its demo database. Saved items stay in your browser (localStorage) and demo sign-in is local-only. No real payments are processed.' },
   { q: 'Who do I contact for help?', a: 'Write to us from the Contact page, or check the guides in the Blog.' },
 ];
 

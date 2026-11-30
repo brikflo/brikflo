@@ -1,27 +1,32 @@
 // GET /api/admin/stats — counts + revenue + top cities/categories,
-// all computed from real DB rows.
+// all computed from real DB rows. Admin header required.
+// `_live` counts status='approved' only (pending is not live).
+// Bigint sums are cast to numbers in the JSON. The 14-day trend uses UTC
+// day boundaries on both sides (SQL UTC date + JS UTC dates).
 import { getSql, isDbConfigured } from '@/lib/db';
-import { fail, ok, serverError } from '@/lib/http';
+import { fail, ok, requireAdmin, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     if (!isDbConfigured()) return fail('Database is not configured', 500);
+    const auth = requireAdmin(req);
+    if (auth) return auth;
     const sql = getSql();
     const [counts] = await sql`
       SELECT
         (SELECT count(*)::int FROM properties) AS properties_total,
-        (SELECT count(*)::int FROM properties WHERE status NOT IN ('hidden','rejected')) AS properties_live,
+        (SELECT count(*)::int FROM properties WHERE status = 'approved') AS properties_live,
         (SELECT count(*)::int FROM properties WHERE status = 'pending') AS properties_pending,
         (SELECT count(*)::int FROM products) AS products_total,
-        (SELECT count(*)::int FROM products WHERE status NOT IN ('hidden','rejected')) AS products_live,
+        (SELECT count(*)::int FROM products WHERE status = 'approved') AS products_live,
         (SELECT count(*)::int FROM products WHERE status = 'pending') AS products_pending,
         (SELECT count(*)::int FROM stays) AS stays_total,
-        (SELECT count(*)::int FROM stays WHERE status NOT IN ('hidden','rejected')) AS stays_live,
+        (SELECT count(*)::int FROM stays WHERE status = 'approved') AS stays_live,
         (SELECT count(*)::int FROM stays WHERE status = 'pending') AS stays_pending,
         (SELECT count(*)::int FROM blog_posts) AS blog_total,
-        (SELECT count(*)::int FROM blog_posts WHERE status NOT IN ('hidden','rejected')) AS blog_live,
+        (SELECT count(*)::int FROM blog_posts WHERE status = 'approved') AS blog_live,
         (SELECT count(*)::int FROM bookings) AS bookings_total,
         (SELECT count(*)::int FROM bookings WHERE status = 'confirmed') AS bookings_confirmed,
         (SELECT count(*)::int FROM bookings WHERE status = 'cancelled') AS bookings_cancelled,
@@ -45,11 +50,14 @@ export async function GET() {
       GROUP BY city ORDER BY count DESC, city ASC LIMIT 5`;
     // Bookings + revenue per day, last 14 days (confirmed only). Days with
     // no bookings still appear with zeroes so the chart is continuous.
+    // UTC day boundary: (now() AT TIME ZONE 'UTC')::date, not CURRENT_DATE
+    // (which follows the DB server's timezone setting).
     const trendRows = await sql`
       SELECT booking_date::text AS day, count(*)::int AS bookings,
         COALESCE(sum(total), 0)::bigint AS revenue
       FROM bookings
-      WHERE status = 'confirmed' AND booking_date >= CURRENT_DATE - INTERVAL '13 days'
+      WHERE status = 'confirmed'
+        AND booking_date >= (now() AT TIME ZONE 'UTC')::date - INTERVAL '13 days'
       GROUP BY booking_date ORDER BY booking_date ASC`;
     const trendMap = new Map<string, { bookings: number; revenue: number }>();
     for (const r of trendRows) {
@@ -61,13 +69,18 @@ export async function GET() {
       const v = trendMap.get(d) ?? { bookings: 0, revenue: 0 };
       trend.push({ date: d, bookings: v.bookings, revenue: v.revenue });
     }
-    const viewsTotal = Number(counts.views_total ?? 0);
-    const confirmed = Number(counts.bookings_confirmed ?? 0);
+    // Cast every count (including the bigint sums) to a JSON number.
+    const countsNum: Record<string, number> = {};
+    for (const [k, v] of Object.entries(counts as Record<string, unknown>)) {
+      countsNum[k] = Number(v ?? 0);
+    }
+    const viewsTotal = countsNum.views_total ?? 0;
+    const confirmed = countsNum.bookings_confirmed ?? 0;
     return ok({
-      counts,
+      counts: countsNum,
       revenue: {
-        bookingRevenue: Number(counts.booking_revenue ?? 0),
-        acceptedOfferValue: Number(counts.accepted_offer_value ?? 0),
+        bookingRevenue: countsNum.booking_revenue ?? 0,
+        acceptedOfferValue: countsNum.accepted_offer_value ?? 0,
       },
       topCities: topCities.map((r) => ({ city: String(r.city), count: Number(r.count) })),
       topCategories: topCategories.map((r) => ({ category: String(r.category), count: Number(r.count) })),

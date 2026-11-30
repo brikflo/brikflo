@@ -63,6 +63,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 /* Marquee edge fade so clipped items look intentional */
 .bf-marquee-mask { -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+/* Right-edge fade for chip rows (e.g. StayCard amenities): a clipped chip
+ * fades out instead of being cut mid-chip. */
+.bf-fade-right { -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); }
 .bf-marquee-track:hover { animation-play-state: paused; }
 .bf-glass {
   background: var(--glass);
@@ -84,6 +87,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 @keyframes bf-pop { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
 .bf-pop { animation: bf-pop 0.35s ease; }
 @media (prefers-reduced-motion: reduce) {
-  .bf-float, .bf-marquee-track { animation: none; }
+  html { scroll-behavior: auto; }
+  .bf-float, .bf-marquee-track, .bf-fade-up, .bf-pop, .animate-pulse { animation: none; }
   .bf-lift, .bf-tilt { transition: none; }
+  .group:hover .group-hover\:scale-105 { transition: none; transform: none; }
 }
