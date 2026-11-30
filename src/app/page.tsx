@@ -7,6 +7,8 @@ import { store } from '@/lib/store';
 import { getProperties, getProducts, getStays, getBlogPosts, getSettings, mergeLocal, markMine, type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost, type ApiSettings } from '@/lib/api';
 import { useMounted } from '@/lib/useMounted';
 import { PropertyCard, ProductCard, StayCard } from '@/components/Cards';
+import { AdSlot } from '@/components/AdSlot';
+import { capFeaturedIds, resolveFeaturedLimit } from '@/lib/featured';
 import { Rail, SectionHead } from '@/components/Rail';
 
 type Segment = 'properties' | 'marketplace' | 'stays';
@@ -212,8 +214,12 @@ export default function HomePage() {
   const cityListings = (city: string): number =>
     [...visibleProps, ...visibleProds, ...visibleStays].filter((x) => x.city === city).length;
   // Admin-featured listings (settings.featuredListingIds), resolved against
-  // the visible (approved) catalogue only.
-  const featuredIds = siteSettings?.featuredListingIds ?? [];
+  // the visible (approved) catalogue only — and HARD-CAPPED at
+  // featured_limit (3–5, default 5). The row can never render more than
+  // the limit even when more ids are stored/approved; the server helper
+  // getFeaturedListingIds() in src/lib/db.ts enforces the same cap.
+  const featuredLimit = resolveFeaturedLimit(siteSettings);
+  const featuredIds = capFeaturedIds(siteSettings?.featuredListingIds ?? [], featuredLimit);
   const featuredItems: { key: string; node: React.ReactNode }[] = featuredIds.flatMap((id) => {
     const p = visibleProps.find((x) => x.id === id);
     if (p) return [{ key: id, node: <PropertyCard p={p} className="w-[272px] shrink-0 snap-start sm:w-[320px]" /> }];
@@ -418,6 +424,13 @@ export default function HomePage() {
           </Rail>
         </section>
       )}
+
+      {/* Sponsored slot — one live house ad at most, in its own section
+          clearly separated from the organic featured rail above and the
+          homes rail below. Renders nothing when no live ad exists. */}
+      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12" aria-label="Sponsored">
+        <AdSlot placement="homepage" />
+      </section>
 
       {/* Featured homes rail */}
       <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12">
