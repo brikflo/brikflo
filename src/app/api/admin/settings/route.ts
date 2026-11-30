@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS_ROW = {
   allow_new_listings: true,
   platform_fee_percent: 0,
   featured_listing_ids: [],
+  featured_limit: 5,
   maintenance_banner: null,
   updated_at: new Date().toISOString(),
 };
@@ -62,6 +63,7 @@ export async function PATCH(req: Request) {
     const maintenanceMode = optBool(body, 'maintenanceMode');
     const allowNewListings = optBool(body, 'allowNewListings');
     const platformFeePercent = optInt(body, 'platformFeePercent');
+    const featuredLimit = optInt(body, 'featuredLimit');
     const featuredRaw = body.featuredListingIds;
     const featuredListingIds =
       featuredRaw === undefined ? undefined
@@ -86,6 +88,13 @@ export async function PATCH(req: Request) {
         && (platformFeePercent < 0 || platformFeePercent > 30)
         ? 'platformFeePercent must be an integer 0–30' : null,
       featuredListingIds === null ? 'featuredListingIds must be an array of listing ids' : null,
+      // Featured cap: hard rule, 3–5 only. Out-of-range is a 400 —
+      // never silently clamped (the read helper clamps defensively,
+      // but a write that asked for 2 or 6 must fail loudly).
+      featuredLimit === null ? 'featuredLimit must be an integer' : null,
+      featuredLimit !== undefined && featuredLimit !== null
+        && (featuredLimit < 3 || featuredLimit > 5)
+        ? 'featuredLimit must be an integer 3–5' : null,
       hasBanner && maintenanceBanner === null ? 'maintenanceBanner must be a string' : null,
       hasBanner && maintenanceBanner !== null && maintenanceBanner !== undefined && maintenanceBanner.length > 500
         ? 'maintenanceBanner must be at most 500 characters' : null,
@@ -93,8 +102,9 @@ export async function PATCH(req: Request) {
     if (err) return fail(err, 400);
     if (siteName === null && supportEmail === null && maintenanceMode === undefined
       && allowNewListings === undefined && platformFeePercent === undefined
-      && featuredListingIds === undefined && maintenanceBanner === undefined) {
-      return fail('nothing to update: provide siteName, supportEmail, maintenanceMode, allowNewListings, platformFeePercent, featuredListingIds or maintenanceBanner', 400);
+      && featuredListingIds === undefined && featuredLimit === undefined
+      && maintenanceBanner === undefined) {
+      return fail('nothing to update: provide siteName, supportEmail, maintenanceMode, allowNewListings, platformFeePercent, featuredListingIds, featuredLimit or maintenanceBanner', 400);
     }
     const sql = getSql();
     // Featured ids must exist in one of the listing tables.
@@ -118,6 +128,7 @@ export async function PATCH(req: Request) {
         maintenance_mode = COALESCE(${maintenanceMode ?? null}, maintenance_mode),
         allow_new_listings = COALESCE(${allowNewListings ?? null}, allow_new_listings),
         platform_fee_percent = COALESCE(${platformFeePercent ?? null}, platform_fee_percent),
+        featured_limit = COALESCE(${featuredLimit ?? null}, featured_limit),
         featured_listing_ids = COALESCE(${featuredListingIds ? JSON.stringify(featuredListingIds) : null}::jsonb, featured_listing_ids),
         updated_at = now()
       WHERE id = 'default'`;
