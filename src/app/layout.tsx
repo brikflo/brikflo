@@ -4,6 +4,7 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import MobileBar from '@/components/MobileBar';
 import InstallPrompt from '@/components/InstallPrompt';
+import PushNotificationsRegister from '@/components/PushNotificationsRegister';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import { SavedProvider } from '@/lib/saved';
 
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Footer />
           <MobileBar />
           <InstallPrompt />
+          <PushNotificationsRegister />
           <ServiceWorkerRegister />
         </SavedProvider>
       </body>

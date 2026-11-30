@@ -415,3 +415,17 @@ CREATE TABLE IF NOT EXISTS rera_sync_state (
   credit_limit INT NOT NULL DEFAULT 0,
   notes TEXT
 );
+-- Push notifications (Android Phase 2, 30 Nov 2026): FCM device tokens.
+-- Registered by the Capacitor app on launch (POST /api/push-tokens);
+-- the admin push composer (POST /api/admin/push/send) dispatches via FCM.
+-- token is the FCM registration token (unique per app install); platform
+-- is 'android' | 'ios' | 'web'. last_seen refreshes on every re-register
+-- so stale tokens can be pruned. No user account is attached to a token.
+CREATE TABLE IF NOT EXISTS push_tokens (
+  token TEXT PRIMARY KEY,
+  platform TEXT NOT NULL DEFAULT 'android' CHECK (platform IN ('android', 'ios', 'web')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_push_tokens_platform ON push_tokens (platform);
+CREATE INDEX IF NOT EXISTS idx_push_tokens_last_seen ON push_tokens (last_seen DESC);

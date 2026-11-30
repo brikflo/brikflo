@@ -20,6 +20,7 @@ import {
   type AdminSearchResult,
 } from '@/lib/api';
 import { PARTNER_LABELS, type PriceSourceLabel } from '@/lib/priceSources';
+import PushNotificationComposer from '@/components/admin/PushNotificationComposer';
 import {
   createPriceSource, deletePriceSource, getPriceSources, todayIso,
   updatePriceSource, validatePriceSourceInput, type PriceSource,
@@ -1372,6 +1373,7 @@ export default function AdminPortal() {
                   <button type="submit" className={btnPrimary} disabled={busy === 'bc-send'}>{busy === 'bc-send' ? 'Sending…' : 'Broadcast to all users'}</button>
                 </form>
               </div>
+              <PushNotificationComposer />
               <div className="bf-card bf-lift mt-4 rounded-2xl p-4">
                 <h2 className="font-semibold text-text">Recent notices</h2>
                 {!notifs ? <p className="mt-3 text-sm text-dim">Notifications need the API — it is unreachable right now.</p> : notifs.length === 0 ? <p className="mt-3 text-sm text-dim">No notices yet.</p> : (

@@ -578,6 +578,37 @@ export async function broadcastNotification(title: string, body: string): Promis
   await api('/api/notifications', { method: 'POST', body: JSON.stringify({ title, body }), headers: adminHeaders() });
 }
 
+// ---------------------------------------------------------------- push (FCM)
+// Admin push sends. The send endpoint answers 503 with a dry-run payload
+// while FCM_SERVER_KEY is unset — that is a valid result (not an error),
+// so it is returned instead of thrown; every other failure throws ApiError.
+export type PushTarget = { type: 'all' } | { type: 'listing'; kind: 'property' | 'product' | 'stay'; id: string };
+
+export type PushSendResult = {
+  ok: boolean; configured: boolean; dryRun: boolean;
+  wouldReceive?: number; sent?: number; failed?: number; total?: number;
+  invalidTokensRemoved?: number; title: string; body: string; url: string | null;
+  message?: string;
+};
+
+export async function sendPushNotification(input: { title: string; body: string; target: PushTarget }): Promise<PushSendResult> {
+  const res = await fetch('/api/admin/push/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...adminHeaders() },
+    body: JSON.stringify(input),
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.ok) return data as unknown as PushSendResult;
+  if (res.status === 503 && data.dryRun === true) return data as unknown as PushSendResult;
+  throw new ApiError(res.status, typeof data.error === 'string' ? data.error : `Request failed (${res.status})`);
+}
+
+/** Admin: how many devices are registered for push (GET /api/push-tokens). */
+export async function getPushTokenCount(): Promise<number> {
+  const data = await api<{ total: number }>('/api/push-tokens', { headers: adminHeaders() });
+  return data.total;
+}
+
 export async function createCoupon(code: string, percentOff: number, description?: string): Promise<void> {
   await api('/api/coupons', { method: 'POST', body: JSON.stringify({ code, percentOff, description: description || undefined }), headers: adminHeaders() });
 }
