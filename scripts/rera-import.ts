@@ -209,9 +209,11 @@ function toProjectRow(r: Record<string, string>, state: string): ProjectRow | nu
     state,
     district: cleanDistrict,
     taluka,
-    // Taluka is the finest geography most RERA lists give (e.g. Kurla,
-    // Borivali in Mumbai); store it as locality too so city search works.
-    locality: taluka,
+    // Locality: prefer an explicit locality/location column when the
+    // source gives one (e.g. HRERA sector addresses); fall back to the
+    // taluka, which is the finest geography most RERA lists give
+    // (e.g. Kurla, Borivali in Mumbai) — so city search keeps working.
+    locality: norm(pick(r, ['locality', 'location', 'area'])) ?? taluka,
     pincode: parsePincode(pick(r, ['pincode', 'pin code', 'pin'])),
     reraId,
     projectName,
