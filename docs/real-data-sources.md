@@ -236,6 +236,83 @@ list with the coverage table in §1 before spending a single call.
 
 ---
 
+## 5. More state RERA lists — Haryana + Gujarat (2 Dec 2026) ✅ IN USE
+
+Two more states' RERA registers imported 2 Dec 2026 via
+`scripts/rera-import.ts` (branch `feature/more-rera-states`, merged to
+main). Total `verified_projects` went 51,735 → **52,516**.
+
+### 5a. Haryana — HRERA Gurugram registered-projects list (748 rows)
+
+- **Source:** Haryana Real Estate Regulatory Authority (HRERA), Gurugram
+  bench — the authority's own public "Registered Projects" list.
+- **URL:** https://haryanarera.gov.in/admincontrol/registered_projects/2
+  (no login, no CAPTCHA; full table on one page).
+- **Licence:** public government record — the register is published by
+  the authority for public consultation. No licence text is stated on
+  the page; rows are stored as published, with `source='hrera-grg'` and
+  the list URL in `source_url` for provenance.
+- **Rows:** **748** (serial 1–748, all district Gurugram). 598
+  `Registered`, 150 `Lapsed` (marked "Lapsed Project" on the register).
+  Fields taken: registration certificate number (→ `rera_id`, `DATED`
+  clause parsed to `registration_date`, 733 of 748 have one), project
+  name, builder (→ promoter), location (→ locality), district.
+  `Registration Up-to` (certificate validity) is **not** stored as a
+  completion date — it is not one.
+- **Import:** `npx tsx scripts/rera-import.ts --file
+  data/hrera-gurugram-2026-12-02.csv --source hrera-grg --state HR
+  --source-url https://haryanarera.gov.in/admincontrol/registered_projects/2`
+  — dry-run 748 usable / 0 skipped; inserted 748/748.
+- **Note:** this is the Gurugram bench only. The Panchkula bench (rest
+  of Haryana) is a separate list on the same portal and was not
+  imported — its list URL was not confirmed in this pass.
+
+### 5b. Gujarat — GujRERA Dholera project register, open-data mirror (33 rows)
+
+- **Source:** GujRERA project register for Dholera, republished as open
+  data by dholera-realestate.com (compiled from GujRERA records).
+- **URL:** https://dholera-realestate.com/data/
+  (CSV: `/data/dholera-project-register-2026-08.csv`, compiled 4 Aug 2026)
+- **Licence:** **CC BY 4.0**, attribution: Bhavik Sarkhedi,
+  ORCID 0009-0005-8094-0688. Attribution recorded here; the per-row
+  GujRERA project page is linked in the source file's evidence columns.
+- **Rows:** **33** (all district Ahmedabad, taluka Dhandhuka, Dholera
+  area). Fields taken: RERA registration number (→ `rera_id`),
+  project name, promoter, district, taluka, village (→ locality),
+  GujRERA approval date (→ `registration_date`), declared completion
+  date, declared units. Status set to `Registered` (all rows are on the
+  register; the source file carries no per-row status).
+- **Import:** `npx tsx scripts/rera-import.ts --file
+  data/gujrera-dholera-2026-08.csv --source gujrera-dholera --state GJ
+  --source-url https://dholera-realestate.com/data/` — dry-run 33 usable
+  / 0 skipped; inserted 33/33.
+- **Note:** this is Dholera only (33 of Gujarat's ~17,600 registered
+  projects). GujRERA's own portal is search-only with no bulk download;
+  a full-Gujarat free list does not exist — the IndiaPropertyRegister
+  credit (§1) remains the route for wider Gujarat coverage, if Prince
+  ever approves it.
+
+### States checked 2 Dec 2026 with NO free bulk list (search-only portals)
+
+Karnataka (rera.karnataka.gov.in, ~9,100 projects), Tamil Nadu (TNRERA),
+Telangana, Rajasthan, Madhya Pradesh, Odisha (1,637 registered),
+Chhattisgarh (2,248). data.opencity.in's "Karnataka RERA Projects" CSV
+is Cloudflare-blocked for direct fetch and no verbatim resource URL
+could be obtained. Paid/third-party options excluded: ReraData
+(reradata.com), Trijya (paid exports), rerainspector.com (aggregator,
+search-only). **No data was taken from any of these.**
+
+### Data-quality fix applied with this import
+
+`scripts/rera-import.ts` inserts `status ?? ''`, so rows imported
+without a status column land as empty string. The 33 Gujarat rows and
+the 962 earlier Uttar Pradesh rows (`uprera-gbn`) were updated to
+`status='Registered'` in the DB (they are on the registered-projects
+lists). Haryana rows already carried `Registered`/`Lapsed` from the
+register.
+
+---
+
 ## Files in this build
 
 | File | What it is |
