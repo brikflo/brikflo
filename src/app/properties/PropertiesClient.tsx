@@ -17,7 +17,7 @@ const RENT_BUDGETS = ['All', 'Under ₹10k/mo', '₹10–25k/mo', '₹25–50k/m
 const FACINGS = ['East', 'West', 'North', 'South', 'North-East', 'North-West', 'South-East', 'South-West'];
 const PAGE_SIZE = 12;
 
-export default function PropertiesPage() {
+export default function PropertiesPage({ initialProps }: { initialProps?: ApiProperty[] | null }) {
   const [q, setQ] = useState('');
   const [homeCity, setHomeCity] = useState('');
   useEffect(() => {
@@ -87,7 +87,10 @@ export default function PropertiesPage() {
   const [savedMsg, setSavedMsg] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
-  const [apiProps, setApiProps] = useState<ApiProperty[] | null>(null);
+  // SSR initial data (QA Round 7): the server page fetched the same
+  // ?limit=200 list this effect fetches. It is initial state only —
+  // the effect below still re-fetches for freshness.
+  const [apiProps, setApiProps] = useState<ApiProperty[] | null>(initialProps ?? null);
   const [page, setPage] = useState(1);
   const mounted = useMounted();
   useEffect(() => { setMyProps(store.getMyProperties()); }, [mounted]);
