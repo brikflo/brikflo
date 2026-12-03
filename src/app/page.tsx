@@ -15,7 +15,7 @@ import { Rail, SectionHead } from '@/components/Rail';
 type Segment = 'properties' | 'marketplace' | 'stays';
 
 const HERO_COPY: Record<Segment, { h1: string; sub: string }> = {
-  properties: { h1: 'Find a home that fits your life', sub: 'Verified flats, villas, PGs and plots across India — RERA-checked, owner-verified, zero surprises.' },
+  properties: { h1: 'Find a home that fits your life', sub: 'Verified flats, villas, PGs and plots across India — RERA-checked projects, direct owner contact, zero surprises.' },
   marketplace: { h1: 'Great finds, honest prices', sub: 'Cars, phones, furniture and more from verified sellers near you. Chat, bargain, and buy with confidence.' },
   stays: { h1: 'Stay somewhere worth remembering', sub: 'Hotels, homestays and villas from ₹999 a night — transparent pricing and free cancellation on most stays.' },
 };
@@ -23,7 +23,7 @@ const HERO_COPY: Record<Segment, { h1: string; sub: string }> = {
 const SEG_COLORS: Record<Segment, string> = { properties: '#D92323', marketplace: '#141414', stays: '#9B1C1C' };
 const HERO_IMG = 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=2000&q=80';
 
-const MARQUEE = ['RERA-verified projects', 'KYC-verified owners & sellers', 'Zero-brokerage listings marked clearly', 'Escrow-style stay bookings', 'Inspected PGs & co-living'];
+const MARQUEE = ['RERA-verified projects', 'Zero-brokerage listings marked clearly', 'Direct owner contact — no middlemen', 'Transparent pricing on every listing', 'Free to post your property'];
 
 // Category tiles. Counts are computed live from the fetched catalogue
 // (see catCount below) — never hard-coded.
@@ -35,6 +35,17 @@ const CATEGORIES: { label: string; href: string; seg: Segment; icon: string }[] 
   { label: 'PG & Co-living', href: '/properties?type=PG', seg: 'properties', icon: 'bed' },
   { label: 'Plots & Land', href: '/properties?type=Plot', seg: 'properties', icon: 'map' },
   { label: 'Commercial', href: '/properties?type=Commercial', seg: 'properties', icon: 'briefcase' },
+];
+
+// Intent cards (D1) — route visitors by goal before they search. All
+// hrefs are Brikflo's own routes; the RERA sub-line uses the live count
+// once /api/stats answers (see render below).
+const INTENTS: { label: string; sub: string; href: string; icon: string; color: string }[] = [
+  { label: 'Buy a home', sub: 'Flats, villas & plots', href: '/properties?type=Buy', icon: 'home', color: '#D92323' },
+  { label: 'Rent a home', sub: 'Flats & houses for rent', href: '/properties?type=Rent', icon: 'bed', color: '#141414' },
+  { label: 'PG & Co-living', sub: 'Paying-guest stays', href: '/properties?type=PG', icon: 'building', color: '#9B1C1C' },
+  { label: 'Verified RERA projects', sub: 'RERA-verified across India', href: '/verified-projects', icon: 'shield', color: '#0a0a0a' },
+  { label: 'Post a property', sub: 'List yours — free', href: '/properties/post', icon: 'plus', color: '#D92323' },
 ];
 
 const CITIES_SHOWCASE = [
@@ -69,6 +80,8 @@ function CatIcon({ name }: { name: string }) {
     case 'sofa': return (<svg {...svgProps}><path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3" /><path d="M2 16a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z" /><path d="M4 18v2" /><path d="M20 18v2" /></svg>);
     case 'plug': return (<svg {...svgProps}><path d="M12 22v-5" /><path d="M9 8V2" /><path d="M15 8V2" /><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" /></svg>);
     case 'building': return (<svg {...svgProps}><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" /></svg>);
+    case 'shield': return (<svg {...svgProps}><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>);
+    case 'plus': return (<svg {...svgProps}><path d="M5 12h14" /><path d="M12 5v14" /></svg>);
     case 'villa': return (<svg {...svgProps}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" /><path d="M12 2v3" /></svg>);
     case 'palm': return (<svg {...svgProps}><path d="M13 8c0 2.76-2.46 5-5.5 5S2 10.76 2 8c0-1.5.5-2.5 1-3 1.5 1 3.5 1.5 5.5 1.5" /><path d="M11 8c0-2.76 2.46-5 5.5-5S22 5.24 22 8c0 1.5-.5 2.5-1 3-1.5-1-3.5-1.5-5.5-1.5" /><path d="M12 8v13" /></svg>);
     default: return (<svg {...svgProps}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" /></svg>);
@@ -122,12 +135,13 @@ export default function HomePage() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Properties form state
-  const [mode, setMode] = useState('Buy');
-  const [city, setCity] = useState('Mumbai');
+  // Hero search defaults to UNFILTERED (A5): no city, no budget, no BHK
+  // and no listing type pre-selected, so a first Search shows everything.
+  const [mode, setMode] = useState('All');
+  const [city, setCity] = useState('');
   const [locality, setLocality] = useState('');
-  const [budget, setBudget] = useState('₹50L – ₹1Cr');
-  const [bhk, setBhk] = useState('2');
+  const [budget, setBudget] = useState('Any budget');
+  const [bhk, setBhk] = useState('All');
   // Marketplace form state
   const [mCat, setMCat] = useState('All');
   const [mKeyword, setMKeyword] = useState('');
@@ -151,6 +165,8 @@ export default function HomePage() {
   const [apiStays, setApiStays] = useState<ApiStay[] | null>(null);
   const [apiBlog, setApiBlog] = useState<ApiBlogPost[] | null>(null);
   const [siteSettings, setSiteSettings] = useState<ApiSettings | null>(null);
+  // Live DB counts for the stats band (/api/stats) — null until answered.
+  const [liveStats, setLiveStats] = useState<{ verifiedProjects: number; localities: number } | null>(null);
   // Effective featured ids (public endpoint) — see below.
   const [featured, setFeatured] = useState<{ ids: string[]; limit: number }>({ ids: [], limit: 5 });
   // Remote app config (Admin → App Settings): banners, section order and
@@ -161,8 +177,9 @@ export default function HomePage() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [props, prods, stays, blog, settings, feat, appCfg] = await Promise.allSettled([
+      const [props, prods, stays, blog, settings, feat, appCfg, statsRes] = await Promise.allSettled([
         getProperties(), getProducts(), getStays(), getBlogPosts(), getSettings(), fetchFeatured(), fetchAppConfig(),
+        fetch('/api/stats').then((r) => r.json()),
       ]);
       if (cancelled) return;
       if (props.status === 'fulfilled') setApiProps(props.value);
@@ -171,6 +188,7 @@ export default function HomePage() {
       if (blog.status === 'fulfilled') setApiBlog(blog.value);
       if (settings.status === 'fulfilled') setSiteSettings(settings.value);
       if (feat.status === 'fulfilled') setFeatured(feat.value);
+      if (statsRes.status === 'fulfilled') setLiveStats({ verifiedProjects: Number(statsRes.value?.verifiedProjects ?? 0), localities: Number(statsRes.value?.localities ?? 0) });
       if (appCfg.status === 'fulfilled') {
         setAppConfig(appCfg.value);
         applyAccent(appCfg.value.theme.accent);
@@ -197,7 +215,28 @@ export default function HomePage() {
   // from public UI, so homepage counts cover properties only. Re-enable by
   // restoring the + visibleProds / + visibleStays terms below.
   const totalListings = visibleProps.length;
-  const distinctCities = new Set([...visibleProps].map((x) => x.city)).size;
+  // Compact Indian price: ₹45L, ₹1.2Cr, ₹32k — for the city price pills.
+  const inrShort = (n: number): string => {
+    const trim = (v: number) => (Math.round(v * 10) / 10).toString();
+    if (n >= 10000000) return `₹${trim(n / 10000000)} Cr`;
+    if (n >= 100000) return `₹${trim(n / 100000)} L`;
+    if (n >= 1000) return `₹${trim(n / 1000)}k`;
+    return `₹${n.toLocaleString('en-IN')}`;
+  };
+  // Price pill for a showcase city, computed live from the fetched
+  // catalogue: Buy range when the city has homes for sale, else the
+  // lowest monthly rent. Never mixes sale prices with monthly rent.
+  const cityPriceRange = (city: string): string | null => {
+    const buys = visibleProps.filter((p) => p.city === city && p.listingType === 'Buy');
+    if (buys.length > 0) {
+      const mn = Math.min(...buys.map((p) => p.price));
+      const mx = Math.max(...buys.map((p) => p.price));
+      return mn === mx ? `Buy ${inrShort(mn)}` : `Buy ${inrShort(mn)} – ${inrShort(mx)}`;
+    }
+    const rents = visibleProps.filter((p) => p.city === city && (p.listingType === 'Rent' || p.listingType === 'PG'));
+    if (rents.length > 0) return `Rent from ${inrShort(Math.min(...rents.map((p) => p.price)))}/mo`;
+    return null;
+  };
   const catCount = (label: string): number => {
     switch (label) {
       case 'Flats & Apartments': return visibleProps.filter((p) => p.listingType === 'Buy').length;
@@ -241,8 +280,10 @@ export default function HomePage() {
   const sectionOrder = (id: HomeSectionId) => 1 + appConfig.home.sectionOrder.indexOf(id);
   const accent = appConfig.theme.accent;
   // Properties hero line carries the live homes count (no invented scale).
-  const heroSub = segment === 'properties'
-    ? `${visibleProps.length} homes, PGs and plots across India — RERA-checked, owner-verified, zero surprises.`
+  // Before the API answers there is no count yet — the generic copy (no
+  // number) renders instead, so SSR never claims "0 homes".
+  const heroSub = segment === 'properties' && apiProps !== null
+    ? `${visibleProps.length} homes, PGs and plots across India — RERA-checked projects, direct owner contact, zero surprises.`
     : copy.sub;
   // "Search everything" target for the current hero segment: the new
   // cross-section /search page (segment forms still route to list pages).
@@ -257,11 +298,13 @@ export default function HomePage() {
       // which drops the lower bound and matches sub-₹50L homes.
       const budgetMap: Record<string, string> = { 'Under ₹50L': 'Under 50L', '₹50L – ₹1Cr': '50L–1 Cr', '₹1Cr – ₹2Cr': '1–2 Cr', 'Above ₹2Cr': 'Above 2 Cr' };
       const params = new URLSearchParams();
-      params.set('type', mode);
+      // Only send what the visitor picked — an unfiltered search sends
+      // no type/city/budget/bhk at all (A5).
+      if (mode !== 'All') params.set('type', mode);
       if (city) params.set('city', city);
       if (locality) params.set('q', locality);
       if (budget !== 'Any budget') params.set('budget', budgetMap[budget] || '');
-      params.set('bhk', bhk);
+      if (bhk !== 'All') params.set('bhk', bhk);
       router.push(`/properties?${params.toString()}`);
     } else if (segment === 'marketplace') {
       const params = new URLSearchParams();
@@ -344,14 +387,14 @@ export default function HomePage() {
             {segment === 'properties' && (
               <form onSubmit={(e) => { e.preventDefault(); goSearch(); }}>
                 <div className="flex flex-wrap gap-2">
-                  {['Buy', 'Rent', 'PG', 'Commercial'].map((m) => (
+                  {(['All', 'Buy', 'Rent', 'PG', 'Commercial'] as const).map((m) => (
                     <button type="button" key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
-                      className={`rounded-full px-4 py-2 text-[13px] font-bold ${mode === m ? 'bg-coral text-white' : 'bg-surface2 text-dim hover:bg-line'}`}>{m}</button>
+                      className={`rounded-full px-4 py-2 text-[13px] font-bold ${mode === m ? 'bg-coral text-white' : 'bg-surface2 text-dim hover:bg-line'}`}>{m === 'All' ? 'All types' : m}</button>
                   ))}
                 </div>
                 <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
                   <div><label className={fieldLabel} htmlFor="hero-city">City</label>
-                    <select id="hero-city" value={city} onChange={(e) => setCity(e.target.value)} className={fieldInput}>{CITIES.map((c) => <option key={c}>{c}</option>)}</select></div>
+                    <select id="hero-city" value={city} onChange={(e) => setCity(e.target.value)} className={fieldInput}><option value="">All cities</option>{CITIES.map((c) => <option key={c}>{c}</option>)}</select></div>
                   <div><label className={fieldLabel} htmlFor="hero-locality">Locality</label>
                     <input id="hero-locality" value={locality} onChange={(e) => setLocality(e.target.value)} placeholder="e.g. Powai, Whitefield, Kothrud" className={fieldInput} /></div>
                   <div><label className={fieldLabel} htmlFor="hero-budget">Budget</label>
@@ -364,9 +407,9 @@ export default function HomePage() {
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-dim">BHK</span>
-                  {['1', '2', '3', '4', '5+'].map((b) => (
+                  {(['All', '1', '2', '3', '4', '5+'] as const).map((b) => (
                     <button type="button" key={b} onClick={() => setBhk(b)} aria-pressed={bhk === b}
-                      className={`rounded-full px-3.5 py-2 text-[13px] font-bold ${bhk === b ? 'bg-navy text-white' : 'bg-white text-dim hover:bg-surface2'}`}>{b} BHK</button>
+                      className={`rounded-full px-3.5 py-2 text-[13px] font-bold ${bhk === b ? 'bg-navy text-white' : 'bg-white text-dim hover:bg-surface2'}`}>{b === 'All' ? 'Any BHK' : `${b} BHK`}</button>
                   ))}
                 </div>
               </form>
@@ -421,7 +464,7 @@ export default function HomePage() {
             <Link href="/properties?city=North Goa" className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">North Goa</Link>
             <span className="ml-1 flex items-center gap-1.5 text-[12.5px] text-white/70">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" /><path d="m9 12 2 2 4-4" /></svg>
-              {totalListings} live listings
+              {apiProps === null ? 'Live listings across India' : `${totalListings} live listings`}
             </span>
             <Link href={`/search?q=${encodeURIComponent(heroGlobalQ)}`} className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">Search everything →</Link>
           </div>
@@ -439,6 +482,22 @@ export default function HomePage() {
           ))}
         </div>
       </div>
+
+      {/* Intent cards — pick a goal first, then search (D1). */}
+      <section className="mx-auto w-full max-w-7xl px-4 pt-8 sm:pt-12">
+        <SectionHead kicker="Start here" title="What are you looking for?" sub="Pick a goal — we'll take you straight to the right place." />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {INTENTS.map((c, i) => (
+            <Link key={c.label} href={c.href} className="bf-card bf-lift bf-fade-up block rounded-2xl p-4" style={{ animationDelay: `${i * 50}ms` }}>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: `${c.color}1A`, color: c.color }}>
+                <CatIcon name={c.icon} />
+              </span>
+              <p className="mt-3 text-[14.5px] font-bold text-text">{c.label}</p>
+              <p className="text-xs text-faint">{c.label === 'Verified RERA projects' && liveStats ? `${liveStats.verifiedProjects.toLocaleString('en-IN')} verified projects` : c.sub}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
 
       {/* Home banner — remote config (Admin → App Settings → Home banner).
           Shows only when enabled; CTA only when both label and link are set. */}
@@ -523,7 +582,7 @@ export default function HomePage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
               { n: '1', t: 'Search & shortlist', d: 'Search across homes, then shortlist what fits your life and budget.', icon: 'search' },
-              { n: '2', t: 'Verify & connect', d: 'RERA-checked projects and KYC-verified owners — chat directly, no middlemen.', icon: 'shield' },
+              { n: '2', t: 'Verify & connect', d: 'RERA-checked projects and direct owner contact — chat directly, no middlemen.', icon: 'shield' },
               { n: '3', t: 'Book & pay safely', d: 'Transparent pricing and secure payments, every time.', icon: 'card' },
               { n: '4', t: 'Move in & relax', d: 'Keys, handover and support — all in one place, long after you move in.', icon: 'key' },
             ].map((s) => (
@@ -554,7 +613,9 @@ export default function HomePage() {
         <SectionHead kicker="Explore" title="Trending cities" sub="Where India is moving, buying and holidaying right now." />
         <MobileFold label="Trending cities">
         <Rail label="Trending cities">
-          {CITIES_SHOWCASE.map((c) => (
+          {CITIES_SHOWCASE.map((c) => {
+            const range = cityPriceRange(c.name);
+            return (
             <Link key={c.name} href={c.href} className="bf-tilt group relative block h-44 w-[210px] shrink-0 snap-start overflow-hidden rounded-2xl sm:h-52 sm:w-[240px]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={c.img} alt={c.name} width={800} height={600} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
@@ -563,9 +624,11 @@ export default function HomePage() {
                 <span className="block font-display text-lg font-extrabold">{c.name}</span>
                 <span className="block text-xs text-white/75">{c.state}</span>
                 <span className="mt-0.5 block text-xs font-semibold">{cityListings(c.name).toLocaleString('en-IN')} listings</span>
+                {range && <span className="mt-1.5 inline-block rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white">{range}</span>}
               </span>
             </Link>
-          ))}
+            );
+          })}
         </Rail>
         </MobileFold>
       </section>
@@ -576,20 +639,22 @@ export default function HomePage() {
       <section className="relative mt-8 overflow-hidden bg-navy py-8 sm:mt-14 sm:py-12" style={{ order: sectionOrder('stats') }}>
         <span className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-coral/20 blur-3xl" />
         <span className="pointer-events-none absolute -bottom-24 -left-10 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
-        <div className="relative mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 text-center lg:grid-cols-3">
+        <div className="relative mx-auto grid max-w-7xl grid-cols-3 gap-4 px-4 text-center sm:gap-6">
           {[
-            { v: totalListings, d: 0, s: '', l: 'Live listings' },
-            { v: distinctCities, d: 0, s: '', l: 'Cities covered' },
-            { v: visibleProps.length, d: 0, s: '', l: 'Homes & plots' },
-            /* Hidden for now per Prince 3 Dec 2026 — "Stays listed" stat removed while Stays is hidden. */
+            // Live DB counts only (D5): approved listings, verified RERA
+            // projects and the pincode directory. A stat shows '…' until
+            // its source answers — never a 0.
+            { v: apiProps === null ? null : totalListings, l: 'Live listings' },
+            { v: liveStats?.verifiedProjects ?? null, l: 'Verified RERA projects' },
+            { v: liveStats?.localities ?? null, l: 'Localities covered' },
           ].map((st) => (
             <div key={st.l}>
-              <p className="font-display text-3xl font-extrabold text-white sm:text-4xl"><CountUp value={st.v} suffix={st.s} decimals={st.d} /></p>
+              <p className="font-display text-2xl font-extrabold text-white sm:text-4xl">{st.v === null ? '…' : <CountUp value={st.v} suffix="" />}</p>
               <p className="mt-1 text-[13px] text-white/65">{st.l}</p>
             </div>
           ))}
         </div>
-        <p className="relative mx-auto mt-6 max-w-7xl px-4 text-center text-[12px] text-white/45">Live catalogue counts — they grow as new listings are approved.</p>
+        <p className="relative mx-auto mt-6 max-w-7xl px-4 text-center text-[12px] text-white/45">Live counts from Brikflo&apos;s own database — approved listings, verified RERA projects and the pincode directory.</p>
       </section>
       )}
 

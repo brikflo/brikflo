@@ -145,6 +145,7 @@ export interface ApiSettings {
   platformFeePercent: number; featuredListingIds: string[];
   featuredLimit: number;
   maintenanceBanner: string | null; updatedAt: string;
+  rentomojoAffiliateTemplate: string | null;
 }
 
 export type AdType = 'hotel' | 'product' | 'banner';
