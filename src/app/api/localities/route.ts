@@ -8,11 +8,15 @@
 //    search work pan-India even with 0 listings.
 // Optional ?q= filters by substring on locality (or a pincode prefix when
 // q is digits), ?city= narrows to one city, ?pincode= exact 6-digit match.
+// ?exact=1 switches q to an exact case-insensitive locality match (no
+// substring, no pincode prefix) — used by the locality page's existence
+// check, where a substring match + the 50-row cap could drop the exact row
+// (a real locality whose name is a substring of many others in the city).
 // Returns [{ locality, city, count, pincode, state, source }] where source
 // is 'listing' | 'directory'. Directory rows that duplicate a listing
 // locality are excluded (the listing row wins).
 import { getSql, isDbConfigured } from '@/lib/db';
-import { fail, likePattern, ok, serverError } from '@/lib/http';
+import { escapeLike, fail, likePattern, ok, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,11 +27,15 @@ export async function GET(req: Request) {
     const q = (sp.get('q') || '').trim() || null;
     const city = sp.get('city') || null;
     const pin = sp.get('pincode') || null;
+    const exact = sp.get('exact') === '1';
     if (pin !== null && !/^\d{6}$/.test(pin)) return fail('pincode must be 6 digits', 400);
-    const like = q ? likePattern(q) : null;
+    // Exact mode: escape wildcards but add no % wrapping, so ILIKE is an
+    // exact case-insensitive match. Default mode keeps substring matching.
+    const like = q ? (exact ? escapeLike(q) : likePattern(q)) : null;
     // A numeric query also matches pincode prefixes (e.g. "5600" finds
-    // every locality whose PIN starts 5600).
-    const pinPrefix = q && /^\d+$/.test(q) ? `${q}%` : null;
+    // every locality whose PIN starts 5600) — substring mode only; exact
+    // mode never matches on pincode.
+    const pinPrefix = q && !exact && /^\d+$/.test(q) ? `${q}%` : null;
     const sql = getSql();
     const rows = await sql`
       SELECT locality, city, count, pincode, state, source FROM (

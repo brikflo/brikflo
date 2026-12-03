@@ -1,23 +1,36 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
+import { notFound } from 'next/navigation';
 import LocalityClient from './LocalityClient';
 import { JsonLd, breadcrumbJsonLd, pageMetadata } from '@/lib/seo';
 
+interface LocalityMetaRow {
+  locality: string;
+  city: string;
+  count: number;
+  pincode: string | null;
+  state: string | null;
+}
+
 // Server-side metadata from the live APIs: listing count for this exact
 // locality+city (never guessed), PIN/state from the pincode directory.
-async function fetchLocalityMeta(city: string, locality: string) {
+// Returns null when the API could not be reached (render the page
+// normally — never 404 on an outage); { row: null } means the API
+// positively answered and this locality has no listings AND no directory
+// row in this city, i.e. it is unknown and must 404.
+async function fetchLocalityMeta(city: string, locality: string): Promise<{ row: LocalityMetaRow | null } | null> {
   try {
     const h = headers();
     const host = h.get('host') || 'localhost:3200';
     const proto = h.get('x-forwarded-proto') || 'http';
     const res = await fetch(
-      `${proto}://${host}/api/localities?q=${encodeURIComponent(locality)}&city=${encodeURIComponent(city)}`,
+      `${proto}://${host}/api/localities?q=${encodeURIComponent(locality)}&city=${encodeURIComponent(city)}&exact=1`,
       { cache: 'no-store' },
     );
     if (!res.ok) return null;
-    const d = (await res.json()) as { items?: { locality: string; city: string; count: number; pincode: string | null; state: string | null }[] };
+    const d = (await res.json()) as { items?: LocalityMetaRow[] };
     const row = (d.items ?? []).find((r) => r.locality.toLowerCase() === locality.toLowerCase());
-    return row ?? null;
+    return { row: row ?? null };
   } catch {
     return null;
   }
@@ -26,7 +39,14 @@ async function fetchLocalityMeta(city: string, locality: string) {
 export async function generateMetadata({ params }: { params: { city: string; locality: string } }): Promise<Metadata> {
   const city = decodeURIComponent(params.city);
   const locality = decodeURIComponent(params.locality);
-  const row = await fetchLocalityMeta(city, locality);
+  const meta = await fetchLocalityMeta(city, locality);
+  // Real 404 (same pattern as the property/city-hub pages): notFound() in
+  // generateMetadata runs server-side before streaming, so the status is a
+  // real 404 — no loading.tsx wraps this route any more (only
+  // search/loading.tsx remains, a different route). Only 404 when the API
+  // positively returns no row; a failed fetch (null) still renders.
+  if (meta && meta.row === null) notFound();
+  const row = meta?.row ?? null;
   const count = row?.count ?? 0;
   const state = row?.state ? `, ${row.state}` : '';
   const desc =
@@ -41,9 +61,11 @@ export async function generateMetadata({ params }: { params: { city: string; loc
   });
 }
 
-export default function LocalityPage({ params }: { params: { city: string; locality: string } }) {
+export default async function LocalityPage({ params }: { params: { city: string; locality: string } }) {
   const city = decodeURIComponent(params.city);
   const locality = decodeURIComponent(params.locality);
+  const meta = await fetchLocalityMeta(city, locality);
+  if (meta && meta.row === null) notFound();
   return (
     <>
       <JsonLd data={breadcrumbJsonLd([
