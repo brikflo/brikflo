@@ -12,7 +12,9 @@ import { useSaved } from '@/lib/saved';
 const TABS = [
   { href: '/', label: 'Home' },
   { href: '/wishlist', label: 'Saved' },
-  { href: '/marketplace/post', label: 'Post FREE' },
+  /* Hidden for now per Prince 3 Dec 2026 — was /marketplace/post; points at
+     property posting while Marketplace is hidden. */
+  { href: '/properties/post', label: 'Post FREE' },
   { href: '/dashboard/user', label: 'Account' },
 ] as const;
 
@@ -44,7 +46,7 @@ export default function MobileBar() {
   const activeIndex =
     pathname === '/' ? 0
     : pathname === '/wishlist' ? 1
-    : pathname === '/marketplace/post' ? 2
+    : pathname === '/properties/post' ? 2
     : pathname?.startsWith('/dashboard') || pathname === '/auth' ? 3
     : -1;
   return (

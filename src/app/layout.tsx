@@ -22,16 +22,18 @@ const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['500', '600', '
 export const viewport: Viewport = { themeColor: '#D92323', width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 
 export const metadata: Metadata = {
-  title: 'Brikflo — Properties, Marketplace & Stays in India',
-  description: 'Buy, sell, rent and travel across India. Properties, marketplace and stays — all in one super-app.',
-  keywords: ['properties India', 'buy home India', 'marketplace India', 'hotels India', 'stays Goa'],
+  /* Hidden for now per Prince 3 Dec 2026 — title/description no longer
+     mention Marketplace and Stays while they are hidden from public UI. */
+  title: 'Brikflo — Properties in India',
+  description: 'Buy, sell and rent homes across India. Verified properties — all in one app.',
+  keywords: ['properties India', 'buy home India', 'rent home India', 'flats India'],
   metadataBase: new URL('https://brikflo-eight.vercel.app'),
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'Brikflo', statusBarStyle: 'black-translucent' },
   icons: { icon: '/favicon.svg', apple: '/icons/apple-touch-icon.png' },
   openGraph: {
-    title: 'Brikflo — Properties, Marketplace & Stays',
-    description: 'India’s super-app for properties, marketplace and stays.',
+    title: 'Brikflo — Properties in India',
+    description: 'India’s app for verified properties.',
     type: 'website',
     url: 'https://brikflo-eight.vercel.app',
     images: [{ url: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=1200&q=80', width: 1200, height: 630, alt: 'Mumbai skyline at dusk — Brikflo' }],

@@ -83,7 +83,7 @@ export default function InstallPrompt() {
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold text-ink">Install the Brikflo app</p>
-        <p className="text-xs leading-snug text-dim">Properties, marketplace &amp; stays — right on your home screen.</p>
+        <p className="text-xs leading-snug text-dim">Properties — right on your home screen.</p>
       </div>
       <button
         type="button"
