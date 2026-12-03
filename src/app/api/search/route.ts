@@ -53,6 +53,12 @@ export async function GET(req: Request) {
         products: products.length,
         stays: staysList.length,
         posts: postsList.length,
+        // The client reads counts.total to decide between the results
+        // list and the "No results" state — without it, EVERY query
+        // rendered "No results" even when items were returned (QA R6
+        // probe: /search?q=Goa showed "No results" with 2 props/1 stay/
+        // 1 post in the payload). This field was never sent.
+        total: properties.length + products.length + staysList.length + postsList.length,
       },
     });
   } catch (err) {
