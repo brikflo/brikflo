@@ -20,9 +20,12 @@ function readMinutes(body: string[]): number {
   return Math.max(1, Math.ceil(words / 200));
 }
 
-export default function BlogPage() {
+export default function BlogPage({ initialPosts }: { initialPosts?: ApiBlogPost[] | null }) {
   const [hidden, setHidden] = useState<string[]>([]);
-  const [apiPosts, setApiPosts] = useState<ApiBlogPost[] | null>(null);
+  // SSR initial data (QA Round 7): the server page fetched the article
+  // list. It is initial state only — the effect below still re-fetches
+  // for freshness.
+  const [apiPosts, setApiPosts] = useState<ApiBlogPost[] | null>(initialPosts ?? null);
   const [q, setQ] = useState('');
   useEffect(() => { setHidden(store.getHidden('blog')); }, []);
   useEffect(() => {
