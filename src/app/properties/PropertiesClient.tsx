@@ -471,7 +471,7 @@ export default function PropertiesPage({ initialProps }: { initialProps?: ApiPro
                     <h3 className="mt-1 font-semibold text-text">{p.title}</h3>
                     <p className="text-sm text-dim">{p.locality}, {p.city} · {p.type}</p>
                     <p className="mt-2 text-sm text-dim">{p.bhk ? `${p.bhk} BHK · ` : ''}{p.baths ? `${p.baths} Bath · ` : ''}{p.area.toLocaleString('en-IN')} sqft · {p.furnishing} · {p.postedBy}{p.rera ? ' · RERA' : ''}</p>
-                    <p className="mt-1 text-xs text-faint">{p.rating != null ? `★ ${p.rating} · ` : ''}{p.views.toLocaleString('en-IN')} views</p>
+                    <p className="mt-1 text-xs text-faint">{p.rating != null && p.rating > 0 ? `★ ${p.rating} · ` : ''}{p.views.toLocaleString('en-IN')} views</p>
                   </div>
                 </a>
               ))}

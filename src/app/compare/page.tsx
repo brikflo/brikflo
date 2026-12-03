@@ -21,35 +21,43 @@ export default function ComparePage() {
     () => (apiProps ? mergeLocalApproved(markMine(apiProps), myProps) : [...myProps, ...PROPERTIES]),
     [apiProps, myProps],
   );
-  const savedProps = pool.filter((p) => saved.includes(p.id));
-  const comparePool = savedProps.length >= 2 ? savedProps : pool;
+  const savedProps = useMemo(() => pool.filter((p) => saved.includes(p.id)), [pool, saved]);
+  const comparePool = useMemo(() => (savedProps.length >= 2 ? savedProps : pool), [savedProps, pool]);
   const [aId, setAId] = useState(comparePool[0]?.id ?? '');
   const [bId, setBId] = useState(comparePool[1]?.id ?? '');
   const [cId, setCId] = useState(comparePool[2]?.id ?? '');
-  // Keep the picks valid as the pool loads/changes; never compare a
-  // property with itself.
+  // Keep the three picks distinct and valid in ONE atomic pass. The old
+  // code had three separate effects, each reading stale closures: on
+  // first load all three picked pool[0], so the picks converged through
+  // duplicate ids — and React's duplicate-key reconciliation then left a
+  // stale extra column in the table (3 saved properties rendered as 4
+  // columns, first duplicated). This effect never assigns a duplicate.
   useEffect(() => {
-    if (!comparePool.find((p) => p.id === aId)) setAId(comparePool[0]?.id ?? '');
-  }, [comparePool, aId]);
-  useEffect(() => {
-    if (!comparePool.find((p) => p.id === bId) || aId === bId) {
-      const other = comparePool.find((p) => p.id !== aId);
-      if (other) setBId(other.id);
+    const ids = [aId, bId, cId];
+    const next: string[] = [];
+    for (const id of ids) {
+      if (id && comparePool.some((p) => p.id === id) && !next.includes(id)) next.push(id);
     }
-  }, [aId, bId, comparePool]);
-  useEffect(() => {
-    if (!comparePool.find((p) => p.id === cId) || cId === aId || cId === bId) {
-      const other = comparePool.find((p) => p.id !== aId && p.id !== bId);
-      if (other) setCId(other.id);
+    for (const p of comparePool) {
+      if (next.length >= 3) break;
+      if (!next.includes(p.id)) next.push(p.id);
     }
+    if (next[0] !== undefined && next[0] !== aId) setAId(next[0]);
+    if (next[1] !== undefined && next[1] !== bId) setBId(next[1]);
+    if (next[2] !== undefined && next[2] !== cId) setCId(next[2]);
   }, [aId, bId, cId, comparePool]);
   const a = pool.find((p) => p.id === aId) || comparePool[0];
   const b = pool.find((p) => p.id === bId) || comparePool[1];
   const c = pool.find((p) => p.id === cId) || comparePool[2];
-  const cols = [a, b, c].filter((p): p is NonNullable<typeof p> => Boolean(p));
+  // Dedupe by id as well: whatever transient state the picks pass
+  // through, the table must never render the same property twice —
+  // duplicate React keys are what left the stale 4th column behind.
+  const cols = [a, b, c].filter((p, i, arr): p is NonNullable<typeof p> => Boolean(p) && arr.findIndex((x) => x?.id === p?.id) === i);
   const emiFor = (p: (typeof PROPERTIES)[number]) =>
     p.listingType === 'Rent' || p.listingType === 'PG' ? `${p.priceLabel} (no EMI)` : `${inr(emi(Math.round(p.price * 0.8), 8.5, 20))}/mo`;
-  const ratingOf = (p: (typeof PROPERTIES)[number]) => (p.rating != null ? `★ ${p.rating}` : 'Not rated yet');
+  // A 0 rating means unrated (the API returns 0 until a review exists),
+  // never "★ 0".
+  const ratingOf = (p: (typeof PROPERTIES)[number]) => (p.rating != null && p.rating > 0 ? `★ ${p.rating}` : 'Not rated yet');
   if (cols.length < 2) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-8">
@@ -58,10 +66,14 @@ export default function ComparePage() {
       </div>
     );
   }
+  // BHK / Bath is meaningless for plots: hide the row when every column
+  // is a plot, and show "—" for a plot column in a mixed table.
+  const showBhk = cols.some((p) => p.listingType !== 'Plot');
+  const bhkRow: [string, (p: (typeof PROPERTIES)[number]) => string] = ['BHK / Bath', (p) => (p.listingType === 'Plot' ? '—' : `${p.bhk} / ${p.baths}`)];
   const rows: [string, (p: (typeof PROPERTIES)[number]) => string][] = [
     ['Price', (p) => p.priceLabel],
     ['Listing type', (p) => p.listingType],
-    ['BHK / Bath', (p) => `${p.bhk} / ${p.baths}`],
+    ...(showBhk ? [bhkRow] : []),
     ['Area', (p) => `${p.area.toLocaleString('en-IN')} sqft`],
     ['Furnishing', (p) => p.furnishing],
     ['Posted by', (p) => p.postedBy],

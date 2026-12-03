@@ -157,7 +157,7 @@ export default function ProductDetail({ params, initialItem }: { params: { id: s
           <p className="mt-4 leading-relaxed text-dim">{m.desc}</p>
           <div className="bf-card bf-lift mt-5 rounded-2xl p-5">
             <p className="font-semibold">Seller: {m.seller} {m.verified ? <span className="text-green-700">✓ Verified</span> : <span className="text-amber-600">Unverified</span>}</p>
-            <p className="text-sm text-faint">{m.rating != null ? `★ ${m.rating}` : 'No ratings yet'} · Usually responds within 1 hour</p>
+            <p className="text-sm text-faint">{m.rating != null && m.rating > 0 ? `★ ${m.rating}` : 'No ratings yet'} · Usually responds within 1 hour</p>
             <div className="mt-4 flex gap-2">
               <Link href={`/chat?seller=${encodeURIComponent(m.seller)}`} className="flex-1 rounded-xl bg-coral py-2.5 text-center font-semibold text-white hover:bg-coral-dark">Chat with seller</Link>
               <button
