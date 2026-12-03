@@ -22,7 +22,7 @@ export default function AuthPage() {
     setAuth(a);
   };
   const signOut = () => { store.clearAuth(); setAuth(null); setOtpSent(false); setOtp(''); };
-  const dashboardFor = (r: string) => r === 'Admin' ? 'admin' : r === 'Seller / Owner' || r === 'Agent / Broker' ? 'seller' : r === 'Hotel Host' ? 'host' : r === 'Builder' ? 'builder' : 'user';
+  const dashboardFor = (r: string) => r === 'Admin' ? 'admin' : r === 'Seller / Owner' ? 'seller' : r === 'Agent / Broker' || r === 'Builder' ? 'builder' : r === 'Hotel Host' ? 'host' : 'user';
 
   if (auth) {
     return (

@@ -75,7 +75,9 @@ export default function Header() {
       setUnread(NOTIFICATIONS.filter((n) => n.unread && !read.includes(n.id)).length);
     });
   }, [pathname]);
-  const dash = auth ? (auth.role === 'Admin' ? 'admin' : auth.role === 'Seller / Owner' || auth.role === 'Agent / Broker' ? 'seller' : auth.role === 'Hotel Host' ? 'host' : auth.role === 'Builder' ? 'builder' : 'user') : 'user';
+  // An Agent / Broker manages property listings, which live in the builder
+  // dashboard — the seller dashboard only shows marketplace ads/offers.
+  const dash = auth ? (auth.role === 'Admin' ? 'admin' : auth.role === 'Seller / Owner' ? 'seller' : auth.role === 'Agent / Broker' || auth.role === 'Builder' ? 'builder' : auth.role === 'Hotel Host' ? 'host' : 'user') : 'user';
   /* Hidden for now per Prince 3 Dec 2026 — marketplace/stays branches removed; re-enable with the SEGMENTS entries above. */
   const activeSeg = pathname?.startsWith('/properties') ? 'properties' : null;
 
