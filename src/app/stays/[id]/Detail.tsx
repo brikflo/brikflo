@@ -8,13 +8,6 @@ import { getStay, getReviews, type ApiStay } from '@/lib/api';
 import { PRICE_NOTE, PARTNER_LABELS, buildDirectSource, computePriceSummary, partnerSearchUrl, type PriceSource, type PriceSourceLabel } from '@/lib/priceSources';
 import ReviewsSection from '@/components/Reviews';
 
-// The two sample reviews shown for every stay (also passed to
-// ReviewsSection below) — the header count/average is computed from these
-// plus reviews visitors actually left, never from the seed review total.
-const STAY_SEED_REVIEWS = [
-  { n: 'Priya S.', t: 'Beautiful property, spotless rooms and the staff went out of their way. Will come back.', r: 5 },
-  { n: 'Rahul M.', t: 'Great location and honest pricing. Breakfast was excellent.', r: 4 },
-];
 import Gallery from '@/components/Gallery';
 import ReportButton from '@/components/ReportButton';
 import { SpecIcon } from '@/components/SpecIcon';
@@ -26,9 +19,9 @@ export default function StayDetail({ params, initialItem }: { params: { id: stri
   const [apiItem, setApiItem] = useState<ApiStay | null>(null);
   const [apiChecked, setApiChecked] = useState(false);
   const [storeLoaded, setStoreLoaded] = useState(false);
-  // Real reviews listed for this stay: the sample reviews shown below plus
-  // reviews visitors actually left (API, local fallback when offline).
-  // null = not loaded yet. The seed review total (e.g. 842) is never shown.
+  // Real reviews listed for this stay: reviews visitors actually left
+  // (API, local fallback when offline). null = not loaded yet. No seed
+  // reviews and no seed totals are ever shown.
   const [reviewCount, setReviewCount] = useState<number | null>(null);
   const [reviewAvg, setReviewAvg] = useState<string | null>(null);
   // API is the source of truth; seed data + local store are the offline fallback.
@@ -39,10 +32,13 @@ export default function StayDetail({ params, initialItem }: { params: { id: stri
     getStay(params.id)
       .then((item) => { if (!cancelled) { setApiItem({ ...item, mine: item.source === 'user' }); setApiChecked(true); } })
       .catch(() => { if (!cancelled) setApiChecked(true); });
+    // Real reviews only: the two sample reviews that used to be merged in
+    // here (and shown on EVERY stay) were invented copy, not guest
+    // feedback — removed (QA Round 1 P1-3). The reviews table is the only
+    // source of real reviews.
     const apply = (apiReviews: { rating: number }[]) => {
-      const all = [...STAY_SEED_REVIEWS.map((s) => ({ rating: s.r })), ...apiReviews];
-      setReviewCount(all.length);
-      setReviewAvg((all.reduce((a, r) => a + r.rating, 0) / all.length).toFixed(1));
+      setReviewCount(apiReviews.length);
+      setReviewAvg(apiReviews.length > 0 ? (apiReviews.reduce((a, r) => a + r.rating, 0) / apiReviews.length).toFixed(1) : null);
     };
     getReviews(params.id).then((items) => { if (!cancelled) apply(items); }).catch(() => { if (!cancelled) apply(store.getReviews(params.id)); });
     return () => { cancelled = true; };
@@ -226,8 +222,8 @@ export default function StayDetail({ params, initialItem }: { params: { id: stri
         <ReviewsSection
           itemId={s.id}
           itemType="stay"
-          seed={STAY_SEED_REVIEWS}
-          seedCount={s.reviews}
+          seed={[]}
+          seedCount={0}
         />
       </div>
       <h2 className="mt-8 text-xl font-bold">House rules</h2>

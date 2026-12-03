@@ -9,7 +9,7 @@
 // POST /api/properties — create a user listing (status 'pending', source 'user').
 //   `type` is allow-listed; priceLabel is always computed server-side with the
 //   shared rule (see computePriceLabel) — any client priceLabel is ignored.
-import { getSql, isDbConfigured, logAudit, mapProperty, newId } from '@/lib/db';
+import { attachRealRatings, getSql, isDbConfigured, logAudit, mapProperty, newId } from '@/lib/db';
 import { computePriceLabel, fail, firstError, likePattern, ok, optBool, optInt, optStr, paged, parseBody, parsePage, reqInt, reqNum, reqStr, resolveStatusParam, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
@@ -136,7 +136,9 @@ export async function GET(req: Request) {
       LIMIT $17 OFFSET $18`,
       [like, city, type, minPrice, maxPrice, minArea, maxArea, minBaths, amenList, possession, postedSinceCutoff, facing, floor, verifiedOnly, gate.includeAll, gate.statusFilter ?? 'approved', limit, offset],
     );
-    return ok(paged((rows as Record<string, unknown>[]).map(mapProperty), Number((totalRows as { total?: number }).total ?? 0), limit, offset));
+    // Ratings come from real reviews only — never the stored seed totals.
+    const items = await attachRealRatings((rows as Record<string, unknown>[]).map(mapProperty), 'property');
+    return ok(paged(items, Number((totalRows as { total?: number }).total ?? 0), limit, offset));
   } catch (err) {
     return serverError(err);
   }

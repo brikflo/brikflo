@@ -2,7 +2,7 @@
 //   ?status=all (or a single status) is admin-only; unknown ?status= and
 //   non-numeric ?max= are 400s. LIKE wildcards in q are escaped.
 // POST /api/marketplace — create a user product (status 'pending', source 'user').
-import { getSql, isDbConfigured, logAudit, mapProduct, newId } from '@/lib/db';
+import { attachRealRatings, getSql, isDbConfigured, logAudit, mapProduct, newId } from '@/lib/db';
 import { fail, firstError, likePattern, ok, optStr, paged, parseBody, parsePage, reqInt, reqStr, resolveStatusParam, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +43,9 @@ export async function GET(req: Request) {
         AND (${gate.includeAll}::boolean OR status = ${gate.statusFilter ?? 'approved'})
       ORDER BY created_at ASC
       LIMIT ${limit} OFFSET ${offset}`;
-    return ok(paged(rows.map(mapProduct), Number(totalRows.total ?? 0), limit, offset));
+    // Ratings come from real reviews only — never the stored seed totals.
+    const items = await attachRealRatings(rows.map(mapProduct), 'product');
+    return ok(paged(items, Number(totalRows.total ?? 0), limit, offset));
   } catch (err) {
     return serverError(err);
   }

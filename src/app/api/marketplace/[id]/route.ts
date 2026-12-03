@@ -5,7 +5,7 @@
 // reviews and enquiries in the same handler. Admin only (Round 4: the open
 // owner-remove flow let any anonymous caller delete any product). Owners
 // ask an admin to remove a listing; the dashboard shows no remove button.
-import { getSql, isDbConfigured, logAudit, mapProduct } from '@/lib/db';
+import { attachRealRatings, getSql, isDbConfigured, logAudit, mapProduct } from '@/lib/db';
 import { fail, ok, parseBody, reqInt, requireAdmin, resolveDetailStatus, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +24,8 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     if (!gate.includeAll && item.status !== 'approved') {
       return fail('Product not found', 404);
     }
+    // Ratings come from real reviews only — never the stored seed totals.
+    await attachRealRatings([item], 'product');
     return ok({ item });
   } catch (err) {
     return serverError(err);

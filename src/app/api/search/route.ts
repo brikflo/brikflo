@@ -2,7 +2,7 @@
 //   q must be at least 2 characters. LIKE wildcards in q are escaped.
 //   Returns { properties, products, stays, posts, counts } — at most
 //   `limit` (default 10, max 50) hits per group.
-import { getSql, isDbConfigured, mapBlogPost, mapProduct, mapProperty, mapStay } from '@/lib/db';
+import { attachRealRatings, getSql, isDbConfigured, mapBlogPost, mapProduct, mapProperty, mapStay } from '@/lib/db';
 import { fail, likePattern, ok, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
@@ -38,6 +38,10 @@ export async function GET(req: Request) {
     const properties = props.map(mapProperty);
     const products = prods.map(mapProduct);
     const staysList = stays.map((r) => mapStay(r));
+    // Ratings come from real reviews only — never the stored seed totals.
+    await attachRealRatings(properties, 'property');
+    await attachRealRatings(products, 'product');
+    await attachRealRatings(staysList, 'stay');
     const postsList = posts.map(mapBlogPost);
     return ok({
       properties,

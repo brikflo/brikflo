@@ -293,6 +293,37 @@ export function mapStay(r: Row, rooms: ApiRoom[] = []): ApiStay {
   };
 }
 
+/**
+ * Real review totals for a page of items, from the reviews table.
+ * The rating/reviews columns on properties/stays/products still hold the
+ * original seed values (e.g. ★4.7 / 842 reviews on every stay) — those are
+ * NOT real guest feedback. The reviews table is the only source of real
+ * reviews (currently empty), so every public API that returns a rating
+ * must run its items through this first. Items with no real reviews get
+ * rating 0 / reviews 0, which the cards render as "New".
+ */
+export async function attachRealRatings<T extends { id: string; rating: number; reviews?: number }>(
+  items: T[],
+  itemType: 'property' | 'stay' | 'product',
+): Promise<T[]> {
+  if (items.length === 0 || !isDbConfigured()) return items;
+  const sql = getSql();
+  const ids = items.map((i) => i.id);
+  const rows = (await sql.query(
+    `SELECT item_id, COUNT(*)::int AS rc, COALESCE(AVG(rating), 0)::float8 AS ra
+     FROM reviews WHERE item_type = $1 AND item_id = ANY($2::text[]) GROUP BY item_id`,
+    [itemType, ids],
+  )) as { item_id: string; rc: number; ra: number }[];
+  const byId = new Map<string, { rc: number; ra: number }>();
+  for (const r of rows) byId.set(String(r.item_id), { rc: Number(r.rc), ra: Number(r.ra) });
+  for (const item of items) {
+    const agg = byId.get(item.id);
+    item.rating = agg ? Math.round(agg.ra * 10) / 10 : 0;
+    if ('reviews' in item) item.reviews = agg ? agg.rc : 0;
+  }
+  return items;
+}
+
 export function mapBooking(r: Row): ApiBooking {
   return {
     id: str(r.id), code: str(r.code), stayId: (r.stay_id as string | null) ?? null,

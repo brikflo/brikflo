@@ -5,7 +5,7 @@
 //   Rooms are returned inline on each stay. Stay + rooms are inserted in
 //   ONE statement (CTE) so a failed room insert can never leave a
 //   roomless stay behind.
-import { attachPriceSummary, getPartnerPriceSources, getSql, isDbConfigured, logAudit, mapRoom, mapStay, newId } from '@/lib/db';
+import { attachPriceSummary, attachRealRatings, getPartnerPriceSources, getSql, isDbConfigured, logAudit, mapRoom, mapStay, newId } from '@/lib/db';
 import { fail, firstError, likePattern, ok, optStr, paged, parseBody, parsePage, reqInt, reqNum, reqStr, resolveStatusParam, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
@@ -66,6 +66,8 @@ export async function GET(req: Request) {
       const stay = mapStay(r, roomsByStay.get(String(r.id)) ?? []);
       return attachPriceSummary(stay, priceByStay.get(String(r.id)) ?? [], false);
     });
+    // Ratings come from real reviews only — never the stored seed totals.
+    await attachRealRatings(items, 'stay');
     return ok(paged(items, Number(totalRows.total ?? 0), limit, offset));
   } catch (err) {
     return serverError(err);

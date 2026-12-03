@@ -6,7 +6,7 @@
 // enquiries. Admin only (Round 4: the open owner-remove flow let any
 // anonymous caller delete any listing). Owners ask an admin to remove a
 // listing; the dashboard no longer shows a remove button to non-admins.
-import { getSql, isDbConfigured, logAudit, mapProperty } from '@/lib/db';
+import { attachRealRatings, getSql, isDbConfigured, logAudit, mapProperty } from '@/lib/db';
 import { computePriceLabel, fail, firstError, ok, optInt, parseBody, requireAdmin, resolveDetailStatus, serverError } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +25,8 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     if (!gate.includeAll && item.status !== 'approved') {
       return fail('Property not found', 404);
     }
+    // Ratings come from real reviews only — never the stored seed totals.
+    await attachRealRatings([item], 'property');
     return ok({ item });
   } catch (err) {
     return serverError(err);
