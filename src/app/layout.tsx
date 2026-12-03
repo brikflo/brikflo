@@ -11,6 +11,7 @@ import AppConfigApplier from '@/components/AppConfigApplier';
 import RoutePrefetch from '@/components/RoutePrefetch';
 import { PageTransition } from '@/components/Motion';
 import { SavedProvider } from '@/lib/saved';
+import { SITE_URL } from '@/lib/site';
 
 // Self-hosted fonts (Worker C): next/font downloads the woff2 files at build
 // time and serves them from /_next/static — same faces, same weights, zero
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
   title: 'Brikflo — Properties in India',
   description: 'Buy, sell and rent homes across India. Verified properties — all in one app.',
   keywords: ['properties India', 'buy home India', 'rent home India', 'flats India'],
-  metadataBase: new URL('https://brikflo-eight.vercel.app'),
+  metadataBase: new URL(SITE_URL),
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'Brikflo', statusBarStyle: 'black-translucent' },
   icons: { icon: '/favicon.svg', apple: '/icons/apple-touch-icon.png' },
@@ -35,7 +36,7 @@ export const metadata: Metadata = {
     title: 'Brikflo — Properties in India',
     description: 'India’s app for verified properties.',
     type: 'website',
-    url: 'https://brikflo-eight.vercel.app',
+    url: SITE_URL,
     images: [{ url: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=1200&q=80', width: 1200, height: 630, alt: 'Mumbai skyline at dusk — Brikflo' }],
   },
 };

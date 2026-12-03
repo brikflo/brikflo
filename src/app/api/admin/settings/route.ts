@@ -2,7 +2,8 @@
 //   A GET never writes: when no row exists yet it returns the default
 //   object without inserting anything.
 // PATCH /api/admin/settings — update site name / support email / flags /
-// platform fee % / featured listing ids / maintenance banner text.
+// platform fee % / featured listing ids / maintenance banner text /
+// Rentomojo affiliate template.
 //   Admin header required. Absent fields are left alone; present-but-invalid
 //   fields are 400s with a message (never a silent "nothing to update").
 //   Featured listing ids must all exist in properties/products/stays.
@@ -72,6 +73,13 @@ export async function PATCH(req: Request) {
     const maintenanceBanner = hasBanner
       ? (typeof body.maintenanceBanner === 'string' ? body.maintenanceBanner.trim() : null)
       : undefined;
+    // Rentomojo affiliate template (Phase 1, 3 Dec 2026): a string of at
+    // most 500 chars; an empty string clears it (stored as NULL). Absent
+    // means "leave it alone" — never wiped by an unrelated PATCH.
+    const hasTemplate = body.rentomojoAffiliateTemplate !== undefined && body.rentomojoAffiliateTemplate !== null;
+    const template = hasTemplate
+      ? (typeof body.rentomojoAffiliateTemplate === 'string' ? body.rentomojoAffiliateTemplate.trim() : null)
+      : undefined;
     const err = firstError([
       body.siteName !== undefined && (typeof body.siteName !== 'string' || siteName === null)
         ? 'siteName must be a non-empty string of at most 100 characters' : null,
@@ -98,13 +106,16 @@ export async function PATCH(req: Request) {
       hasBanner && maintenanceBanner === null ? 'maintenanceBanner must be a string' : null,
       hasBanner && maintenanceBanner !== null && maintenanceBanner !== undefined && maintenanceBanner.length > 500
         ? 'maintenanceBanner must be at most 500 characters' : null,
+      hasTemplate && template === null ? 'rentomojoAffiliateTemplate must be a string' : null,
+      hasTemplate && template !== null && template !== undefined && template.length > 500
+        ? 'rentomojoAffiliateTemplate must be at most 500 characters' : null,
     ]);
     if (err) return fail(err, 400);
     if (siteName === null && supportEmail === null && maintenanceMode === undefined
       && allowNewListings === undefined && platformFeePercent === undefined
       && featuredListingIds === undefined && featuredLimit === undefined
-      && maintenanceBanner === undefined) {
-      return fail('nothing to update: provide siteName, supportEmail, maintenanceMode, allowNewListings, platformFeePercent, featuredListingIds, featuredLimit or maintenanceBanner', 400);
+      && maintenanceBanner === undefined && template === undefined) {
+      return fail('nothing to update: provide siteName, supportEmail, maintenanceMode, allowNewListings, platformFeePercent, featuredListingIds, featuredLimit, maintenanceBanner or rentomojoAffiliateTemplate', 400);
     }
     const sql = getSql();
     // Featured ids must exist in one of the listing tables.
@@ -136,6 +147,11 @@ export async function PATCH(req: Request) {
     // an empty string clears it.
     if (hasBanner) {
       await sql`UPDATE settings SET maintenance_banner = ${maintenanceBanner === '' ? null : maintenanceBanner}
+        WHERE id = 'default'`;
+    }
+    // Same rule for the affiliate template: its own statement, empty clears.
+    if (hasTemplate) {
+      await sql`UPDATE settings SET rentomojo_affiliate_template = ${template === '' ? null : template}
         WHERE id = 'default'`;
     }
     const fresh = await sql`SELECT * FROM settings WHERE id = 'default'`;

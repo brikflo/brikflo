@@ -470,6 +470,14 @@ CREATE INDEX IF NOT EXISTS idx_promotion_requests_status_listing
 -- Allowed 3–5, default 5; PATCH /api/admin/settings rejects values
 -- outside 3–5 with a 400 (never silently clamped).
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS featured_limit INTEGER NOT NULL DEFAULT 5 CHECK (featured_limit >= 3 AND featured_limit <= 5);
+
+-- Rentomojo affiliate link template (Phase 1, 3 Dec 2026). Stored here so
+-- the admin can save it from the Rentomojo tab; NULL = no affiliate ID
+-- yet (Prince has not joined the program). Read by mapSettings and the
+-- PATCH /api/admin/settings endpoint. The live outbound link still
+-- prefers the RENTOMOJO_AFFILIATE_URL_TEMPLATE env var — see
+-- getRentomojoUrl in src/lib/rentomojo.ts.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS rentomojo_affiliate_template TEXT;
 -- Remote app config (Android Phase 2, 30 Nov 2026): one row per key, so the
 -- admin dashboard can change app behaviour with NO new app release. The
 -- Capacitor app loads the live site via serverUrl, so the web app reads the

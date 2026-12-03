@@ -374,6 +374,9 @@ export function mapSettings(r: Row): ApiSettings {
     // was applied (or a settings row predating it) fall back to 5.
     featuredLimit: r.featured_limit == null ? 5 : num(r.featured_limit, 5),
     maintenanceBanner: (r.maintenance_banner as string | null) ?? null,
+    // Column added Phase 1 (3 Dec 2026) for the Rentomojo affiliate
+    // template; NULL = no affiliate ID yet.
+    rentomojoAffiliateTemplate: (r.rentomojo_affiliate_template as string | null) ?? null,
     updatedAt: isoStr(r.updated_at),
   };
 }

@@ -57,7 +57,7 @@ export type ApiOrder = {
 export type ApiUser = { id: string; name: string; email: string | null; role: string; status: 'active' | 'blocked'; createdAt: string };
 export type ApiNotification = { id: string; title: string; body: string; time: string; unread: boolean };
 export type ApiCoupon = { code: string; percentOff: number; active: boolean; description: string | null; usageCount?: number };
-export type ApiSettings = { id: string; siteName: string; supportEmail: string | null; maintenanceMode: boolean; allowNewListings: boolean; platformFeePercent: number; featuredListingIds: string[]; maintenanceBanner: string | null; featuredLimit?: number | null };
+export type ApiSettings = { id: string; siteName: string; supportEmail: string | null; maintenanceMode: boolean; allowNewListings: boolean; platformFeePercent: number; featuredListingIds: string[]; maintenanceBanner: string | null; featuredLimit?: number | null; rentomojoAffiliateTemplate: string | null };
 // ---------------------------------------------------------------- ads & promotions
 // (Advertisements feature — server routes by Worker A:
 //   GET    /api/ads                      (admin list; admin header)
@@ -713,7 +713,7 @@ export async function patchUserStatus(id: string, status: 'active' | 'blocked'):
  *  listings and the maintenance banner. (siteName, supportEmail,
  *  maintenanceMode and allowNewListings were saved but never enforced
  *  anywhere, so they are no longer sent from the Settings form.) */
-export async function patchSettings(patch: { platformFeePercent?: number; featuredListingIds?: string[]; maintenanceBanner?: string; featuredLimit?: number }): Promise<void> {
+export async function patchSettings(patch: { platformFeePercent?: number; featuredListingIds?: string[]; maintenanceBanner?: string; featuredLimit?: number; rentomojoAffiliateTemplate?: string | null }): Promise<void> {
   await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify(patch), headers: adminHeaders() });
 }
 

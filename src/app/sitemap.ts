@@ -1,13 +1,14 @@
 import type { MetadataRoute } from 'next';
 import { PROPERTIES, BLOG_POSTS } from '@/lib/data';
 import { getSql, isDbConfigured } from '@/lib/db';
+import { SITE_URL } from '@/lib/site';
 
-const BASE = 'https://brikflo-eight.vercel.app';
+const BASE = SITE_URL;
 
 /* Hidden for now per Prince 3 Dec 2026 — /marketplace, /marketplace/post,
    /stays, /stays/host and all /marketplace/:id + /stays/:id entries removed
    from the sitemap. Re-enable by restoring them below. */
-const STATIC_ROUTES = ['', '/properties', '/properties/post', '/blog', '/auth', '/help', '/contact', '/about', '/terms', '/privacy', '/wishlist', '/compare', '/chat', '/notifications'];
+const STATIC_ROUTES = ['', '/properties', '/properties/post', '/verified-projects', '/localities', '/search', '/tools', '/guides', '/blog', '/auth', '/help', '/contact', '/about', '/terms', '/privacy', '/wishlist', '/compare', '/chat', '/notifications'];
 
 // Sitemap is built from live DB rows (approved listings + blog posts) with
 // real updated_at/created_at as lastModified. If the DB is unreachable at
