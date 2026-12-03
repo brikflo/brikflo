@@ -13,10 +13,14 @@ import { usePathname } from 'next/navigation';
  */
 
 /** Fade-and-rise entrance once the element scrolls into view. */
-export function Reveal({ children, className = '', delay = 0 }: {
+export function Reveal({ children, className = '', delay = 0, style }: {
   children: ReactNode;
   className?: string;
   delay?: number;
+  /** Optional inline style — used by the homepage to carry the remote-config
+   *  flex `order` onto the wrapper, since the wrapper (not the section
+   *  inside it) is the flex item. */
+  style?: React.CSSProperties;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
@@ -35,7 +39,7 @@ export function Reveal({ children, className = '', delay = 0 }: {
     <div
       ref={ref}
       className={`bf-reveal ${inView ? 'bf-reveal-in' : ''} ${className}`}
-      style={{ transitionDelay: `${delay}ms` }}
+      style={{ transitionDelay: `${delay}ms`, ...style }}
     >
       {children}
     </div>

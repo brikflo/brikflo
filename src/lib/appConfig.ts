@@ -23,6 +23,9 @@ export type HomeSectionId =
   | 'how_it_works'
   | 'stays'
   | 'cities'
+  | 'price_insights'
+  | 'verified_projects'
+  | 'tools'
   | 'stats'
   | 'testimonials'
   | 'blog'
@@ -36,6 +39,9 @@ export const HOME_SECTIONS: { id: HomeSectionId; label: string }[] = [
   { id: 'how_it_works', label: 'From search to keys in four steps' },
   { id: 'stays', label: 'Stays travellers keep rebooking' },
   { id: 'cities', label: 'Trending cities' },
+  { id: 'price_insights', label: 'Price insights by city' },
+  { id: 'verified_projects', label: 'Recently verified RERA projects' },
+  { id: 'tools', label: 'Free home-buying tools' },
   { id: 'stats', label: 'Live stats band' },
   { id: 'testimonials', label: 'What India says about Brikflo' },
   { id: 'blog', label: 'From the Brikflo blog' },
@@ -70,6 +76,9 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       how_it_works: true,
       stays: true,
       cities: true,
+      price_insights: true,
+      verified_projects: true,
+      tools: true,
       stats: true,
       testimonials: true,
       blog: true,
@@ -243,9 +252,17 @@ export function mergeNestedAppConfig(partial: unknown): AppConfig {
     const order = home.sectionOrder;
     if (Array.isArray(order)) {
       const clean = order.filter(isSectionId).filter((id, i, a) => a.indexOf(id) === i);
-      // A stored order that drops a section must not hide it — append the
-      // missing sections in default order at the end.
-      for (const id of DEFAULT_SECTION_ORDER) if (!clean.includes(id)) clean.push(id);
+      // A stored order that drops a section must not hide it — slot the
+      // missing sections into their DEFAULT positions (relative to the
+      // stored neighbours), so a newly added section lands where it
+      // belongs instead of piling up at the end of the page.
+      for (const id of DEFAULT_SECTION_ORDER) {
+        if (clean.includes(id)) continue;
+        const defIdx = DEFAULT_SECTION_ORDER.indexOf(id);
+        const insertAt = clean.findIndex((c) => DEFAULT_SECTION_ORDER.indexOf(c) > defIdx);
+        if (insertAt === -1) clean.push(id);
+        else clean.splice(insertAt, 0, id);
+      }
       cfg.home.sectionOrder = clean;
     }
   }

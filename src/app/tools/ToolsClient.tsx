@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { JsonLd, faqJsonLd } from '@/lib/seo';
 import { emi, inr } from '@/lib/data';
@@ -47,6 +47,16 @@ function loanBalance(principal: number, rate: number, years: number, monthsPaid:
 
 export default function ToolsPage() {
   const [tab, setTab] = useState<Tab>('EMI');
+
+  // Deep link: /tools?tab=Eligibility (used by the homepage tools grid).
+  // Read on mount from window.location (not useSearchParams) so the static
+  // prerender needs no Suspense boundary.
+  useEffect(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t && (TABS as readonly string[]).includes(t)) setTab(t as Tab);
+    } catch { /* ignore — default EMI tab stands */ }
+  }, []);
 
   // EMI
   const [emiPrice, setEmiPrice] = useState(10000000);

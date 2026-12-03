@@ -82,7 +82,7 @@ export default function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-white shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)]">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4">
-        <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="Brikflo home">
+        <Link href="/" className="flex shrink-0 items-center gap-2 py-1.5" aria-label="Brikflo home">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-coral text-white"><BuildingIcon /></span>
           <span className="font-display text-xl font-extrabold tracking-tight text-text">Brikflo</span>
         </Link>
@@ -111,19 +111,19 @@ export default function Header() {
         </form>
 
         <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0">
-          <Link href="/wishlist" className="relative flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2" aria-label="Saved items">
+          <Link href="/wishlist" className="relative flex h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface2" aria-label="Saved items">
             <HeartIcon filled={count > 0} />
             {count > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold text-white">{count}</span>}
           </Link>
           {/* Hidden for now per Prince 3 Dec 2026 — Marketplace cart link removed; re-enable by restoring the /marketplace/checkout link. */}
-          <Link href="/notifications" className="relative hidden h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Notifications">
+          <Link href="/notifications" className="relative hidden h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Notifications">
             <BellIcon />
             {unread > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-coral" />}
           </Link>
-          <Link href="/chat" className="hidden h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Messages">
+          <Link href="/chat" className="hidden h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Messages">
             <MessageIcon />
           </Link>
-          <Link href={`/dashboard/${dash}`} className="hidden h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Dashboard">
+          <Link href={`/dashboard/${dash}`} className="hidden h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Dashboard">
             <DashboardIcon />
           </Link>
           {/* Hidden for now per Prince 3 Dec 2026 — was /marketplace/post; points at property posting while Marketplace is hidden. */}
@@ -133,7 +133,7 @@ export default function Header() {
           ) : (
             <Link href="/auth" className="ml-1 hidden rounded-full bg-coral px-4 py-2.5 text-[13.5px] font-bold text-white hover:bg-coral-dark sm:block">Login / Sign up</Link>
           )}
-          <button className="flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 lg:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
+          <button className="flex h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface2 lg:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>
         </div>
