@@ -4,14 +4,18 @@ import { useState } from 'react';
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800&q=80';
 
 /** Multi-photo gallery. `images` is the poster's own photo list (max 6);
- *  when empty, the single legacy photo is shown instead. */
+ *  when empty, the single legacy photo is shown instead. The cover photo
+ *  (`main`) is shown first when it is a user upload not already in the
+ *  gallery — a poster uploading main + gallery photos must see all of them. */
 export default function Gallery({ images, main, alt, fallback }: {
   images: string[];
   main: string;
   alt: string;
   fallback?: string;
 }) {
-  const all = images.length > 0 ? images : [main];
+  const all = images.length > 0
+    ? (main.startsWith('data:image/') && !images.includes(main) ? [main, ...images] : images)
+    : [main];
   const [active, setActive] = useState(0);
   const [broken, setBroken] = useState(false);
   const fb = fallback ?? FALLBACK_IMG;
