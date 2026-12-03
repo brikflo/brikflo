@@ -39,7 +39,7 @@ export default function ContactForm({ postedBy, itemTitle, itemId }: { postedBy:
   return (
     <div className="bf-card rounded-2xl p-5">
       <h3 className="font-semibold">Contact {postedBy}</h3>
-      <p className="mt-1 text-sm text-dim">Your request goes straight to the owner.</p>
+      <p className="mt-1 text-sm text-dim">Your request goes straight to the {postedBy === 'Owner' ? 'owner' : postedBy.toLowerCase()}.</p>
       {sent ? (
         <div className="mt-4 rounded-xl bg-green-50 p-4 text-sm text-green-800">
           <p className="font-semibold">✓ Visit request sent</p>

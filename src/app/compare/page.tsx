@@ -68,14 +68,14 @@ export default function ComparePage() {
   }
   // BHK / Bath is meaningless for plots: hide the row when every column
   // is a plot, and show "—" for a plot column in a mixed table.
-  const showBhk = cols.some((p) => p.listingType !== 'Plot');
-  const bhkRow: [string, (p: (typeof PROPERTIES)[number]) => string] = ['BHK / Bath', (p) => (p.listingType === 'Plot' ? '—' : `${p.bhk} / ${p.baths}`)];
+  const showBhk = cols.some((p) => p.listingType !== 'Plot' && p.listingType !== 'PG');
+  const bhkRow: [string, (p: (typeof PROPERTIES)[number]) => string] = ['BHK / Bath', (p) => (p.listingType === 'Plot' || p.listingType === 'PG' ? '—' : `${p.bhk} / ${p.baths}`)];
   const rows: [string, (p: (typeof PROPERTIES)[number]) => string][] = [
     ['Price', (p) => p.priceLabel],
     ['Listing type', (p) => p.listingType],
     ...(showBhk ? [bhkRow] : []),
     ['Area', (p) => `${p.area.toLocaleString('en-IN')} sqft`],
-    ['Furnishing', (p) => p.furnishing],
+    ['Furnishing', (p) => (p.listingType === 'Plot' ? '—' : p.furnishing)],
     ['Posted by', (p) => p.postedBy],
     ['RERA', (p) => (p.rera ? 'Yes' : 'No')],
     ['Rating', (p) => ratingOf(p)],

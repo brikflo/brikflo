@@ -183,6 +183,12 @@ export async function POST(req: Request) {
     if (!PROPERTY_TYPES.includes(type)) {
       return fail('type must be one of: ' + PROPERTY_TYPES.join(', '), 400);
     }
+    // Inapplicable fields are nulled server-side too (F-N): a stale or
+    // third-party client must not store a BHK/baths default for a PG,
+    // Plot or Commercial row. The columns are NOT NULL, so 0 is the
+    // stored null-equivalent (rendered as absent everywhere).
+    const bhkStored = listingType === 'Plot' || listingType === 'Commercial' || listingType === 'PG' || type === 'Plot' ? 0 : (bhk as number);
+    const bathsStored = listingType === 'Plot' || listingType === 'PG' || type === 'Plot' ? 0 : (baths as number);
     const furnishing = reqStr(body, 'furnishing', 50) || 'Unfurnished';
     if (!FURNISHINGS.includes(furnishing)) return fail('furnishing must be Furnished, Semi-Furnished or Unfurnished', 400);
     // A user-uploaded cover photo is a data-URL (~1.4MB base64), far over
@@ -278,7 +284,7 @@ export async function POST(req: Request) {
        pg_gender, commercial_seats, commercial_preleased, commercial_parking, landmarks,
        images, floor_plan, lat, lng, state, pincode)
       VALUES (${id}, ${title}, ${city}, ${locality}, ${price}, ${label},
-        ${bhk}, ${baths}, ${area}, ${type}, ${furnishing}, ${postedBy}, ${rera}, ${img},
+        ${bhkStored}, ${bathsStored}, ${area}, ${type}, ${furnishing}, ${postedBy}, ${rera}, ${img},
         ${JSON.stringify(amenities)}, ${desc}, 0, 1, ${listingType}, 'pending', 'user',
         ${deposit ?? null}, ${maintenanceMonthly ?? null}, ${brokerage}, ${availability},
         ${possessionStatus}, ${possessionDate}, ${floorNo ?? null}, ${facing},

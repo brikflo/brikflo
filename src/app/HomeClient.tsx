@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PROPERTIES, PRODUCTS, STAYS, CITIES, BLOG_POSTS } from '@/lib/data';
 import { store } from '@/lib/store';
-import { getProperties, getProducts, getStays, getBlogPosts, getSettings, mergeLocal, markMine, type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost, type ApiSettings } from '@/lib/api';
+import { getProperties, getProducts, getStays, getBlogPosts, getSettingsIfAdmin, mergeLocal, markMine, type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost, type ApiSettings } from '@/lib/api';
 import { applyAccent, DEFAULT_APP_CONFIG, fetchAppConfig, type AppConfig, type HomeSectionId } from '@/lib/appConfig';
 import { useMounted } from '@/lib/useMounted';
 import { PropertyCard } from '@/components/Cards';
@@ -250,7 +250,7 @@ export default function HomePage({ initial }: { initial?: HomeInitialData | null
     let cancelled = false;
     (async () => {
       const [props, prods, stays, blog, settings, feat, appCfg, statsRes, reraRes, countsRes] = await Promise.allSettled([
-        getProperties(), getProducts(), getStays(), getBlogPosts(), getSettings(), fetchFeatured(), fetchAppConfig(),
+        getProperties(), getProducts(), getStays(), getBlogPosts(), getSettingsIfAdmin(), fetchFeatured(), fetchAppConfig(),
         fetch('/api/stats').then((r) => r.json()),
         fetch('/api/verified-projects?sort=newest&limit=8').then((r) => r.json()),
         fetch('/api/verified-projects/counts').then((r) => r.json()),
@@ -260,7 +260,7 @@ export default function HomePage({ initial }: { initial?: HomeInitialData | null
       if (prods.status === 'fulfilled') setApiProds(prods.value);
       if (stays.status === 'fulfilled') setApiStays(stays.value);
       if (blog.status === 'fulfilled') setApiBlog(blog.value);
-      if (settings.status === 'fulfilled') setSiteSettings(settings.value);
+      if (settings.status === 'fulfilled' && settings.value) setSiteSettings(settings.value);
       if (feat.status === 'fulfilled') setFeatured(feat.value);
       if (statsRes.status === 'fulfilled') setLiveStats({ verifiedProjects: Number(statsRes.value?.verifiedProjects ?? 0), localities: Number(statsRes.value?.localities ?? 0) });
       if (reraRes.status === 'fulfilled') {

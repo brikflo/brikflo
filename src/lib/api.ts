@@ -283,6 +283,14 @@ export async function markNotificationsRead(ids: string[] | 'all'): Promise<{ of
 export const getAudit = () => list<ApiAuditEntry>('/api/admin/audit?limit=100', { headers: adminHeaders() });
 export const getStats = () => api<AdminStats>('/api/admin/stats', { headers: adminHeaders() });
 export const getSettings = () => one<ApiSettings>('/api/admin/settings', { headers: adminHeaders() });
+/** Settings for public pages (F-O): /api/admin/settings is admin-gated,
+ *  so calling it without a passcode 401s in the console on every public
+ *  load. Only call it with admin context; everyone else gets null and
+ *  keeps the default — the homepage reads maintenance state from SSR
+ *  anyway, and checkouts keep a 0 fee, the same behaviour the old
+ *  swallowed 401 produced. */
+export const getSettingsIfAdmin = (): Promise<ApiSettings | null> =>
+  (getAdminPasscode() ? getSettings() : Promise.resolve(null));
 export const getCoupons = () => list<ApiCoupon>('/api/coupons');
 export const adminSearch = (q: string) => api<AdminSearchResult>(`/api/admin/search?q=${encodeURIComponent(q)}`, { headers: adminHeaders() });
 

@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { PROPERTIES, CITIES, mergeLocalApproved, type ListingType } from '@/lib/data';
 import { PropertyCard } from '@/components/Cards';
@@ -45,6 +45,8 @@ export default function PropertiesPage({ initialProps }: { initialProps?: ApiPro
     const s = sp.get('sort');
     if (s && ['popular', 'low', 'high', 'newest', 'pricePerSqft'].includes(s)) setSort(s);
     if (sp.get('newProjects') === '1') setNewProjects(true);
+    const by = sp.get('by');
+    if (by && ['Owner', 'Agent', 'Builder'].includes(by)) setPostedBy(by);
     setSavedSearches(store.getSavedSearches());
   }, []);
   const [bhk, setBhk] = useState('All');
@@ -231,6 +233,21 @@ export default function PropertiesPage({ initialProps }: { initialProps?: ApiPro
 
   // Back to page 1 whenever the filters change.
   useEffect(() => { setPage(1); }, [q, homeCity, type, bhk, budget, minBudgetLakh, maxBudgetLakh, minRent, maxRent, minArea, maxArea, minBaths, amenities, possession, postedSince, facing, floor, newProjects, furn, postedBy, reraOnly, sort]);
+
+  // (d) City + Posted-by filters sync to the URL as they change, so a
+  // filtered view is shareable and survives reload. replaceState keeps
+  // the history clean. The first run is skipped so the mount-read above
+  // isn't overwritten with defaults; other params are preserved as-is.
+  const urlSyncStarted = useRef(false);
+  useEffect(() => {
+    if (!mounted) return;
+    if (!urlSyncStarted.current) { urlSyncStarted.current = true; return; }
+    const sp = new URLSearchParams(window.location.search);
+    if (homeCity) sp.set('city', homeCity); else sp.delete('city');
+    if (postedBy !== 'All') sp.set('by', postedBy); else sp.delete('by');
+    const next = sp.toString();
+    window.history.replaceState(null, '', next ? `${window.location.pathname}?${next}` : window.location.pathname);
+  }, [homeCity, postedBy, mounted]);
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pageSafe = Math.min(page, pageCount);
   const pageItems = list.slice((pageSafe - 1) * PAGE_SIZE, pageSafe * PAGE_SIZE);
@@ -252,6 +269,7 @@ export default function PropertiesPage({ initialProps }: { initialProps?: ApiPro
     }
     if (bhk !== 'All') sp.set('bhk', bhk);
     if (furn !== 'All') sp.set('furnishing', furn);
+    if (postedBy !== 'All') sp.set('by', postedBy);
     if (reraOnly) sp.set('rera', '1');
     if (postedSince !== 'All') sp.set('postedSince', postedSince);
     if (sort !== 'popular') sp.set('sort', sort);

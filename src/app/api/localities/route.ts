@@ -40,10 +40,25 @@ export async function GET(req: Request) {
     const rows = await sql`
       SELECT locality, city, count, pincode, state, source FROM (
         SELECT p.locality AS locality, p.city AS city, count(*)::int AS count,
-          (SELECT d.pincode FROM india_localities d
-            WHERE d.locality = p.locality AND d.city = p.city LIMIT 1) AS pincode,
-          (SELECT d.state FROM india_localities d
-            WHERE d.locality = p.locality AND d.city = p.city LIMIT 1) AS state,
+          -- Pincode/state come from the directory by locality+city — but a
+          -- listing's city name need not match the directory's (Kochi
+          // listings vs the directory's Ernakulam), so a locality-only
+          // fallback fills the gap. The fallback only fires when the
+          // locality maps to exactly ONE value in the directory (MIN +
+          // HAVING COUNT(DISTINCT)=1), so an ambiguous locality name
+          // never guesses a wrong state or pincode.
+          COALESCE(
+            (SELECT d.pincode FROM india_localities d
+              WHERE d.locality = p.locality AND d.city = p.city LIMIT 1),
+            (SELECT MIN(d.pincode) FROM india_localities d
+              WHERE d.locality = p.locality HAVING COUNT(DISTINCT d.pincode) = 1)
+          ) AS pincode,
+          COALESCE(
+            (SELECT d.state FROM india_localities d
+              WHERE d.locality = p.locality AND d.city = p.city LIMIT 1),
+            (SELECT MIN(d.state) FROM india_localities d
+              WHERE d.locality = p.locality HAVING COUNT(DISTINCT d.state) = 1)
+          ) AS state,
           'listing' AS source
         FROM properties p
         WHERE p.status = 'approved' AND p.locality <> ''

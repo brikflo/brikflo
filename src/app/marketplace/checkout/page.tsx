@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { PRODUCTS, inr } from '@/lib/data';
 import { store } from '@/lib/store';
-import { getProducts, getSettings, validateCoupon, type ApiProduct } from '@/lib/api';
+import { getProducts, getSettingsIfAdmin, validateCoupon, type ApiProduct } from '@/lib/api';
 
 const PHONE_RE = /^[6-9]\d{9}$/;
 function validPhone(raw: string): boolean {
@@ -41,7 +41,7 @@ export default function MarketplaceCheckoutPage() {
     setMyAds(store.getListings());
     let cancelled = false;
     getProducts('?limit=200').then((items) => { if (!cancelled) setApiProds(items); }).catch(() => {});
-    getSettings().then((s) => setFeePct(s.platformFeePercent || 0)).catch(() => {});
+    getSettingsIfAdmin().then((s) => { if (s) setFeePct(s.platformFeePercent || 0); }).catch(() => {});
     return () => { cancelled = true; window.removeEventListener('brikflo:cart', update); };
   }, []);
 

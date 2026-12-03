@@ -51,7 +51,13 @@ export default function PostPropertyPage() {
   const [furnishing, setFurnishing] = useState<'Furnished' | 'Semi-Furnished' | 'Unfurnished'>('Semi-Furnished');
   const [price, setPrice] = useState('');
   const [desc, setDesc] = useState('');
-  const [postedBy, setPostedBy] = useState<'Owner' | 'Agent' | 'Builder'>('Owner');
+  // (a) "Listed by" defaults from the signed-in role: an agent posts as
+  // Agent, a builder as Builder — the old 'Owner' default mislabelled
+  // every agent post.
+  const postedByForRole = (r?: string): 'Owner' | 'Agent' | 'Builder' => (r === 'Agent / Broker' ? 'Agent' : r === 'Builder' ? 'Builder' : 'Owner');
+  const [postedBy, setPostedBy] = useState<'Owner' | 'Agent' | 'Builder'>(() => {
+    try { return postedByForRole(store.getAuth()?.role); } catch { return 'Owner'; }
+  });
   const [rera, setRera] = useState(false);
   // Round 4 wave 2 — all optional; blank stays blank (shown as "Not specified").
   const [deposit, setDeposit] = useState('');
@@ -81,11 +87,14 @@ export default function PostPropertyPage() {
   const amenityOptions = AMENITY_OPTIONS[type] || AMENITY_OPTIONS.default;
   // A Plot has no BHK, baths or furnishing — keyed off the property type,
   // not just the listing type (Buy + type Plot used to show "2 BHK").
-  const noBhk = listingType === 'Plot' || listingType === 'Commercial' || type === 'Plot';
-  const noBaths = listingType === 'Plot' || type === 'Plot';
-  // Dashboard for the signed-in role (same mapping as the auth flow: an
-  // Agent/Builder manages posted properties in the builder dashboard).
-  const dashForRole = (r?: string) => r === 'Admin' ? 'admin' : r === 'Seller / Owner' ? 'seller' : r === 'Agent / Broker' || r === 'Builder' ? 'builder' : r === 'Hotel Host' ? 'host' : 'user';
+  // A PG has no BHK or baths either (F-N): the form used to store the
+  // 2/2 defaults for PGs.
+  const noBhk = listingType === 'Plot' || listingType === 'Commercial' || listingType === 'PG' || type === 'Plot';
+  const noBaths = listingType === 'Plot' || listingType === 'PG' || type === 'Plot';
+  // Dashboard for the signed-in role (same mapping as the auth flow).
+  // (f) Agents belong on the Seller / Agent dashboard, not the Builder
+  // one — the old mapping sent every agent to /dashboard/builder.
+  const dashForRole = (r?: string) => r === 'Admin' ? 'admin' : r === 'Seller / Owner' || r === 'Agent / Broker' ? 'seller' : r === 'Builder' ? 'builder' : r === 'Hotel Host' ? 'host' : 'user';
   let signedInRole: string | undefined;
   try { signedInRole = store.getAuth()?.role; } catch { signedInRole = undefined; }
   const myDash = `/dashboard/${dashForRole(signedInRole)}`;
@@ -168,6 +177,10 @@ export default function PostPropertyPage() {
     if (!f) return;
     if (!f.type.startsWith('image/')) { setPhotoError('Please choose an image file.'); return; }
     if (f.size > 1024 * 1024) { setPhotoError('Photo must be under 1 MB (demo storage limit). Please choose a smaller photo.'); setPhotoData(''); return; }
+    // Total-photo rule (F-M), order-independent: a main photo on top of
+    // 3 gallery photos would make 4. Reject it here, the same way the
+    // gallery handler rejects an over-full batch below.
+    if (!photoData && gallery.length >= 3) { setPhotoError('You already have 3 photos — remove one before adding a main photo.'); return; }
     setPhotoError('');
     const reader = new FileReader();
     reader.onload = () => setPhotoData(String(reader.result || ''));
@@ -182,7 +195,11 @@ export default function PostPropertyPage() {
     if (!files || files.length === 0) return;
     const remaining = 3 - (photoData ? 1 : 0) - gallery.length;
     if (remaining <= 0) { setGalleryError('Upload 2–3 photos in total.'); return; }
-    const picked = [...files].slice(0, remaining);
+    // Total-photo rule (F-M): never silently discard a photo. If the
+    // batch would take the total past 3, reject the whole batch with a
+    // clear message instead of quietly keeping the first few.
+    if (files.length > remaining) { setGalleryError(`Only ${remaining} more photo${remaining === 1 ? '' : 's'} allowed — 2–3 photos in total. No photos were added; pick ${remaining} or fewer.`); return; }
+    const picked = [...files];
     const bad = picked.find((f) => !f.type.startsWith('image/') || f.size > 1024 * 1024);
     if (bad) { setGalleryError('Each gallery photo must be an image under 1 MB.'); return; }
     setGalleryError('');
@@ -232,7 +249,12 @@ export default function PostPropertyPage() {
     const p = {
       id: `up-${Date.now()}`, title: title.trim(), city: effectiveCity, locality: effectiveLocality, price: +price,
       priceLabel: priceLabel(+price, listingType), bhk: noBhk ? 0 : bhk, baths: noBaths ? 0 : baths, area: +area, type,
-      furnishing, postedBy, rera, state: stateName, pincode: pincode.trim() || undefined,
+      // A Plot has no furnishing: the select is hidden for Plots, but the
+      // form default ('Semi-Furnished') used to leak into the stored row.
+      // The furnishing column is NOT NULL, so the stored representation
+      // is the neutral 'Unfurnished' default — literal NULL needs a live
+      // DDL migration (post-launch). Never store the hidden default.
+      furnishing: type === 'Plot' ? 'Unfurnished' : furnishing, postedBy, rera, state: stateName, pincode: pincode.trim() || undefined,
       lat: detectedAt && detectedAt.city === effectiveCity && detectedAt.locality === effectiveLocality ? detectedAt.lat : null,
       lng: detectedAt && detectedAt.city === effectiveCity && detectedAt.locality === effectiveLocality ? detectedAt.lng : null,
       // The cover is the first genuine photo; the gallery holds all of
@@ -435,7 +457,7 @@ export default function PostPropertyPage() {
             </div>
           </div>
         )}
-        <div><label className={label} htmlFor="pp-landmarks">Nearby places <span className="font-normal text-faint">(optional)</span></label><input id="pp-landmarks" value={landmarks} onChange={(e) => setLandmarks(e.target.value)} placeholder="Nearest metro / school / hospital + distance, as entered by you" className={input} /><p className="mt-1 text-xs text-faint">Shown on your listing exactly as you write it, labelled “Posted by owner”.</p></div>
+        <div><label className={label} htmlFor="pp-landmarks">Nearby places <span className="font-normal text-faint">(optional)</span></label><input id="pp-landmarks" value={landmarks} onChange={(e) => setLandmarks(e.target.value)} placeholder="Nearest metro / school / hospital + distance, as entered by you" className={input} /><p className="mt-1 text-xs text-faint">Shown on your listing exactly as you write it, labelled “Posted by {postedBy.toLowerCase()}”.</p></div>
         <div>
           <span className={label}>Amenities — only what this property actually has</span>
           <div className="mt-2 flex flex-wrap gap-2">

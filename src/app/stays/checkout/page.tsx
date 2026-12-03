@@ -3,7 +3,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { STAYS, inr } from '@/lib/data';
-import { getStay, getSettings, submitBooking, validateCoupon, ApiError, type ApiStay } from '@/lib/api';
+import { getStay, getSettingsIfAdmin, submitBooking, validateCoupon, ApiError, type ApiStay } from '@/lib/api';
 
 const PHONE_RE = /^[6-9]\d{9}$/;
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
@@ -90,7 +90,7 @@ function CheckoutInner() {
   const [feePct, setFeePct] = useState(0);
   // Platform fee % comes from admin settings (0 by default).
   useEffect(() => {
-    getSettings().then((s) => setFeePct(s.platformFeePercent || 0)).catch(() => {});
+    getSettingsIfAdmin().then((s) => { if (s) setFeePct(s.platformFeePercent || 0); }).catch(() => {});
   }, []);
 
   const subtotal = roomPrice * effNights;

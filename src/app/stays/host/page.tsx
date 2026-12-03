@@ -108,7 +108,10 @@ export default function HostStayPage() {
     if (!files || files.length === 0) return;
     const remaining = 6 - gallery.length;
     if (remaining <= 0) { setGalleryError('Up to 6 gallery photos.'); return; }
-    const picked = [...files].slice(0, remaining);
+    // Same rule as the property form (F-M): never silently discard a
+    // photo — reject an over-full batch with a clear message.
+    if (files.length > remaining) { setGalleryError(`Only ${remaining} more photo${remaining === 1 ? '' : 's'} allowed — up to 6 gallery photos. No photos were added; pick ${remaining} or fewer.`); return; }
+    const picked = [...files];
     const bad = picked.find((f) => !f.type.startsWith('image/') || f.size > 1024 * 1024);
     if (bad) { setGalleryError('Each gallery photo must be an image under 1 MB.'); return; }
     setGalleryError('');

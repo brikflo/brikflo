@@ -10,7 +10,7 @@ import {
   getUsers, getReports, getNotifications,
   cancelBooking, patchOffer, patchStay, patchListingStatus, patchProduct,
   patchPropertyPrice, mergeLocalApproved, createPromotion, getPromotions,
-  getAdminPasscode,
+  getAdminPasscode, markOwnerPreview,
   type ApiBooking, type ApiOffer, type ApiEnquiry, type ApiProduct, type ApiStay,
   type ApiProperty, type ApiUser, type ApiReport, type ApiNotification,
   type ApiPromotion, type PromotionListingType,
@@ -217,6 +217,10 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
   // False until the mount effect reads it; the loading skeleton covers
   // the first paint so nobody sees admin content flash.
   const [isAdmin, setIsAdmin] = useState(false);
+  // (f) Signed-in identity: the demo sign-in keeps a role but no name,
+  // so the top bar shows the signed-in role — never the hardcoded
+  // "Prince M." that used to render for every user.
+  const [signedInRole, setSignedInRole] = useState<string | null>(null);
   // API ids for rows shown, so actions can hit the API (store rows have none).
   const [apiOfferByKey, setApiOfferByKey] = useState<Record<string, ApiOffer>>({});
   const [apiEnquiryByKey, setApiEnquiryByKey] = useState<Record<string, ApiEnquiry>>({});
@@ -237,7 +241,11 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
     const ownedIds = [...localProps.map((p) => p.id), ...localListings.map((l) => l.id), ...localStays.map((s) => s.id)];
     const [b, o, e, props, prods, stays, usr, rep, nts] = await Promise.allSettled([
       getBookings(), getOffers(), getEnquiries(ownedIds), getProperties(), getProducts(), getStays(),
-      getUsers(), getReports(), getNotifications(),
+      // /api/users is admin-gated: calling it without a passcode 401s in
+      // the console on every dashboard load (F-O). Only call it with
+      // admin context; otherwise the existing rejected branch runs.
+      getAdminPasscode() ? getUsers() : Promise.reject(new Error('admin only')),
+      getReports(), getNotifications(),
     ]);
     // Owned listings = API rows with source 'user' plus the local mirror
     // (a listing posted from another browser has no mirror here, but its
@@ -377,6 +385,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
     // must still load the new role's data.
     if (params.role === 'admin' && !getAdminPasscode()) { setIsAdmin(false); setLoading(false); return; }
     setIsAdmin(!!getAdminPasscode());
+    setSignedInRole(store.getAuth()?.role ?? null);
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.role]);
@@ -563,9 +572,9 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
               {hasUnread && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-coral" />}
             </Link>
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-coral text-sm font-bold text-white">PM</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-coral text-sm font-bold text-white">{(signedInRole ?? ROLE_LABEL[params.role]).split(/[\s/]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
             <span>
-              <span className="block text-sm font-bold text-text">Prince M.</span>
+              <span className="block text-sm font-bold text-text">{signedInRole ?? ROLE_LABEL[params.role]}</span>
               <span className="block text-xs text-faint">{ROLE_LABEL[params.role]} account</span>
             </span>
           </div>
@@ -598,14 +607,14 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
               {userRows.length === 0 ? <p className="mt-3 text-sm text-dim">No activity yet — bookings, offers and enquiries will appear here when they happen.</p> : (
                 <>
                   {dashSearch && filteredRows.length === 0 && <p className="mt-3 text-sm text-dim">No activity matches “{dashSearch}”.</p>}
-                  <div className="overflow-x-auto">
-                    <table className="mt-4 w-full min-w-[420px] text-sm">
+                  <div>
+                    <table className="mt-4 w-full text-sm">
                       <tbody>
                         {filteredRows.map((r) => (
                           <tr key={r[0] + r[1]} className="border-t border-line">
                             <td className="py-3 pr-2 font-medium text-text">{r[3] ? <Link href={r[3]} className="font-medium text-coral hover:underline">{r[0]}</Link> : r[0]}</td>
                             <td className="py-3 pr-2 text-dim">{r[1]}</td>
-                            <td className="py-3"><span className="rounded-full bg-coral/10 px-2.5 py-1 text-xs font-semibold text-coral">{r[2]}</span></td>
+                            <td className="py-3"><span className="whitespace-nowrap rounded-full bg-coral/10 px-2.5 py-1 text-xs font-semibold text-coral">{r[2]}</span></td>
                           </tr>
                         ))}
                       </tbody>
@@ -886,7 +895,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                   })}
                   {pendingProps.map((p) => (
                     <li key={`pending-${p.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2">
-                      <span><strong>{p.title}</strong> · {p.city} · {p.priceLabel}</span>
+                      <span><Link href={`/properties/${p.id}`} onClick={() => markOwnerPreview(p.id)} className="font-semibold text-coral hover:underline">{p.title}</Link> · {p.city} · {p.priceLabel}</span>
                       <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">Pending review</span>
                     </li>
                   ))}

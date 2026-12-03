@@ -22,7 +22,8 @@ export default function AuthPage() {
     setAuth(a);
   };
   const signOut = () => { store.clearAuth(); setAuth(null); setOtpSent(false); setOtp(''); };
-  const dashboardFor = (r: string) => r === 'Admin' ? 'admin' : r === 'Seller / Owner' ? 'seller' : r === 'Agent / Broker' || r === 'Builder' ? 'builder' : r === 'Hotel Host' ? 'host' : 'user';
+  // (f) Agents belong on the Seller / Agent dashboard, not the Builder one.
+  const dashboardFor = (r: string) => r === 'Admin' ? 'admin' : r === 'Seller / Owner' || r === 'Agent / Broker' ? 'seller' : r === 'Builder' ? 'builder' : r === 'Hotel Host' ? 'host' : 'user';
 
   if (auth) {
     return (
