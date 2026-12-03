@@ -354,12 +354,22 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
     ['Offers', String(offers.length)],
   ];
 
+  // Link an enquiry to its listing when the itemId is known (QA R5 F4):
+  // the enquiry was filed against a real property/product/stay.
+  const enquiryHref = (itemId?: string | null): string | undefined => {
+    if (!itemId) return undefined;
+    if (apiProps?.some((p) => p.id === itemId)) return `/properties/${itemId}`;
+    if (apiProds?.some((p) => p.id === itemId)) return `/marketplace/${itemId}`;
+    if (apiStays?.some((s) => s.id === itemId)) return `/stays/${itemId}`;
+    return undefined;
+  };
+
   // ---- Recent activity rows, all from real rows (no demo rows anywhere).
-  const userRows: [string, string, string][] = params.role === 'user'
+  const userRows: [string, string, string, string?][] = params.role === 'user'
     ? [
         ...bookings.map((b): [string, string, string] => [`${b.stay}, ${b.city}`, `Booking · ${b.code}`, 'Confirmed']),
         ...offers.map((o): [string, string, string] => [o.title, `Offer ${inr(o.amount)}`, o.status === 'Countered' ? `Countered ${inr(o.counter || o.amount)}` : (o.status || 'Sent')]),
-        ...enquiries.map((e): [string, string, string] => [e.item, `Visit enquiry · ${e.date}`, 'Requested']),
+        ...enquiries.map((e): [string, string, string, string?] => [e.item, `Visit enquiry · ${e.date}`, 'Requested', enquiryHref(apiEnquiryByKey[e.item + e.date]?.itemId)]),
       ].slice(0, 6)
     : params.role === 'seller'
       ? [
@@ -374,7 +384,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
         : params.role === 'builder'
           ? [
               ...myProps.map((p): [string, string, string] => [p.title, `${p.city} · ${p.priceLabel}`, propStatus(p.id) === 'pending' ? 'Pending review' : 'Your property — Live']),
-              ...enquiries.map((e): [string, string, string] => [e.item, `Enquiry · ${e.date}`, e.kind === 'visit' ? 'Visit requested' : 'Contact']),
+              ...enquiries.map((e): [string, string, string, string?] => [e.item, `Enquiry · ${e.date}`, e.kind === 'visit' ? 'Visit requested' : 'Contact', enquiryHref(apiEnquiryByKey[e.item + e.date]?.itemId)]),
             ].slice(0, 6)
           : [
               ...(apiReports ?? []).filter((r) => r.status === 'open').slice(0, 3).map((r): [string, string, string] => [r.title, `Report · ${r.reason}`, 'Open']),
@@ -388,7 +398,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
   const sidebarNav: [string, string][] = [
     ['Overview', ROLE_DASHBOARD[params.role]],
     ['My listings', '#my-listings'],
-    ['Bookings', ROLE_DASHBOARD[params.role]],
+    ['Bookings', '#bookings'],
     ['Messages', '/chat'],
     ['Saved items', '/wishlist'],
     ['Notifications', '/notifications'],
@@ -456,7 +466,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
 
           {/* Charts */}
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <div className="bf-card min-w-0 rounded-2xl p-4">
+            <div className="bf-card min-w-0 rounded-2xl p-4" id="bookings">
               <h2 className="font-semibold text-text">Bookings &amp; enquiries — last 7 days</h2>
               <div className="mt-2 flex items-center gap-4 text-xs font-semibold text-dim">
                 <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-coral" /> Bookings</span>
@@ -474,7 +484,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                       <tbody>
                         {filteredRows.map((r) => (
                           <tr key={r[0] + r[1]} className="border-t border-line">
-                            <td className="py-3 pr-2 font-medium text-text">{r[0]}</td>
+                            <td className="py-3 pr-2 font-medium text-text">{r[3] ? <Link href={r[3]} className="font-medium text-coral hover:underline">{r[0]}</Link> : r[0]}</td>
                             <td className="py-3 pr-2 text-dim">{r[1]}</td>
                             <td className="py-3"><span className="rounded-full bg-coral/10 px-2.5 py-1 text-xs font-semibold text-coral">{r[2]}</span></td>
                           </tr>
@@ -518,9 +528,10 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                     );
                   })}
                   {enquiries.map((e) => {
+                    const href = enquiryHref(apiEnquiryByKey[e.item + e.date]?.itemId);
                     return (
                       <li key={e.item + e.date} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
-                        <span><strong>{e.kind === 'visit' ? 'Visit' : 'Contact'} enquiry</strong> · {e.item} · {e.name} · {e.date}</span>
+                        <span><strong>{e.kind === 'visit' ? 'Visit' : 'Contact'} enquiry</strong> · {href ? <Link href={href} className="font-semibold text-coral hover:underline">{e.item}</Link> : e.item} · {e.name} · {e.date}</span>
                         <span className="text-xs text-faint">Removal is handled by an admin — contact support if this needs deleting.</span>
                       </li>
                     );
@@ -691,7 +702,10 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
 
           {params.role === 'builder' && (
             <div className="bf-card mt-4 rounded-2xl p-4" id="my-listings">
-              <h2 className="font-semibold text-text">My properties</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-text">My properties</h2>
+                <Link href="/properties/post" className="bf-btn-3d rounded-xl px-4 py-2 text-sm font-bold text-white">+ Post a property — FREE</Link>
+              </div>
               <p className="mt-1 text-[13px] text-dim">Edit the price, pause a property, or resume it. Pausing hides the property at once; resuming sends it for admin re-review before it goes live again.</p>
               {myProps.length === 0 && pendingProps.length === 0 ? (
                 <p className="mt-3 text-sm text-dim">No properties posted yet.</p>
