@@ -183,7 +183,11 @@ export async function POST(req: Request) {
     }
     const furnishing = reqStr(body, 'furnishing', 50) || 'Unfurnished';
     if (!FURNISHINGS.includes(furnishing)) return fail('furnishing must be Furnished, Semi-Furnished or Unfurnished', 400);
-    const img = optStr(body, 'img', 2000) || TYPE_IMG[type] || TYPE_IMG.Apartment;
+    // A user-uploaded cover photo is a data-URL (~1.4MB base64), far over
+    // optStr's 2000-char cap — read it raw so it actually persists instead
+    // of silently falling back to a stock photo.
+    const rawImg = typeof body.img === 'string' ? body.img : '';
+    const img = rawImg.startsWith('data:image/') ? rawImg : (optStr(body, 'img', 2000) || TYPE_IMG[type] || TYPE_IMG.Apartment);
     const desc = optStr(body, 'desc', 5000) || 'Posted on Brikflo.';
     // RERA flag + poster role used to be hardcoded (false / 'Owner') and the
     // values the form sent were dropped, so a RERA-registered listing could
@@ -221,6 +225,15 @@ export async function POST(req: Request) {
       ? imagesRaw.map(String).filter((s) => s.startsWith('data:image/') || s.startsWith('http')).slice(0, 6)
       : [];
     const floorPlan = optStr(body, 'floorPlan', 2000000);
+    // Genuine photos are mandatory on new listings: 2–3 user photos in
+    // total across the cover `img` and the gallery `images`
+    // (de-duplicated — the form sends the cover in both). A stock
+    // TYPE_IMG fallback URL never counts.
+    const userPhotos = new Set<string>(images);
+    if (rawImg.startsWith('data:image/')) userPhotos.add(rawImg);
+    if (userPhotos.size < 2 || userPhotos.size > 3) {
+      return fail('Please upload 2–3 photos of the property (mandatory).', 400);
+    }
     // Round 4: optional coordinates (poster-supplied pin; never invented).
     // Absent stays NULL; present-but-invalid or out of range is a 400.
     const lat = body.lat === undefined || body.lat === null ? null : reqNum(body, 'lat');

@@ -163,13 +163,14 @@ export default function PostPropertyPage() {
     reader.readAsDataURL(f);
   };
 
-  // Gallery: up to 6 extra photos (same ≤1MB rule as the main photo).
+  // Gallery: extra photos towards the mandatory 2–3 total (same ≤1MB rule
+  // as the main photo). Main photo + gallery together must be 2–3.
   const [gallery, setGallery] = useState<string[]>([]);
   const [galleryError, setGalleryError] = useState('');
   const onGallery = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const remaining = 6 - gallery.length;
-    if (remaining <= 0) { setGalleryError('Up to 6 gallery photos.'); return; }
+    const remaining = 3 - (photoData ? 1 : 0) - gallery.length;
+    if (remaining <= 0) { setGalleryError('Upload 2–3 photos in total.'); return; }
     const picked = [...files].slice(0, remaining);
     const bad = picked.find((f) => !f.type.startsWith('image/') || f.size > 1024 * 1024);
     if (bad) { setGalleryError('Each gallery photo must be an image under 1 MB.'); return; }
@@ -181,7 +182,7 @@ export default function PostPropertyPage() {
       reader.onload = () => {
         results.push(String(reader.result || ''));
         done += 1;
-        if (done === picked.length) setGallery((g) => [...g, ...results].slice(0, 6));
+        if (done === picked.length) setGallery((g) => [...g, ...results].slice(0, 3 - (photoData ? 1 : 0)));
       };
       reader.readAsDataURL(f);
     });
@@ -208,6 +209,13 @@ export default function PostPropertyPage() {
     if (pincode.trim() && !isValidPincode(pincode.trim())) { setError('PIN code must be 6 digits (or leave it blank).'); return; }
     if (!(+price > 0)) { setError('Please add a price above ₹0.'); return; }
     if (!(+area > 0)) { setError('Please add the area in sq.ft.'); return; }
+    // Genuine photos are mandatory: 2–3 in total (main photo + gallery).
+    const photoCount = (photoData ? 1 : 0) + gallery.length;
+    if (photoCount < 2 || photoCount > 3) {
+      setPhotoError('Please upload 2–3 photos of the property (mandatory).');
+      setError('Please upload 2–3 photos of the property (mandatory).');
+      return;
+    }
     // No fake rating: user-posted listings stay unrated until reviewed.
     // No BHK for Plot/Commercial, no baths for Plot (left 0, not defaulted).
     const p = {
@@ -216,7 +224,9 @@ export default function PostPropertyPage() {
       furnishing, postedBy, rera, state: stateName, pincode: pincode.trim() || undefined,
       lat: detectedAt && detectedAt.city === effectiveCity && detectedAt.locality === effectiveLocality ? detectedAt.lat : null,
       lng: detectedAt && detectedAt.city === effectiveCity && detectedAt.locality === effectiveLocality ? detectedAt.lng : null,
-      img: photoData || TYPE_IMG[type] || TYPE_IMG.Apartment,
+      // The cover is the first genuine photo; the gallery holds all of
+      // them (the detail page shows the gallery when non-empty).
+      img: photoData || gallery[0] || TYPE_IMG[type] || TYPE_IMG.Apartment,
       amenities, desc: desc.trim() || 'Posted on Brikflo.',
       views: 1, listingType, mine: true as const,
       deposit: deposit ? +deposit : null,
@@ -235,7 +245,7 @@ export default function PostPropertyPage() {
       commercialPreleased: listingType === 'Commercial' ? commercialPreleased : null,
       commercialParking: listingType === 'Commercial' ? commercialParking.trim() || null : null,
       landmarks: landmarks.trim() || null,
-      images: gallery,
+      images: photoData ? [photoData, ...gallery] : gallery,
       floorPlan: floorPlanData || null,
     };
     try {
@@ -420,7 +430,7 @@ export default function PostPropertyPage() {
         {price && <p className="rounded-xl bg-coral/10 p-3 text-sm">Your listing will show as <strong>{priceLabel(+price, listingType)}</strong></p>}
         <div><label className={label} htmlFor="pp-desc">Description</label><textarea id="pp-desc" value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} placeholder="Highlights, nearby landmarks, who it suits…" className={input} /></div>
         <div>
-          <label className={label} htmlFor="pp-photo">Photo</label>
+          <label className={label} htmlFor="pp-photo">Upload 2–3 photos (mandatory)</label>
           <input id="pp-photo" type="file" accept="image/*" onChange={(e) => onPhoto(e.target.files)} className="mt-1 w-full rounded-lg border border-dashed border-line px-3 py-6 text-sm" />
           {photoData && (
             <div className="mt-2 flex items-center gap-3">
@@ -430,10 +440,10 @@ export default function PostPropertyPage() {
             </div>
           )}
           {photoError && <p className="mt-2 text-sm text-amber-700">{photoError}</p>}
-          <p className="mt-1 text-xs text-faint">Your photo is stored with your listing (under 1 MB).</p>
+          <p className="mt-1 text-xs text-faint">Upload 2–3 photos of this property (each under 1 MB). Only photos you took.</p>
         </div>
         <div>
-          <label className={label} htmlFor="pp-gallery">More photos <span className="font-normal text-faint">(optional, up to 6)</span></label>
+          <label className={label} htmlFor="pp-gallery">More photos <span className="font-normal text-faint">(2–3 photos in total, mandatory)</span></label>
           <input id="pp-gallery" type="file" accept="image/*" multiple onChange={(e) => onGallery(e.target.files)} className="mt-1 w-full rounded-lg border border-dashed border-line px-3 py-6 text-sm" />
           {gallery.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
