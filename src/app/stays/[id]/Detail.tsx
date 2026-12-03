@@ -17,6 +17,7 @@ const STAY_SEED_REVIEWS = [
 ];
 import Gallery from '@/components/Gallery';
 import ReportButton from '@/components/ReportButton';
+import { SpecIcon } from '@/components/SpecIcon';
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&q=80';
 
@@ -112,12 +113,31 @@ export default function StayDetail({ params, initialItem }: { params: { id: stri
         </div>
         <p className="text-2xl font-bold text-brand">{inr(s.price)} <span className="text-base font-normal text-faint">/ night</span></p>
       </div>
+      {/* Spec icon grid (D6) — the key facts under the price, no scroll needed. */}
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {[
+          { icon: 'building', label: 'Type', value: s.type },
+          { icon: 'pin', label: 'Location', value: `${s.area}, ${s.city}` },
+          { icon: 'bed', label: 'Rooms', value: `${s.rooms.length} room${s.rooms.length === 1 ? '' : 's'}` },
+          { icon: 'user', label: 'Sleeps up to', value: s.rooms.length > 0 ? `${Math.max(...s.rooms.map((r) => r.sleeps))} guests` : '—' },
+          { icon: 'tag', label: 'From', value: `${inr(s.price)} / night` },
+          { icon: 'star', label: 'Rating', value: reviewCount === null ? '…' : reviewCount > 0 ? `★ ${reviewAvg} (${reviewCount})` : 'New — no reviews yet' },
+        ].map((c) => (
+          <div key={c.label} className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-2.5">
+            <span className="shrink-0 text-coral"><SpecIcon name={c.icon} /></span>
+            <span className="min-w-0">
+              <span className="block text-[11px] font-bold uppercase tracking-wide text-faint">{c.label}</span>
+              <span className="block truncate text-[13.5px] font-bold text-text">{c.value}</span>
+            </span>
+          </div>
+        ))}
+      </div>
       <p className="mt-4 max-w-3xl leading-relaxed text-dim">{s.desc}</p>
       {'mine' in s && s.mine && <p className="mt-3 w-fit rounded-full bg-coral/10 px-3 py-1 text-xs font-bold text-coral">Your listing</p>}
       {unavailable && <p className="mt-3 w-fit rounded-xl bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800">Currently unavailable — the host has paused bookings for this stay.</p>}
       <h2 className="mt-8 text-xl font-bold">Amenities</h2>
       <div className="mt-3 flex flex-wrap gap-2">{s.amenities.map((a) => <span key={a} className="rounded-full border border-line px-3 py-1 text-sm">{a}</span>)}</div>
-      <h2 className="mt-8 text-xl font-bold">Rooms</h2>
+      <h2 id="rooms" className="mt-8 scroll-mt-24 text-xl font-bold">Rooms</h2>
       <div className="mt-4 grid gap-4 md:grid-cols-3">
         {s.rooms.map((r) => (
           <div key={r.name} className="bf-card bf-lift rounded-2xl p-5">
@@ -213,6 +233,18 @@ export default function StayDetail({ params, initialItem }: { params: { id: stri
       <h2 className="mt-8 text-xl font-bold">House rules</h2>
       <p className="mt-2 text-sm text-dim">Check-in 2 PM · Check-out 11 AM · No smoking indoors · Pets on request · Government ID required at check-in.</p>
       <div className="mt-8 max-w-xl"><ReportButton itemId={s.id} itemType="stay" title={s.name} /></div>
+      {/* Spacer so the fixed summary bar never covers the report button. */}
+      <div className="h-24" aria-hidden />
+      {/* Sticky summary bar (D4): price + primary action, always one tap away. */}
+      <div className="fixed inset-x-0 bottom-16 z-40 border-t border-line bg-white/95 shadow-[0_-12px_28px_-12px_rgba(0,0,0,0.35)] backdrop-blur md:bottom-0">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-bold text-text">{s.name}</p>
+            <p className="text-lg font-extrabold leading-tight text-brand">{inr(s.price)} <span className="text-xs font-semibold text-faint">/ night</span></p>
+          </div>
+          <a href="#rooms" className="shrink-0 rounded-xl bg-[#D92323] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#b91e1e]">See rooms</a>
+        </div>
+      </div>
     </div>
   );
 }

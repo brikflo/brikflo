@@ -14,6 +14,7 @@ import Gallery from '@/components/Gallery';
 import ReportButton from '@/components/ReportButton';
 import TotalCostCard from '@/components/TotalCostCard';
 import { localityHref } from '@/lib/locality';
+import { SpecIcon } from '@/components/SpecIcon';
 
 export default function PropertyDetail({ params, initialItem }: { params: { id: string }; initialItem?: ApiProperty | Property }) {
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
@@ -75,6 +76,45 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
   const postedRaw = (p as ApiProperty).createdAt;
   const postedDate = postedRaw ? new Date(postedRaw).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
   const hasTerms = attrs.deposit != null || attrs.maintenanceMonthly != null || !!attrs.brokerage || !!attrs.availability;
+  // Price per sq ft — sale listings only (rent is monthly, so a per-sq-ft
+  // sale figure would mislead).
+  const pricePerSqft = !isRental && p.area > 0 && p.price > 0 ? Math.round(p.price / p.area) : null;
+  // Spec icon grid (D6): icon + label + value cells under the price.
+  const specCells: { icon: string; label: string; value: string }[] = [
+    { icon: 'area', label: 'Area', value: `${p.area.toLocaleString('en-IN')} sqft` },
+    ...(p.bhk ? [{ icon: 'bed', label: 'Bedrooms', value: `${p.bhk} BHK` }] : []),
+    ...(p.baths ? [{ icon: 'bath', label: 'Bathrooms', value: `${p.baths} Bath` }] : []),
+    { icon: 'sofa', label: 'Furnishing', value: p.furnishing },
+    ...(attrs.floorNo != null ? [{ icon: 'floor', label: 'Floor', value: `Floor ${attrs.floorNo}` }] : []),
+    ...(attrs.facing ? [{ icon: 'compass', label: 'Facing', value: attrs.facing }] : []),
+    ...(attrs.possessionStatus ? [{ icon: 'key', label: 'Possession', value: attrs.possessionStatus }] : []),
+    { icon: 'user', label: 'Posted by', value: p.postedBy },
+  ];
+  // Key details table (D4): the first content block — every spec as a
+  // label/value row. Missing values say "Not specified", never a guess.
+  const keyDetails: { label: string; value: string }[] = [
+    { label: 'Configuration', value: p.bhk ? `${p.bhk} BHK · ${p.type}` : p.type },
+    { label: 'Area', value: `${p.area.toLocaleString('en-IN')} sqft` },
+    { label: 'Price', value: pricePerSqft ? `${p.priceLabel} (${inr(pricePerSqft)} per sq ft)` : p.priceLabel },
+    { label: 'Floor', value: attrs.floorNo != null ? `Floor ${attrs.floorNo}` : 'Not specified' },
+    { label: 'Facing', value: attrs.facing ?? 'Not specified' },
+    { label: 'Furnishing', value: p.furnishing },
+    { label: 'Possession', value: attrs.possessionStatus ? (attrs.possessionDate ? `${attrs.possessionStatus} · ${attrs.possessionDate}` : attrs.possessionStatus) : 'Not specified' },
+    { label: 'Age', value: attrs.ageYears != null ? (attrs.ageYears === 0 ? 'New construction' : `${attrs.ageYears} yr${attrs.ageYears === 1 ? '' : 's'} old`) : 'Not specified' },
+    { label: 'Posted by', value: p.postedBy },
+    { label: 'Posted on', value: postedDate ?? 'Not specified' },
+    { label: 'RERA', value: p.rera ? 'Approved' : 'Not specified' },
+  ];
+  // Highlights chips (D4): the strongest selling facts, derived from the
+  // listing's own data — nothing invented.
+  const highlights: string[] = [
+    ...(p.rera ? ['RERA Approved'] : []),
+    ...(attrs.possessionStatus === 'Ready to move' ? ['Ready to move'] : []),
+    ...(p.furnishing === 'Furnished' ? ['Fully furnished'] : p.furnishing === 'Semi-Furnished' ? ['Semi-furnished'] : []),
+    ...(p.postedBy === 'Owner' ? ['Direct from owner'] : []),
+    ...(attrs.ageYears === 0 ? ['New construction'] : []),
+    ...(pricePerSqft ? [`${inr(pricePerSqft)} per sq ft`] : []),
+  ];
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/properties" className="text-sm font-bold text-dim hover:text-coral">← All properties</Link>
@@ -82,22 +122,46 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
         <div className="lg:col-span-2">
           <Gallery images={attrs.images ?? []} main={p.img} alt={p.title} />
           <h1 className="mt-5 text-3xl font-bold">{p.title}</h1>
-          <p className="mt-1 text-dim"><Link href={localityHref(p.city, p.locality)} className="font-semibold text-coral hover:underline">{p.locality}</Link>, {p.city} · {p.type}{postedDate ? ` · Posted ${postedDate}` : ''}</p>
+          <p className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-brand px-3 py-1 text-xs font-bold text-white">{p.listingType}</span>
+            {p.rera && <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-800">RERA Approved</span>}
+            {'mine' in p && p.mine && <span className="rounded-full bg-coral/10 px-3 py-1 text-xs font-semibold text-brand">Your listing</span>}
+          </p>
+          <p className="mt-2 text-dim"><Link href={localityHref(p.city, p.locality)} className="font-semibold text-coral hover:underline">{p.locality}</Link>, {p.city} · {p.type}{postedDate ? ` · Posted ${postedDate}` : ''}</p>
           <p className="mt-3 text-3xl font-bold text-brand">{p.priceLabel}</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <span className="rounded-full bg-brand px-3 py-1 text-sm font-semibold text-white">{p.listingType}</span>            {p.bhk ? <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{p.bhk} BHK</span> : null}
-            {p.baths ? <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{p.baths} Bath</span> : null}
-            <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{p.area.toLocaleString('en-IN')} sqft</span>
-            <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{p.furnishing}</span>
-            <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{p.postedBy}</span>
-            {attrs.possessionStatus && <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{attrs.possessionStatus}</span>}
-            {attrs.possessionDate && <span className="rounded-full bg-surface2 px-3 py-1 text-sm">Possession {attrs.possessionDate}</span>}
-            {attrs.floorNo != null && <span className="rounded-full bg-surface2 px-3 py-1 text-sm">Floor {attrs.floorNo}</span>}
-            {attrs.facing && <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{attrs.facing} facing</span>}
-            {attrs.ageYears != null && <span className="rounded-full bg-surface2 px-3 py-1 text-sm">{attrs.ageYears} yr{attrs.ageYears === 1 ? '' : 's'} old</span>}
-            {p.rera && <span className="rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-800">RERA Approved</span>}
-            {'mine' in p && p.mine && <span className="rounded-full bg-coral/10 px-3 py-1 text-sm font-semibold text-brand">Your listing</span>}
+          {pricePerSqft && <p className="mt-1 text-sm font-semibold text-dim">{inr(pricePerSqft)} per sq ft</p>}
+          {/* Spec icon grid (D6) — the key facts under the price, no scroll needed. */}
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {specCells.map((c) => (
+              <div key={c.label} className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-2.5">
+                <span className="shrink-0 text-coral"><SpecIcon name={c.icon} /></span>
+                <span className="min-w-0">
+                  <span className="block text-[11px] font-bold uppercase tracking-wide text-faint">{c.label}</span>
+                  <span className="block truncate text-[13.5px] font-bold text-text">{c.value}</span>
+                </span>
+              </div>
+            ))}
           </div>
+          {/* Key details table (D4) — the first content block after the price. */}
+          <h2 className="mt-8 text-xl font-bold">Key details</h2>
+          <dl className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+            {keyDetails.map((row) => (
+              <div key={row.label} className="flex justify-between gap-4 px-4 py-2.5 text-sm">
+                <dt className="text-faint">{row.label}</dt>
+                <dd className="text-right font-medium text-text">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+          {highlights.length > 0 && (
+            <>
+              <h2 className="mt-8 text-xl font-bold">Highlights</h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {highlights.map((h) => (
+                  <span key={h} className="rounded-full bg-coral/10 px-3.5 py-1.5 text-[13px] font-bold text-coral">✓ {h}</span>
+                ))}
+              </div>
+            </>
+          )}
           <h2 className="mt-8 text-xl font-bold">About this property</h2>
           <p className="mt-2 leading-relaxed text-dim">{p.desc}</p>
           <h2 className="mt-8 text-xl font-bold">Amenities</h2>
@@ -188,13 +252,29 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
               <p className="text-sm"><Link href="/tools" className="font-semibold text-coral hover:underline">More calculators — eligibility, affordability, stamp duty, rent vs buy →</Link></p>
             </>
           )}
-          <div className="bf-lift"><ContactForm postedBy={p.postedBy} itemTitle={p.title} /></div>
+          <div className="bf-lift" id="contact"><ContactForm postedBy={p.postedBy} itemTitle={p.title} /></div>
           <div className="bf-card rounded-2xl p-5">
             <h3 className="font-semibold">Guides</h3>
             <p className="mt-1 text-sm text-dim">Buying, RERA basics and more from the Brikflo blog.</p>
             <p className="mt-2 text-sm"><Link href="/guides" className="font-semibold text-coral hover:underline">Buyer &amp; renter guides →</Link></p>
           </div>
           <ReportButton itemId={p.id} itemType="property" title={p.title} />
+        </div>
+      </div>
+      {/* Spacer so the fixed summary bar never covers the similar listings. */}
+      <div className="h-24" aria-hidden />
+      {/* Sticky summary bar (D4): price + primary action, always one tap away.
+          Sits above the mobile bottom bar (bottom-16) and at the very bottom
+          on desktop (bottom-0). */}
+      <div className="fixed inset-x-0 bottom-16 z-40 border-t border-line bg-white/95 shadow-[0_-12px_28px_-12px_rgba(0,0,0,0.35)] backdrop-blur md:bottom-0">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-bold text-text">{p.title}</p>
+            <p className="text-lg font-extrabold leading-tight text-brand">{p.priceLabel}</p>
+          </div>
+          <a href="#contact" className="shrink-0 rounded-xl bg-[#D92323] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#b91e1e]">
+            Contact {p.postedBy === 'Owner' ? 'owner' : p.postedBy.toLowerCase()}
+          </a>
         </div>
       </div>
     </div>
