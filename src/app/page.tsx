@@ -3,7 +3,10 @@ import { JsonLd, itemListJsonLd, pageMetadata } from '@/lib/seo';
 import { CITIES } from '@/lib/data';
 
 export const metadata = pageMetadata({
-  title: 'Buy, Sell & Rent Verified Properties in India',
+  // Absolute: the root page sits in the same segment as the root layout,
+  // so the layout's title template does NOT apply to it (it does apply to
+  // every child segment). Spell the suffix out to match the other pages.
+  title: 'Buy, Sell & Rent Verified Properties in India — Brikflo',
   description: 'Buy, sell and rent homes across India on Brikflo — verified properties, RERA-registered projects and locality guides, all in one place.',
   path: '/',
   keywords: ['properties India', 'buy home India', 'rent home India', 'flats for sale India', 'RERA projects'],

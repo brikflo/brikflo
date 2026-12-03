@@ -25,13 +25,14 @@ export function pageMetadata(opts: {
   keywords?: string[];
   ogImage?: string;
 }): Metadata {
+  const ogTitle = opts.title.endsWith(' — Brikflo') ? opts.title : `${opts.title} — Brikflo`;
   return {
     title: opts.title,
     description: opts.description,
     keywords: opts.keywords,
     alternates: { canonical: canonical(opts.path) },
     openGraph: {
-      title: `${opts.title} — Brikflo`,
+      title: ogTitle,
       description: opts.description,
       url: canonical(opts.path),
       siteName: SITE_NAME,
@@ -42,7 +43,7 @@ export function pageMetadata(opts: {
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${opts.title} — Brikflo`,
+      title: ogTitle,
       description: opts.description,
     },
   };
