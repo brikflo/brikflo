@@ -44,16 +44,25 @@ function CheckoutInner() {
   const roomName = room?.name ?? roomNameParam;
   // The server rejects guests > 8, so the cap is the room's sleeps AND 8.
   const maxGuests = Math.min(room?.sleeps ?? 2, 8);
+  // Dates are collected on this page (QA Round 1 P1-5): a booking must
+  // never confirm without them. Prefilled from the URL when the stay page
+  // passed a saved trip; otherwise the guest picks them here.
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [checkIn, setCheckIn] = useState(sp.get('checkIn') || '');
+  const [checkOut, setCheckOut] = useState(sp.get('checkOut') || '');
+  const rawNights = checkIn && checkOut
+    ? Math.round((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000)
+    : null;
   const tripNights = (() => {
-    const ci = sp.get('checkIn');
-    const co = sp.get('checkOut');
-    if (!ci || !co) return null;
-    const n = Math.round((new Date(co).getTime() - new Date(ci).getTime()) / 86400000);
-    return Number.isFinite(n) ? Math.min(30, Math.max(1, n)) : null;
+    if (rawNights === null || !Number.isFinite(rawNights)) return null;
+    return Math.min(30, Math.max(1, rawNights));
   })();
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
   const [nights, setNights] = useState(tripNights || 3);
   const [guests, setGuests] = useState(clamp(+(sp.get('guests') || 2), 1, maxGuests));
+  // Nights come from the picked dates when both are set (the input is
+  // disabled then); otherwise from the manual nights input.
+  const effNights = tripNights ?? nights;
   // Keep guests within the room's sleeps once the room loads.
   useEffect(() => { setGuests((g) => clamp(g, 1, maxGuests)); }, [maxGuests]);
   const [coupon, setCoupon] = useState('');
@@ -84,7 +93,7 @@ function CheckoutInner() {
     getSettings().then((s) => setFeePct(s.platformFeePercent || 0)).catch(() => {});
   }, []);
 
-  const subtotal = roomPrice * nights;
+  const subtotal = roomPrice * effNights;
   const discount = applied ? Math.round(subtotal * (discountPct / 100)) : 0;
   const taxes = Math.round((subtotal - discount) * 0.12);
   const platformFee = feePct > 0 ? Math.round((subtotal - discount) * (feePct / 100)) : 0;
@@ -97,6 +106,12 @@ function CheckoutInner() {
     if (!validPhone(guestPhone.trim())) { setFormError('Please enter a valid 10-digit Indian mobile number (starting 6–9).'); return; }
     const gstinClean = gstin.trim().toUpperCase();
     if (gstinClean && !GSTIN_RE.test(gstinClean)) { setFormError('GSTIN looks invalid — it should be 15 characters (e.g. 27ABCDE1234F1Z5). Leave it blank if you do not have one.'); return; }
+    // Dates are mandatory: never confirm a dateless booking (QA Round 1
+    // P1-5). Flag a bad range here instead of silently clamping it.
+    if (!checkIn || !checkOut) { setFormError('Pick check-in and check-out dates to confirm your stay.'); return; }
+    if (rawNights === null || rawNights < 1) { setFormError('Check-out must be after check-in.'); return; }
+    if (rawNights > 30) { setFormError('Stays are limited to 30 nights — pick a shorter trip.'); return; }
+    if (checkIn < todayStr) { setFormError('Check-in can’t be in the past.'); return; }
     setFormError('');
     // The server recomputes the total from the stay/room price × nights
     // minus any validated coupon — the client total below is display-only
@@ -104,10 +119,10 @@ function CheckoutInner() {
     // errors, so a rejection never shows a false confirmation; only a
     // network failure falls back to the on-device mirror (offline: true).
     const payload = {
-      code, stayId: stay.id, stay: stay.name, city: stay.city, room: roomName, nights, guests, total,
+      code, stayId: stay.id, stay: stay.name, city: stay.city, room: roomName, nights: effNights, guests, total,
       method: payMethod, guestName: guestName.trim(), guestEmail: guestEmail.trim(),
       guestPhone: guestPhone.trim(), gstin: gstinClean || null,
-      checkIn: sp.get('checkIn') || null, checkOut: sp.get('checkOut') || null,
+      checkIn, checkOut,
       date: new Date().toISOString().slice(0, 10), couponCode: applied ? appliedCode : null,
     };
     try {
@@ -148,9 +163,9 @@ function CheckoutInner() {
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <p className="text-5xl">✅</p>
         <h1 className="mt-4 text-3xl font-bold">Booking confirmed</h1>
-        <p className="mt-2 text-dim">Your stay at <strong>{stay.name}</strong>, {stay.city} is confirmed for {doneNights ?? nights} nights, {guests} guests.</p>
+        <p className="mt-2 text-dim">Your stay at <strong>{stay.name}</strong>, {stay.city} is confirmed for {doneNights ?? effNights} nights, {guests} guests.</p>
         <p className="mt-4 inline-block rounded-xl bg-coral/10 px-5 py-3 font-bold text-brand">Booking code: {code}</p>
-        <p className="mt-3 text-sm text-faint">Total paid (demo): {inr(doneTotal ?? total)} via {payMethod}. A confirmation has been added to your dashboard.{offlineNote ? ` ${offlineNote}` : ''}</p>
+        <p className="mt-3 text-sm text-faint">Total (demo — no payment taken): {inr(doneTotal ?? total)} via {payMethod}. A confirmation has been added to your dashboard.{offlineNote ? ` ${offlineNote}` : ''}</p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/dashboard/user" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">View my bookings</Link>
           <Link href="/stays" className="rounded-full border border-line px-5 py-2.5 font-semibold">Book another stay</Link>
@@ -168,8 +183,13 @@ function CheckoutInner() {
             <h2 className="font-semibold">Your stay</h2>
             <p className="mt-2"><strong>{stay.name}</strong> — {roomName}</p>
             <p className="text-sm text-dim">{stay.area}, {stay.city}</p>
+            <div className="mt-4 flex flex-wrap gap-4">
+              <label className="text-sm">Check-in <input type="date" value={checkIn} min={todayStr} onChange={(e) => setCheckIn(e.target.value)} className="ml-1 rounded border border-line px-2 py-1" aria-label="Check-in date" /></label>
+              <label className="text-sm">Check-out <input type="date" value={checkOut} min={checkIn || todayStr} onChange={(e) => setCheckOut(e.target.value)} className="ml-1 rounded border border-line px-2 py-1" aria-label="Check-out date" /></label>
+            </div>
+            {checkIn && checkOut && rawNights !== null && rawNights < 1 && <p className="mt-2 text-sm text-red-700">Check-out must be after check-in.</p>}
             <div className="mt-4 flex gap-4">
-              <label className="text-sm">Nights <input type="number" min={1} max={30} value={nights} disabled={tripNights !== null} title={tripNights !== null ? 'Nights are set by your check-in / check-out dates' : undefined} onChange={(e) => setNights(clamp(+e.target.value, 1, 30))} className="ml-1 w-16 rounded border border-line px-2 py-1 disabled:opacity-50" /></label>
+              <label className="text-sm">Nights <input type="number" min={1} max={30} value={effNights} disabled={tripNights !== null} title={tripNights !== null ? 'Nights are set by your check-in / check-out dates' : undefined} onChange={(e) => setNights(clamp(+e.target.value, 1, 30))} className="ml-1 w-16 rounded border border-line px-2 py-1 disabled:opacity-50" /></label>
               <label className="text-sm">Guests (max {maxGuests} for this room) <input type="number" min={1} max={maxGuests} value={guests} onChange={(e) => setGuests(clamp(+e.target.value, 1, maxGuests))} className="ml-1 w-16 rounded border border-line px-2 py-1" /></label>
             </div>
             {tripNights !== null && <p className="mt-2 text-xs text-dim">Nights are set by your check-in / check-out dates — change the dates to change the stay length.</p>}
@@ -198,7 +218,7 @@ function CheckoutInner() {
           <div className="bf-card bf-lift rounded-2xl p-5">
             <h2 className="font-semibold">Price breakdown</h2>
             <dl className="mt-3 space-y-2 text-sm">
-              <div className="flex justify-between"><dt>{inr(roomPrice)} × {nights} nights</dt><dd>{inr(subtotal)}</dd></div>
+              <div className="flex justify-between"><dt>{inr(roomPrice)} × {effNights} nights</dt><dd>{inr(subtotal)}</dd></div>
               {applied && <div className="flex justify-between text-green-700"><dt>Coupon {appliedCode} (−{discountPct}%)</dt><dd>−{inr(discount)}</dd></div>}
               <div className="flex justify-between"><dt>Taxes &amp; fees (12%)</dt><dd>{inr(taxes)}</dd></div>
               {feePct > 0 && <div className="flex justify-between"><dt>Platform fee ({feePct}%)</dt><dd>{inr(platformFee)}</dd></div>}

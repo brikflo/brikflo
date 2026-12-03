@@ -87,9 +87,13 @@ export async function POST(req: Request) {
       !guestPhone ? 'guestPhone is required' : null,
       methodRaw !== null && normaliseMethod(methodRaw) === null
         ? 'method must be UPI, Card, Net Banking, Pay at Hotel or Cash' : null,
+      // Dates are required (QA Round 1 P1-5): a booking with no dates
+      // used to confirm for a default 3 nights. The checkout page now
+      // collects them, and the server enforces it too.
+      !checkIn ? 'checkIn is required — pick your check-in date' : null,
+      !checkOut ? 'checkOut is required — pick your check-out date' : null,
       checkIn !== null && !isValidDate(checkIn) ? 'checkIn must be YYYY-MM-DD' : null,
       checkOut !== null && !isValidDate(checkOut) ? 'checkOut must be YYYY-MM-DD' : null,
-      (checkIn === null) !== (checkOut === null) ? 'checkIn and checkOut must be given together' : null,
       checkIn !== null && checkOut !== null && checkOut <= checkIn ? 'checkOut must be after checkIn' : null,
       checkIn !== null && checkIn < today() ? 'checkIn must not be in the past' : null,
       clientCode !== null && !/^BF-ST-[A-Z0-9]{4,6}$/.test(clientCode) ? 'code must look like BF-ST-XXXXXX' : null,
