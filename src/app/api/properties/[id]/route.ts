@@ -57,7 +57,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const rows = await sql`SELECT * FROM properties WHERE id = ${params.id}`;
     if (rows.length === 0) return fail('Property not found', 404);
     const oldPrice = Number(rows[0].price);
-    const newLabel = price !== undefined && price !== null ? computePriceLabel(price) : null;
+    // Price label must use the row's own listing type: a Rent/PG price
+    // recomputed without it becomes "₹0 L" instead of "₹25,000/mo".
+    const newLabel = price !== undefined && price !== null ? computePriceLabel(price, String(rows[0].listing_type ?? '')) : null;
     const updated = await sql`UPDATE properties SET
         status = COALESCE(${status}, status),
         price = COALESCE(${price ?? null}, price),

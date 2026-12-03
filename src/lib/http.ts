@@ -267,14 +267,14 @@ export function randomCode(prefix: string): string {
 
 /**
  * Server-side price label. Single rule used by the API and (by contract)
- * by the frontend post form: >= ₹99.5L shows Cr with 2 decimals, otherwise
- * whole Lakhs. NOTE: this rule has no monthly variant — a Rent/PG listing
- * priced at e.g. ₹32,000 shows "₹0 L". If monthly labels are wanted for
- * Rent/PG, the rule needs a listingType branch (frontend + API together).
+ * by the frontend post form: Rent/PG show a monthly amount; sale prices
+ * >= ₹99.5L show Cr with 2 decimals; ₹1L–₹99.5L show whole Lakhs; below
+ * ₹1L the exact rupee amount (a "₹0 L" label would be wrong).
  */
 export function computePriceLabel(price: number, listingType?: string): string {
   // Rent/PG are monthly prices — a Cr/L label would read "₹0 L".
   if (listingType === 'Rent' || listingType === 'PG') return `₹${price.toLocaleString('en-IN')}/mo`;
+  if (price < 100_000) return `₹${price.toLocaleString('en-IN')}`;
   if (price >= 9_950_000) return `₹${(price / 1e7).toFixed(2)} Cr`;
   return `₹${Math.round(price / 1e5)} L`;
 }
