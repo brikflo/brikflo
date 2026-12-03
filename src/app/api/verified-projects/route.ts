@@ -51,7 +51,7 @@ export async function GET(req: Request) {
         AND ($4::text IS NULL OR taluka = $4)
         AND ($5::text IS NULL OR locality = $5)
         AND ($6::text IS NULL OR pincode = $6)
-        AND ($7::text IS NULL OR status = $7)
+        AND ($7::text IS NULL OR LOWER(status) = LOWER($7))
         AND ($8::text IS NULL OR ${metroCaseSql()} = $8)`;
     const params = [like, state, district, taluka, locality, pincode, status, metro];
     const [totalRows] = await sql.query(

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { CITIES } from '@/lib/data';
 import { localityHref } from '@/lib/locality';
 import { JsonLd, breadcrumbJsonLd, faqJsonLd, itemListJsonLd, pageMetadata } from '@/lib/seo';
@@ -80,6 +80,11 @@ export default async function CityHubPage({ params }: { params: { city: string }
     );
   }
   if (rows.length === 0) notFound();
+  // City URLs are case-insensitive (QA Round 1 P2-3): /localities/pune
+  // redirects to the canonical /localities/Pune so there is one URL per
+  // city for SEO and bookmarks. The API match is case-insensitive too.
+  const canonicalCity = rows[0]?.city;
+  if (canonicalCity && canonicalCity !== city) redirect(`/localities/${encodeURIComponent(canonicalCity)}`);
   const state = rows.find((r) => r.state)?.state ?? null;
   const withListings = rows.filter((r) => r.count > 0);
   const directoryOnly = rows.filter((r) => r.count === 0);

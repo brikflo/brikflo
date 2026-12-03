@@ -48,7 +48,7 @@ export async function GET(req: Request) {
         FROM properties p
         WHERE p.status = 'approved' AND p.locality <> ''
           AND (${like}::text IS NULL OR p.locality ILIKE ${like} ESCAPE '\')
-          AND (${city}::text IS NULL OR p.city = ${city})
+          AND (${city}::text IS NULL OR LOWER(p.city) = LOWER(${city}))
           AND (${pin}::text IS NULL OR p.pincode = ${pin})
         GROUP BY p.locality, p.city
         UNION ALL
@@ -56,7 +56,7 @@ export async function GET(req: Request) {
           d.pincode AS pincode, d.state AS state, 'directory' AS source
         FROM india_localities d
         WHERE (${like}::text IS NULL OR d.locality ILIKE ${like} ESCAPE '\' OR d.pincode LIKE ${pinPrefix} ESCAPE '\')
-          AND (${city}::text IS NULL OR d.city = ${city})
+          AND (${city}::text IS NULL OR LOWER(d.city) = LOWER(${city}))
           AND (${pin}::text IS NULL OR d.pincode = ${pin})
           AND NOT EXISTS (
             SELECT 1 FROM properties p2

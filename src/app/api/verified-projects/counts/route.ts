@@ -18,7 +18,7 @@ export async function GET() {
       sql`SELECT count(*)::int AS total FROM verified_projects`,
       sql`SELECT state, count(*)::int AS count FROM verified_projects GROUP BY state ORDER BY count DESC, state ASC`,
       sql`SELECT state, district, count(*)::int AS count FROM verified_projects WHERE district <> '' GROUP BY state, district ORDER BY count DESC, district ASC`,
-      sql`SELECT status, count(*)::int AS count FROM verified_projects WHERE status <> '' GROUP BY status ORDER BY count DESC, status ASC`,
+      sql`SELECT LOWER(status) AS status, count(*)::int AS count FROM verified_projects WHERE status <> '' GROUP BY LOWER(status) ORDER BY count DESC, status ASC`,
       sql.query(
         `SELECT metro, count(*)::int AS count FROM (SELECT ${metroCaseSql()} AS metro FROM verified_projects) t WHERE metro IS NOT NULL GROUP BY metro ORDER BY count DESC, metro ASC`,
       ),

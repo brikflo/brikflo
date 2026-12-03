@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { JsonLd, faqJsonLd } from '@/lib/seo';
 import { emi, inr } from '@/lib/data';
-import { STAMP_DUTY_RATES, registrationEstimate, stampDutyRateForState } from '@/lib/stampDuty';
+import { REGISTRATION_CAP, REGISTRATION_RATE_PCT, STAMP_DUTY_RATES, registrationEstimate, stampDutyRateForState } from '@/lib/stampDuty';
 
 
 const TOOLS_FAQS = [
@@ -222,7 +222,7 @@ export default function ToolsPage() {
               <Num id="sd-price" lab="Property price (₹)" value={sdPrice} set={setSdPrice} />
               <div>
                 <label className={label} htmlFor="sd-state">State</label>
-                <select id="sd-state" value={sdState} onChange={(e) => { setSdState(e.target.value); setSdRate(stampDutyRateForState(e.target.value).rate); }} className={input}>
+                <select id="sd-state" value={sdState} onChange={(e) => { setSdState(e.target.value); setSdRate(stampDutyRateForState(e.target.value).rate); setSdRegRate(REGISTRATION_RATE_PCT); setSdRegCap(REGISTRATION_CAP); }} className={input}>
                   {STAMP_DUTY_RATES.map((r) => <option key={r.state}>{r.state}</option>)}
                 </select>
               </div>

@@ -75,7 +75,7 @@ const CITIES_SHOWCASE = [
   { name: 'Mumbai', state: 'Maharashtra', img: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=800&q=80', href: '/localities/Mumbai' },
   { name: 'Bengaluru', state: 'Karnataka', img: 'https://images.unsplash.com/photo-1596176530529-78163a4f7af2?w=800&q=80', href: '/localities/Bengaluru' },
   { name: 'Delhi', state: 'Delhi', img: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?w=800&q=80', href: '/localities/Delhi' },
-  { name: 'North Goa', state: 'Goa', img: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80', href: '/localities/North Goa' },
+  { name: 'North Goa', state: 'Goa', img: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80', href: '/localities/North%20Goa' },
   { name: 'Jaipur', state: 'Rajasthan', img: 'https://images.unsplash.com/photo-1599661046289-e31897846e41?w=800&q=80', href: '/localities/Jaipur' },
   { name: 'Hyderabad', state: 'Telangana', img: 'https://images.unsplash.com/photo-1572445271230-a78b5944a659?w=800&q=80', href: '/localities/Hyderabad' },
   { name: 'Pune', state: 'Maharashtra', img: 'https://images.unsplash.com/photo-1567157577867-05ccb1388e66?w=800&q=80', href: '/localities/Pune' },
@@ -149,6 +149,20 @@ function CountUp({ value, suffix, decimals = 0 }: { value: number; suffix: strin
       {suffix}
     </span>
   );
+}
+
+/** Read time from an article body (≈200 words/min, minimum 1 min). */
+function readMinutes(body: string[] | undefined): number {
+  const words = (body ?? []).join(' ').split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.ceil(words / 200));
+}
+
+/** Short date for RERA strips: "2031-02-01" → "1 Feb 2031". */
+function fmtShortDate(d: string | null | undefined): string {
+  if (!d) return '';
+  const parsed = new Date(d.length === 10 ? `${d}T00:00:00` : d);
+  if (Number.isNaN(parsed.getTime())) return d;
+  return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export default function HomePage() {
@@ -570,7 +584,7 @@ export default function HomePage() {
             {['Mumbai', 'Bengaluru', 'Pune'].map((c) => (
               <Link key={c} href={`/properties?city=${c}`} className="flex min-h-[44px] items-center rounded-full bg-white/10 px-3 py-2 text-[12.5px] font-semibold text-white hover:bg-white/20">{c}</Link>
             ))}
-            <Link href="/properties?city=North Goa" className="flex min-h-[44px] items-center rounded-full bg-white/10 px-3 py-2 text-[12.5px] font-semibold text-white hover:bg-white/20">North Goa</Link>
+            <Link href="/properties?city=North%20Goa" className="flex min-h-[44px] items-center rounded-full bg-white/10 px-3 py-2 text-[12.5px] font-semibold text-white hover:bg-white/20">North Goa</Link>
             <span className="ml-1 flex items-center gap-1.5 text-[12.5px] text-white/70">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" /><path d="m9 12 2 2 4-4" /></svg>
               {apiProps === null ? 'Live listings across India' : `${totalListings} live listings`}
@@ -662,7 +676,7 @@ export default function HomePage() {
       {showSection('properties') && (
       <Reveal style={{ order: sectionOrder('properties') }}>
       <section className="mx-auto w-full min-w-0 max-w-7xl px-4 pt-8 sm:pt-12">
-        <SectionHead kicker="Properties" title="Featured homes this week" sub="RERA-verified projects and owner-listed homes, refreshed daily." actionLabel="View all properties" actionHref="/properties" />
+        <SectionHead kicker="Properties" title="Homes this week" sub="Fresh owner-listed and builder homes across India." actionLabel="View all properties" actionHref="/properties" />
         <Rail label="Featured homes">
           {visibleProps.slice(0, 8).map((p, i) => <PropertyCard key={p.id} p={p} index={i} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
         </Rail>
@@ -704,7 +718,7 @@ export default function HomePage() {
             {[
               { n: '1', t: 'Search & shortlist', d: 'Search across homes, then shortlist what fits your life and budget.', icon: 'search' },
               { n: '2', t: 'Verify & connect', d: 'RERA-checked projects and direct owner contact — chat directly, no middlemen.', icon: 'shield' },
-              { n: '3', t: 'Book & pay safely', d: 'Transparent pricing and secure payments, every time.', icon: 'card' },
+              { n: '3', t: 'Book with confidence', d: 'Transparent pricing and demo checkout — no real payment is taken.', icon: 'card' },
               { n: '4', t: 'Move in & relax', d: 'Keys, handover and support — all in one place, long after you move in.', icon: 'key' },
             ].map((s) => (
               <div key={s.n} className="bf-card bf-lift relative rounded-2xl p-5">
@@ -792,13 +806,13 @@ export default function HomePage() {
                 <CatIcon name="shield" />
               </span>
               <p className="mt-3 line-clamp-2 min-h-[2.6em] font-display text-[15.5px] font-bold leading-snug text-text">{p.projectName}</p>
-              <p className="mt-1 text-[12.5px] font-semibold text-dim">{p.reraId}</p>
+              <p className="mt-1 truncate text-[12.5px] font-semibold text-dim">{p.reraId}</p>
               <p className="mt-0.5 truncate text-[12.5px] text-faint">{p.promoterName}</p>
               <p className="mt-2 flex flex-wrap items-center gap-2 text-[12px] font-semibold text-dim">
                 <span>{p.district}{p.district && p.state ? ' • ' : ''}{RERA_STATE_NAMES[p.state] ?? p.state}</span>
                 <span className="rounded-full bg-surface2 px-2 py-0.5 text-[11px] font-bold text-dim">{p.status}</span>
               </p>
-              {p.proposedCompletion && <p className="mt-1 text-[12px] text-faint">Proposed completion: {p.proposedCompletion}</p>}
+              {p.proposedCompletion && <p className="mt-1 text-[12px] text-faint">Proposed completion: {fmtShortDate(p.proposedCompletion)}</p>}
             </Link>
           ))}
         </Rail>
@@ -880,7 +894,7 @@ export default function HomePage() {
                 <div className="p-5">
                   <div className="flex items-center gap-2">
                     <span className="rounded-full bg-coral/10 px-2.5 py-1 text-[11.5px] font-bold text-coral">{b.tag}</span>
-                    <span className="text-[11.5px] text-faint">{b.date} · 5 min read</span>
+                    <span className="text-[11.5px] text-faint">{b.date} · {readMinutes((b as ApiBlogPost).body)} min read</span>
                   </div>
                   <h3 className="mt-3 font-display text-[16.5px] font-bold leading-snug text-text">{b.title}</h3>
                   <p className="mt-2 line-clamp-2 text-[13.5px] leading-relaxed text-dim">{b.excerpt}</p>

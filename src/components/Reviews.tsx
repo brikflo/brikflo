@@ -84,7 +84,7 @@ export default function ReviewsSection({ itemId, itemType, seed = [] }: {
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" className="rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" />
           <div className="flex items-center gap-1" role="radiogroup" aria-label="Rating">
             {[1, 2, 3, 4, 5].map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={rating === n} onClick={() => setRating(n)} className={`text-2xl leading-none ${n <= rating ? 'text-coral' : 'text-line'}`} aria-label={`${n} star${n > 1 ? 's' : ''}`}>★</button>
+              <button key={n} type="button" role="radio" aria-checked={rating === n} onClick={() => setRating(n)} className={`min-h-6 min-w-6 text-2xl leading-none ${n <= rating ? 'text-coral' : 'text-line'}`} aria-label={`${n} star${n > 1 ? 's' : ''}`}>★</button>
             ))}
           </div>
         </div>

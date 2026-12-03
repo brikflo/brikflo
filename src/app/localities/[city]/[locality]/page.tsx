@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import LocalityClient from './LocalityClient';
 import { JsonLd, breadcrumbJsonLd, pageMetadata } from '@/lib/seo';
 
@@ -66,6 +66,11 @@ export default async function LocalityPage({ params }: { params: { city: string;
   const locality = decodeURIComponent(params.locality);
   const meta = await fetchLocalityMeta(city, locality);
   if (meta && meta.row === null) notFound();
+  // City/locality URLs are case-insensitive (QA Round 1 P2-3):
+  // /localities/PUNE/Baner redirects to the canonical casing.
+  if (meta?.row && (meta.row.city !== city || meta.row.locality !== locality)) {
+    redirect(`/localities/${encodeURIComponent(meta.row.city)}/${encodeURIComponent(meta.row.locality)}`);
+  }
   return (
     <>
       <JsonLd data={breadcrumbJsonLd([

@@ -23,19 +23,33 @@ function readMinutes(body: string[]): number {
 export default function BlogPage() {
   const [hidden, setHidden] = useState<string[]>([]);
   const [apiPosts, setApiPosts] = useState<ApiBlogPost[] | null>(null);
+  const [q, setQ] = useState('');
   useEffect(() => { setHidden(store.getHidden('blog')); }, []);
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('q')) setQ(sp.get('q') || '');
+  }, []);
   // API is the source of truth; seed data is the offline fallback.
   useEffect(() => {
     let cancelled = false;
     getBlogPosts().then((items) => { if (!cancelled) setApiPosts(items); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
-  const posts = (apiPosts ?? BLOG_POSTS).filter((b) => !hidden.includes(b.id));
+  const posts = (apiPosts ?? BLOG_POSTS)
+    .filter((b) => !hidden.includes(b.id))
+    // ?q= from search results ("View all posts") filters the list (QA Round 1 P2-8).
+    .filter((b) => !q || `${b.title} ${b.excerpt} ${b.tag} ${b.body.join(' ')}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/" className="text-sm font-bold text-dim hover:text-coral">← Back to Home</Link>
       <h1 className="mt-3 font-display text-3xl font-extrabold text-text">Brikflo Blog</h1>
       <p className="mt-1 text-[15px] text-dim">Guides for buyers, sellers and travellers.</p>
+      {q && <p className="mt-2 text-sm text-dim">{posts.length} {posts.length === 1 ? 'article' : 'articles'} matching “{q}” — <Link href="/blog" className="font-semibold text-coral hover:underline">show all</Link></p>}
+      {posts.length === 0 && (
+        <p className="mt-6 rounded-2xl bg-bgsoft p-8 text-center text-dim">
+          {q ? `No articles match “${q}”.` : 'No articles yet.'}
+        </p>
+      )}
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         {posts.map((b) => (
           <Link key={b.id} href={`/blog/${b.id}`} className="bf-card group block overflow-hidden transition hover:-translate-y-1 hover:shadow-lift">
