@@ -37,16 +37,17 @@ export async function GET(req: Request) {
     // mode never matches on pincode.
     const pinPrefix = q && !exact && /^\d+$/.test(q) ? `${q}%` : null;
     const sql = getSql();
+    // Pincode/state come from the directory by locality+city — but a
+    // listing's city name need not match the directory's (Kochi listings
+    // vs the directory's Ernakulam), so a locality-only fallback fills
+    // the gap. The fallback only fires when the locality maps to exactly
+    // ONE value in the directory (MIN + HAVING COUNT(DISTINCT)=1), so an
+    // ambiguous locality name never guesses a wrong state or pincode.
+    // NOTE: no `--` comments inside the sql template below — the Neon
+    // driver rejects them (500, "syntax error at or near ...").
     const rows = await sql`
       SELECT locality, city, count, pincode, state, source FROM (
         SELECT p.locality AS locality, p.city AS city, count(*)::int AS count,
-          -- Pincode/state come from the directory by locality+city — but a
-          -- listing's city name need not match the directory's (Kochi
-          // listings vs the directory's Ernakulam), so a locality-only
-          // fallback fills the gap. The fallback only fires when the
-          // locality maps to exactly ONE value in the directory (MIN +
-          // HAVING COUNT(DISTINCT)=1), so an ambiguous locality name
-          // never guesses a wrong state or pincode.
           COALESCE(
             (SELECT d.pincode FROM india_localities d
               WHERE d.locality = p.locality AND d.city = p.city LIMIT 1),
