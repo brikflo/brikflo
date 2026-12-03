@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { JsonLd, faqJsonLd, pageMetadata } from '@/lib/seo';
 
 export const metadata = pageMetadata({
-  title: 'Help & FAQ — Brikflo',
+  title: 'Help & FAQ',
   description: 'Answers to common Brikflo questions — posting a property, the EMI calculator, and how the site works.',
   path: '/help',
   keywords: ['Brikflo help', 'Brikflo FAQ', 'how to post property Brikflo'],

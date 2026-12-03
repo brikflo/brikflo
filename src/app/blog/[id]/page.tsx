@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
+import { notFound } from 'next/navigation';
 import BlogArticleClient from './BlogArticleClient';
 import { JsonLd, breadcrumbJsonLd, pageMetadata } from '@/lib/seo';
 
@@ -19,13 +20,8 @@ async function fetchPost(id: string) {
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
   const post = await fetchPost(params.id);
-  if (!post) {
-    return pageMetadata({
-      title: 'Blog post not found',
-      description: 'This Brikflo blog post could not be found.',
-      path: `/blog/${params.id}`,
-    });
-  }
+  // Real 404 for an unknown post id (see city hub note).
+  if (!post) notFound();
   return pageMetadata({
     title: post.title,
     description: post.excerpt || post.title,

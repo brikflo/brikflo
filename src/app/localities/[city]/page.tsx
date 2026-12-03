@@ -45,6 +45,13 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: { params: { city: string } }): Promise<Metadata> {
   const city = decodeURIComponent(params.city);
   const rows = await fetchCityRows(city);
+  // 404 here, not in the page component: notFound() thrown inside the page
+  // render is swallowed by the root loading.tsx Suspense boundary and the
+  // route answers 200 with an empty shell (same pre-existing pattern on the
+  // property/project/blog detail pages). generateMetadata runs outside that
+  // boundary, so the 404 status is real. Only 404 when the API positively
+  // returns zero rows — a failed fetch (null) still renders the error state.
+  if (rows !== null && rows.length === 0) notFound();
   const withListings = (rows ?? []).filter((r) => r.count > 0);
   const state = rows?.find((r) => r.state)?.state;
   const desc =

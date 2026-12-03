@@ -78,10 +78,13 @@ async function fetchSimilar(district: string, selfId: string): Promise<VerifiedP
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
   const fetched = await fetchItem(params.id);
-  if (fetched === null || fetched === 'unavailable') {
+  // Real 404 for an unknown id (see city hub note). An 'unavailable' fetch
+  // (API down) still renders the retry state instead of a 404.
+  if (fetched === null) notFound();
+  if (fetched === 'unavailable') {
     return pageMetadata({
-      title: 'RERA project not found',
-      description: 'This RERA-registered project record could not be found on Brikflo.',
+      title: 'RERA project — Brikflo',
+      description: 'This RERA-registered project record could not be loaded right now.',
       path: `/verified-projects/${params.id}`,
     });
   }

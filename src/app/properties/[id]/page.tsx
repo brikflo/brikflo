@@ -37,13 +37,9 @@ async function fetchItem(id: string, includeAll: boolean): Promise<unknown | nul
 export async function generateMetadata({ params, searchParams }: { params: { id: string }; searchParams?: { status?: string } }): Promise<Metadata> {
   const fetched = await fetchItem(params.id, searchParams?.status === 'all');
   const item = fetched === 'unavailable' ? PROPERTIES.find((x) => x.id === params.id) ?? null : (fetched as ApiProperty | null);
-  if (!item) {
-    return pageMetadata({
-      title: 'Property not found',
-      description: 'This Brikflo property listing could not be found.',
-      path: `/properties/${params.id}`,
-    });
-  }
+  // Real 404 (see city hub note): notFound() in generateMetadata runs
+  // outside the loading.tsx Suspense boundary, unlike in the component.
+  if (!item) notFound();
   const verb = item.listingType === 'Rent' ? 'for Rent' : item.listingType === 'PG' ? 'PG' : item.listingType === 'Plot' ? 'for Sale' : item.listingType === 'Commercial' ? 'for Sale' : 'for Sale';
   return pageMetadata({
     title: `${item.title} in ${item.locality}, ${item.city} ${verb} — ${item.priceLabel}`,
