@@ -227,20 +227,21 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
   const [apiBookingIdByCode, setApiBookingIdByCode] = useState<Record<string, string>>({});
   // API is the source of truth; the local store is the offline fallback.
   const loadData = async () => {
-    // F-J/F-I: dashboard lists are scoped to the signed-in user. This app
+    // F-J: dashboard lists are scoped to the signed-in user. This app
     // has no server-side user identity (demo auth), so "own" is proven
     // client-side: the local mirror holds what this browser posted (its
-    // listings) and what it sent (its offers/enquiries). Owned listing
-    // ids also go to /api/enquiries as ownerOf so the API unmasks the
-    // enquirer's phone on those listings only (F-I).
+    // listings) and what it sent (its offers/enquiries). Enquiry phone
+    // numbers stay stripped for non-admins (Round 10: a client-asserted
+    // ?ownerOf= unmask was removed — anyone could pass any listing id
+    // and harvest phones; owner contact by phone needs server-side
+    // owner identity first).
     const localListings = store.getListings();
     const localStays = store.getMyStays();
     const localProps = store.getMyProperties();
     const localOffers = store.getOffers();
     const localEnquiries = store.getEnquiries();
-    const ownedIds = [...localProps.map((p) => p.id), ...localListings.map((l) => l.id), ...localStays.map((s) => s.id)];
     const [b, o, e, props, prods, stays, usr, rep, nts] = await Promise.allSettled([
-      getBookings(), getOffers(), getEnquiries(ownedIds), getProperties(), getProducts(), getStays(),
+      getBookings(), getOffers(), getEnquiries(), getProperties(), getProducts(), getStays(),
       // /api/users is admin-gated: calling it without a passcode 401s in
       // the console on every dashboard load (F-O). Only call it with
       // admin context; otherwise the existing rejected branch runs.
@@ -775,16 +776,17 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
 
           {/* Enquiries received (F-I): for seller/builder/host roles the
               scoped `enquiries` state holds only enquiries on their own
-              listings, with the enquirer's name and phone (the API
-              unmasks the phone for listings this browser owns). No
-              in-app reply flow — that is post-launch; the phone link is
-              the contact path for now. */}
+              listings, with the enquirer's name. Phone numbers are
+              stripped for non-admins (Round 10: the client-asserted
+              ?ownerOf= unmask was a PII leak — owner contact by phone
+              needs server-side owner identity first, post-launch). No
+              in-app reply flow — that is post-launch. */}
           {['seller', 'builder', 'host'].includes(params.role) && (
             <div className="bf-card mt-4 rounded-2xl p-4">
               <h2 className="font-semibold text-text">Enquiries received</h2>
-              <p className="mt-1 text-[13px] text-dim">People who enquired on your listings — contact them on the phone number they shared.</p>
+              <p className="mt-1 text-[13px] text-dim">People who enquired on your listings — their names appear here.</p>
               {enquiries.length === 0 ? (
-                <p className="mt-3 text-sm text-dim">No enquiries yet. When someone enquires on one of your listings, their name and phone appear here.</p>
+                <p className="mt-3 text-sm text-dim">No enquiries yet. When someone enquires on one of your listings, their name appears here.</p>
               ) : (
                 <ul className="mt-3 space-y-2 text-sm">
                   {enquiries.map((e) => {

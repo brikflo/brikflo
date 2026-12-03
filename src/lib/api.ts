@@ -221,11 +221,11 @@ export const getBlogPost = (id: string, opts?: { admin?: boolean }) =>
   one<ApiBlogPost>(`/api/blog/${encodeURIComponent(id)}${opts?.admin ? '?status=all' : ''}`, opts?.admin ? { headers: adminHeaders() } : undefined);
 export const getBookings = () => list<ApiBooking>('/api/bookings');
 export const getOffers = () => list<ApiOffer>('/api/offers');
-/** Enquiries, with the caller's owned listing ids so the API unmasks the
- *  enquirer's phone on those listings (F-I). Omit for the admin view. */
-export const getEnquiries = (ownerIds: string[] = []) => list<ApiEnquiry>(
-  `/api/enquiries${ownerIds.length ? `?ownerOf=${encodeURIComponent(ownerIds.slice(0, 200).join(','))}` : ''}`,
-);
+/** Enquiries. Phone numbers are stripped for non-admin callers — the
+ *  API unmasks only with the verified admin header (a previous
+ *  client-asserted ?ownerOf= unmask was removed in the Round 10
+ *  regression: anyone could pass any listing id and harvest phones). */
+export const getEnquiries = () => list<ApiEnquiry>('/api/enquiries');
 export const getReports = () => list<ApiReport>('/api/reports');
 export const getReviews = (itemId: string) => list<ApiReview>(`/api/reviews?itemId=${encodeURIComponent(itemId)}`);
 /** Admin: every review in the database (no itemId filter). */
