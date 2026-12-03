@@ -10,6 +10,7 @@ import { useMounted } from '@/lib/useMounted';
 import { PropertyCard } from '@/components/Cards';
 import { AdSlot } from '@/components/AdSlot';
 import { capFeaturedIds, fetchFeatured } from '@/lib/featured';
+import type { HomeInitialData } from '@/lib/serverData';
 import { Rail, SectionHead } from '@/components/Rail';
 import { Reveal } from '@/components/Motion';
 
@@ -125,8 +126,16 @@ function ToolIcon({ name }: { name: string }) {
 
 function CountUp({ value, suffix, decimals = 0 }: { value: number; suffix: string; decimals?: number }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [n, setN] = useState(0);
+  // SSR-first (QA Round 7): render the final value on the first paint —
+  // and on hydration — so crawlers and no-JS visitors read the real
+  // number, never a 0. The count-up animation runs only when the value
+  // changes after mount (a live refresh), never by resetting a rendered
+  // number back to 0 when the band scrolls into view.
+  const [n, setN] = useState(value);
+  const firstValue = useRef(value);
   useEffect(() => {
+    if (value === firstValue.current) return;
+    firstValue.current = value;
     const el = ref.current;
     if (!el) return;
     const io = new IntersectionObserver((entries) => {
@@ -165,7 +174,11 @@ function fmtShortDate(d: string | null | undefined): string {
   return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export default function HomePage() {
+// SSR initial data (QA Round 7): the server page fetches the first
+// paint's data and passes it in. These states start from it and the
+// mount effect below still re-fetches everything for freshness — the
+// props are initial state only, never a replacement for the live fetch.
+export default function HomePage({ initial }: { initial?: HomeInitialData | null }) {
   const router = useRouter();
   const [segment] = useState<Segment>('properties');
   // Hero search tab — the tab is the type selector (see HERO_TABS above).
@@ -174,10 +187,11 @@ export default function HomePage() {
   const [reraQuery, setReraQuery] = useState('');
   const [reraState, setReraState] = useState('');
   // Recently synced RERA projects + per-state counts (new strip + hero
-  // state dropdown). Null until the API answers; sections that need them
+  // state dropdown). SSR-initialised when the server page passed them;
+  // otherwise null until the API answers, and sections that need them
   // simply don't render before then.
-  const [recentRera, setRecentRera] = useState<ReraStripItem[] | null>(null);
-  const [reraCounts, setReraCounts] = useState<ReraCounts | null>(null);
+  const [recentRera, setRecentRera] = useState<ReraStripItem[] | null>(initial?.recentRera ?? null);
+  const [reraCounts, setReraCounts] = useState<ReraCounts | null>(initial?.reraCounts ?? null);
   const [scrollY, setScrollY] = useState(0);
   useEffect(() => {
     const onScroll = () => setScrollY(Math.min(window.scrollY, 550));
@@ -210,20 +224,28 @@ export default function HomePage() {
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
   const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
   // API is the source of truth; seed data is the offline fallback.
-  const [apiProps, setApiProps] = useState<ApiProperty[] | null>(null);
+  // SSR initial data (when the server page passed it) is the first
+  // paint; the mount effect below re-fetches for freshness.
+  const [apiProps, setApiProps] = useState<ApiProperty[] | null>(initial?.properties ?? null);
   const [apiProds, setApiProds] = useState<ApiProduct[] | null>(null);
   const [apiStays, setApiStays] = useState<ApiStay[] | null>(null);
-  const [apiBlog, setApiBlog] = useState<ApiBlogPost[] | null>(null);
-  const [siteSettings, setSiteSettings] = useState<ApiSettings | null>(null);
+  const [apiBlog, setApiBlog] = useState<ApiBlogPost[] | null>(initial?.blog ?? null);
+  // Only the maintenance banner is read from settings; the SSR value
+  // is a partial row (the full settings fetch is admin-gated, so
+  // anonymous visitors never got it client-side).
+  const [siteSettings, setSiteSettings] = useState<ApiSettings | null>(
+    initial?.maintenanceBanner ? ({ maintenanceBanner: initial.maintenanceBanner } as ApiSettings) : null,
+  );
   // Live DB counts for the stats band (/api/stats) — null until answered.
-  const [liveStats, setLiveStats] = useState<{ verifiedProjects: number; localities: number } | null>(null);
+  const [liveStats, setLiveStats] = useState<{ verifiedProjects: number; localities: number } | null>(initial?.stats ?? null);
   // Effective featured ids (public endpoint) — see below.
-  const [featured, setFeatured] = useState<{ ids: string[]; limit: number }>({ ids: [], limit: 5 });
+  const [featured, setFeatured] = useState<{ ids: string[]; limit: number }>(initial?.featured ?? { ids: [], limit: 5 });
   // Remote app config (Admin → App Settings): banners, section order and
   // toggles, theme accent, maintenance mode, force-update. Fetched on every
   // load so an admin change reaches the app with no release. Until it loads
-  // the defaults apply, so the page never waits on it.
-  const [appConfig, setAppConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
+  // the defaults apply, so the page never waits on it. SSR initial config
+  // (when passed) is the first paint; the mount fetch still refreshes it.
+  const [appConfig, setAppConfig] = useState<AppConfig>(initial?.appConfig ?? DEFAULT_APP_CONFIG);
   useEffect(() => {
     let cancelled = false;
     (async () => {

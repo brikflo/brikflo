@@ -1,6 +1,7 @@
 import HomeClient from './HomeClient';
 import { JsonLd, itemListJsonLd, pageMetadata } from '@/lib/seo';
 import { CITIES } from '@/lib/data';
+import { getHomeInitialData } from '@/lib/serverData';
 
 export const metadata = pageMetadata({
   // Absolute: the root page sits in the same segment as the root layout,
@@ -12,11 +13,19 @@ export const metadata = pageMetadata({
   keywords: ['properties India', 'buy home India', 'rent home India', 'flats for sale India', 'RERA projects'],
 });
 
+// SSR (QA Round 7): the first paint carries real data — properties,
+// stats, the RERA strip and counts — instead of empty states waiting
+// on client fetches. Revalidated every 5 minutes (same pattern as the
+// sitemaps); the client still re-fetches on mount for freshness, and
+// localStorage behaviour stays client-only.
+export const revalidate = 300;
+
 // City hubs are the winnable long-tail target ("flats in Pune", "localities
 // in Mumbai"): expose the hub list to crawlers even though the hero renders
 // them client-side.
 const CITY_HUBS = CITIES.map((c) => ({ name: `Properties in ${c}`, path: `/localities/${encodeURIComponent(c)}` }));
 
-export default function HomePage() {
-  return (<><JsonLd data={itemListJsonLd(CITY_HUBS)} /><HomeClient /></>);
+export default async function HomePage() {
+  const initial = await getHomeInitialData();
+  return (<><JsonLd data={itemListJsonLd(CITY_HUBS)} /><HomeClient initial={initial} /></>);
 }
