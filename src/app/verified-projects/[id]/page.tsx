@@ -47,15 +47,21 @@ function fmtSynced(iso: string): string {
   return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** Only render the outbound link when source_url is a real http(s) URL. */
-function safePortalUrl(url: string | null): string | null {
-  if (!url) return null;
-  try {
-    const u = new URL(url);
-    return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : null;
-  } catch {
-    return null;
-  }
+/** Official state RERA portals, by state code. The "Verify on official
+ * portal" button must go to the OFFICIAL portal for the project's state —
+ * never to the third-party mirror the record was synced from (askrera /
+ * upreratracker). A state with no portal listed here gets no link rather
+ * than a mirror link. Search the RERA number shown on this page once there.
+ */
+const OFFICIAL_RERA_PORTALS: Record<string, string> = {
+  MH: 'https://maharera.mahaonline.gov.in/',
+  UP: 'https://www.up-rera.in/',
+  HR: 'https://haryanarera.gov.in/',
+  GJ: 'https://gujrera.gujarat.gov.in/',
+};
+
+function officialPortalUrl(state: string): string | null {
+  return OFFICIAL_RERA_PORTALS[(state || '').toUpperCase()] ?? null;
 }
 
 async function fetchSimilar(district: string, selfId: string): Promise<VerifiedProject[]> {
@@ -109,7 +115,7 @@ export default async function VerifiedProjectPage({ params }: { params: { id: st
     );
   }
   const p = fetched;
-  const portalUrl = safePortalUrl(p.sourceUrl);
+  const portalUrl = officialPortalUrl(p.state);
   const similar = await fetchSimilar(p.district, p.id);
   // A locality page needs a real city. Only link it when the district is a
   // known city name; otherwise the district filter on the index is the link.
