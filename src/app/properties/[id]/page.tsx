@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { PROPERTIES, type Property } from '@/lib/data';
 import type { ApiProperty } from '@/lib/api';
 import PropertyDetail from './Detail';
+import type { Metadata } from 'next';
+import { JsonLd, breadcrumbJsonLd, pageMetadata, realEstateListingJsonLd } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +34,26 @@ async function fetchItem(id: string, includeAll: boolean): Promise<unknown | nul
   }
 }
 
+export async function generateMetadata({ params, searchParams }: { params: { id: string }; searchParams?: { status?: string } }): Promise<Metadata> {
+  const fetched = await fetchItem(params.id, searchParams?.status === 'all');
+  const item = fetched === 'unavailable' ? PROPERTIES.find((x) => x.id === params.id) ?? null : (fetched as ApiProperty | null);
+  if (!item) {
+    return pageMetadata({
+      title: 'Property not found',
+      description: 'This Brikflo property listing could not be found.',
+      path: `/properties/${params.id}`,
+    });
+  }
+  const verb = item.listingType === 'Rent' ? 'for Rent' : item.listingType === 'PG' ? 'PG' : item.listingType === 'Plot' ? 'for Sale' : item.listingType === 'Commercial' ? 'for Sale' : 'for Sale';
+  return pageMetadata({
+    title: `${item.title} in ${item.locality}, ${item.city} ${verb} — ${item.priceLabel}`,
+    description: `${item.title} in ${item.locality}, ${item.city} — ${item.bhk > 0 ? `${item.bhk} BHK, ` : ''}${item.area ? `${item.area.toLocaleString('en-IN')} sq.ft, ` : ''}${item.priceLabel}${item.listingType === 'Rent' ? ' per month' : ''}. ${item.desc ? item.desc.slice(0, 120) : 'View photos, amenities and details on Brikflo.'}`,
+    path: `/properties/${item.id}`,
+    keywords: [`${item.type} in ${item.locality}`, `property in ${item.locality} ${item.city}`, `${item.bhk > 0 ? `${item.bhk} BHK ` : ''}${item.listingType === 'Rent' ? 'rent' : 'sale'} ${item.city}`],
+    ogImage: item.img || undefined,
+  });
+}
+
 export default async function PropertyPage({ params, searchParams }: { params: { id: string }; searchParams?: { status?: string } }) {
   const includeAll = searchParams?.status === 'all';
   const fetched = await fetchItem(params.id, includeAll);
@@ -39,5 +61,20 @@ export default async function PropertyPage({ params, searchParams }: { params: {
     ? PROPERTIES.find((x) => x.id === params.id) ?? null
     : (fetched as ApiProperty | null);
   if (!item) notFound();
-  return <PropertyDetail params={params} initialItem={item} />;
+  return (
+    <>
+      <JsonLd data={breadcrumbJsonLd([
+        { name: 'Properties', path: '/properties' },
+        { name: `${item.locality}, ${item.city}`, path: `/localities/${encodeURIComponent(item.city)}/${encodeURIComponent(item.locality)}` },
+        { name: item.title, path: `/properties/${item.id}` },
+      ])} />
+      <JsonLd data={realEstateListingJsonLd({
+        id: item.id, title: item.title, desc: item.desc, price: item.price,
+        priceLabel: item.priceLabel, city: item.city, locality: item.locality,
+        bhk: item.bhk, baths: item.baths, area: item.area, type: item.type,
+        listingType: item.listingType, img: item.img,
+      })} />
+      <PropertyDetail params={params} initialItem={item} />
+    </>
+  );
 }

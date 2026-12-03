@@ -1,4 +1,12 @@
 import Link from 'next/link';
+import { JsonLd, faqJsonLd, pageMetadata } from '@/lib/seo';
+
+export const metadata = pageMetadata({
+  title: 'Help & FAQ — Brikflo',
+  description: 'Answers to common Brikflo questions — posting a property, the EMI calculator, and how the site works.',
+  path: '/help',
+  keywords: ['Brikflo help', 'Brikflo FAQ', 'how to post property Brikflo'],
+});
 
 const FAQS = [
   { q: 'Is Brikflo free to use?', a: 'Yes. Browsing, posting ads and creating an account are free. There are no paid plans in this version.' },
@@ -21,6 +29,7 @@ export default function HelpPage() {
           </details>
         ))}
       </div>
+      <JsonLd data={faqJsonLd(FAQS)} />
       <p className="mt-8 text-sm text-dim">Still stuck? <Link href="/contact" className="font-semibold text-brand hover:underline">Contact us →</Link></p>
     </div>
   );

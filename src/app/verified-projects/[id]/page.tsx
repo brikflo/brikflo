@@ -1,6 +1,9 @@
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
+import { ALL_CITIES } from '@/lib/locations';
+import { JsonLd, breadcrumbJsonLd, pageMetadata } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +58,42 @@ function safePortalUrl(url: string | null): string | null {
   }
 }
 
+async function fetchSimilar(district: string, selfId: string): Promise<VerifiedProject[]> {
+  if (!district) return [];
+  try {
+    const h = headers();
+    const host = h.get('host') || 'localhost:3200';
+    const proto = h.get('x-forwarded-proto') || 'http';
+    const res = await fetch(
+      `${proto}://${host}/api/verified-projects?district=${encodeURIComponent(district)}&limit=7&sort=name`,
+      { cache: 'no-store' },
+    );
+    if (!res.ok) return [];
+    const d = (await res.json()) as { items?: VerifiedProject[] };
+    return (d.items ?? []).filter((x) => x.id !== selfId).slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
+  const fetched = await fetchItem(params.id);
+  if (fetched === null || fetched === 'unavailable') {
+    return pageMetadata({
+      title: 'RERA project not found',
+      description: 'This RERA-registered project record could not be found on Brikflo.',
+      path: `/verified-projects/${params.id}`,
+    });
+  }
+  const place = [fetched.locality, fetched.district].filter(Boolean).join(', ') || fetched.state;
+  return pageMetadata({
+    title: `${fetched.projectName}, ${place} — ${fetched.reraId}`,
+    description: `RERA registration record for ${fetched.projectName} in ${place}: RERA number ${fetched.reraId}, promoter ${fetched.promoterName || 'not listed'}, status ${fetched.status || 'not listed'}. Verify on the official portal before paying anything.`,
+    path: `/verified-projects/${fetched.id}`,
+    keywords: [`${fetched.projectName} RERA`, `${fetched.reraId}`, `RERA projects ${fetched.district}`, 'check RERA number'],
+  });
+}
+
 export default async function VerifiedProjectPage({ params }: { params: { id: string } }) {
   const fetched = await fetchItem(params.id);
   if (fetched === null) notFound();
@@ -68,6 +107,10 @@ export default async function VerifiedProjectPage({ params }: { params: { id: st
   }
   const p = fetched;
   const portalUrl = safePortalUrl(p.sourceUrl);
+  const similar = await fetchSimilar(p.district, p.id);
+  // A locality page needs a real city. Only link it when the district is a
+  // known city name; otherwise the district filter on the index is the link.
+  const localityCity = p.locality && ALL_CITIES.includes(p.district) ? p.district : null;
   const rows: { label: string; value: string }[] = [
     { label: 'RERA number', value: p.reraId },
     { label: 'Promoter', value: p.promoterName || 'Not listed' },
@@ -87,6 +130,10 @@ export default async function VerifiedProjectPage({ params }: { params: { id: st
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:py-10">
+      <JsonLd data={breadcrumbJsonLd([
+        { name: 'Verified projects', path: '/verified-projects' },
+        { name: p.projectName, path: `/verified-projects/${p.id}` },
+      ])} />
       <Link href="/verified-projects" className="text-sm font-bold text-dim hover:text-coral">← All verified projects</Link>
 
       <div className="bf-card mt-4 rounded-2xl p-5 sm:p-8">
@@ -136,6 +183,50 @@ export default async function VerifiedProjectPage({ params }: { params: { id: st
           Record id {p.id} · last synced {fmtSynced(p.lastSyncedAt)} · always verify on the
           official portal before paying anything.
         </p>
+
+        <div className="mt-6 rounded-xl bg-bgsoft p-4">
+          <h2 className="text-base font-bold">About this RERA record</h2>
+          <p className="mt-2 text-sm leading-relaxed text-dim">
+            This page shows the registration record for {p.projectName} as synced from{' '}
+            {p.source || 'the official state RERA portal'} on {fmtSynced(p.lastSyncedAt)}. A RERA
+            record lists registration details only — the RERA number, promoter, status, registration
+            date{p.proposedCompletion ? ', proposed completion date' : ''} and total units where the
+            portal lists them. It is not a home for sale: there is no sale price, no photos and no
+            availability here, and Brikflo does not sell this project. Before paying any booking
+            amount, check the same RERA number {p.reraId} on the official portal.
+          </p>
+          <p className="mt-3 text-sm">
+            {localityCity && (
+              <>
+                <Link href={`/localities/${encodeURIComponent(localityCity)}/${encodeURIComponent(p.locality)}`} className="font-semibold text-coral hover:underline">
+                  Properties in {p.locality}, {localityCity} →
+                </Link>
+                {' · '}
+              </>
+            )}
+            <Link href={`/verified-projects?district=${encodeURIComponent(p.district)}`} className="font-semibold text-coral hover:underline">
+              More RERA projects in {p.district || p.state} →
+            </Link>
+            {' · '}
+            <Link href="/verified-projects" className="font-semibold text-coral hover:underline">All verified projects →</Link>
+          </p>
+        </div>
+
+        {similar.length > 0 && (
+          <div className="mt-6">
+            <h2 className="text-base font-bold">Similar RERA projects in {p.district}</h2>
+            <ul className="mt-3 space-y-2">
+              {similar.map((x) => (
+                <li key={x.id}>
+                  <Link href={`/verified-projects/${encodeURIComponent(x.id)}`} className="block rounded-xl border border-line bg-white px-4 py-3 hover:bg-surface2">
+                    <span className="font-semibold">{x.projectName}</span>
+                    <span className="block text-sm text-dim">{x.promoterName || 'Promoter not listed'} · RERA {x.reraId}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,3 +1,11 @@
+import { pageMetadata } from '@/lib/seo';
+
+export const metadata = pageMetadata({
+  title: 'About Brikflo',
+  description: 'Brikflo is an Indian property platform — buy, sell and rent verified homes, check RERA-registered projects and explore localities, all in one place.',
+  path: '/about',
+});
+
 export default function AboutPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">

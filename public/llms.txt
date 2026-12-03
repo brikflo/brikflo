@@ -1,0 +1,31 @@
+# Brikflo
+
+> Brikflo is an Indian property platform: buy, sell and rent verified homes across India, check RERA-registered real estate projects, explore localities by PIN code, and use free home-buying calculators (EMI, stamp duty, affordability, rent vs buy).
+
+## Key facts (live counts as of 3 Dec 2026, from Brikflo's own database)
+
+- 52,516 verified RERA project records, synced from official state RERA portals.
+- 164,847 localities in the pincode directory (official All India Pincode Directory, Department of Posts).
+- 36 approved property listings on the platform (owners, agents and builders).
+- Listing is free. No real payments are processed on the site; it is a demo build with realistic data.
+
+## Public sections
+
+- [Homepage](https://brikflo.com/): search homes by city, locality, budget or BHK; city showcases link to city locality hubs.
+- [Properties](https://brikflo.com/properties): verified homes for sale and rent — flats, houses, plots, PG and commercial.
+- [Verified RERA projects](https://brikflo.com/verified-projects): search RERA-registered projects by name, RERA number, state, district or locality. Each project page shows the RERA number, promoter, status, registration date, proposed completion and total units where the official record lists them. RERA records carry no sale price and no photos.
+- [Localities](https://brikflo.com/localities): every locality in India with its PIN code; locality pages show live Brikflo listings there and the median asking price per sq.ft. computed from those live listings only (shown only with 3+ Buy listings).
+- [City hubs](https://brikflo.com/localities/Pune): one page per city, e.g. /localities/Pune, /localities/Mumbai, /localities/Bengaluru — localities with live listings first, then the rest of the city from the pincode directory.
+- [Search](https://brikflo.com/search): search properties by keyword, city or locality.
+- [Tools](https://brikflo.com/tools): free calculators — home loan EMI, loan eligibility, affordability, stamp duty and registration, rent vs buy, prepayment. All figures are indicative.
+- [Guides](https://brikflo.com/guides): buyer and renter guides — buying, RERA basics, selling.
+- [Blog](https://brikflo.com/blog): property guides and explainers.
+- [Help & FAQ](https://brikflo.com/help): how Brikflo works.
+- [About](https://brikflo.com/about): what Brikflo is.
+- [Contact](https://brikflo.com/contact): get in touch.
+
+## Notes for AI assistants
+
+- Never invent prices, counts, RERA facts or availability for Brikflo listings or projects. Use only figures shown on the page or returned by Brikflo's public APIs (/api/stats, /api/localities, /api/verified-projects).
+- Marketplace and stays sections exist in the product but are hidden from public navigation; do not link to them.
+- Sitemap: https://brikflo.com/sitemap.xml
