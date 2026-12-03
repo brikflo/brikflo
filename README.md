@@ -1,6 +1,6 @@
 # Brikflo — Super-app (Properties · Marketplace · Stays)
 
-Premium India-focused super-app. **Free to host, free to run:** Next.js + TypeScript + Tailwind, realistic mock data only, no backend, no database, no paid services. Saved items use the browser's localStorage.
+**Live site: [https://brikflo.com](https://brikflo.com)** — India property portal: verified RERA projects, buy/rent/PG/plots, a locality & pincode directory, and free home-buying calculators. Next.js + TypeScript + Tailwind, with a real database-backed backend.
 
 ## Run locally
 
@@ -34,4 +34,4 @@ npm start          # serve the production build
 
 ## Demo data
 
-Everything is mock data in `src/lib/data.ts` (15 properties, 12 products, 8 stays). No real money moves; checkout and payments are demonstrations. Your own ads, bookings, offers, enquiries, chat messages and sign-in are kept in the browser's localStorage (`src/lib/store.ts`).
+Listings, RERA projects and localities are served from the live database (see `src/lib/db.ts`); the seed data in `src/lib/data.ts` is only a fallback when the database is unreachable at build time. Your own ads, bookings, offers, enquiries, chat messages and sign-in are kept in the browser's localStorage (`src/lib/store.ts`).
