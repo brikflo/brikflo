@@ -6,6 +6,7 @@ import { citiesByState, isValidPincode, listStates, localitiesByCity, OTHER_LOCA
 import type { DetectedLocation } from '@/lib/geolocate';
 import UseMyLocationButton from '@/components/UseMyLocationButton';
 import type { MyProperty } from '@/lib/store';
+import { store } from '@/lib/store';
 import { ApiError, publishProperty } from '@/lib/api';
 
 const TYPE_IMG: Record<string, string> = {
@@ -74,10 +75,19 @@ export default function PostPropertyPage() {
   const [photoError, setPhotoError] = useState('');
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
+  const [offlineDone, setOfflineDone] = useState(false);
 
   const amenityOptions = AMENITY_OPTIONS[type] || AMENITY_OPTIONS.default;
-  const noBhk = listingType === 'Plot' || listingType === 'Commercial';
-  const noBaths = listingType === 'Plot';
+  // A Plot has no BHK, baths or furnishing — keyed off the property type,
+  // not just the listing type (Buy + type Plot used to show "2 BHK").
+  const noBhk = listingType === 'Plot' || listingType === 'Commercial' || type === 'Plot';
+  const noBaths = listingType === 'Plot' || type === 'Plot';
+  // Dashboard for the signed-in role (same mapping as the auth flow: an
+  // Agent/Builder manages posted properties in the builder dashboard).
+  const dashForRole = (r?: string) => r === 'Admin' ? 'admin' : r === 'Seller / Owner' ? 'seller' : r === 'Agent / Broker' || r === 'Builder' ? 'builder' : r === 'Hotel Host' ? 'host' : 'user';
+  let signedInRole: string | undefined;
+  try { signedInRole = store.getAuth()?.role; } catch { signedInRole = undefined; }
+  const myDash = `/dashboard/${dashForRole(signedInRole)}`;
   const effectiveCity = city === 'Other' ? cityOther.trim() : city;
   const stateCities = citiesByState(stateName);
   const cityLocalities = city === 'Other' ? [] : localitiesByCity(city);
@@ -156,7 +166,7 @@ export default function PostPropertyPage() {
     const f = files && files[0];
     if (!f) return;
     if (!f.type.startsWith('image/')) { setPhotoError('Please choose an image file.'); return; }
-    if (f.size > 1024 * 1024) { setPhotoError('Photo must be under 1 MB (demo storage limit). A stock photo will be used instead.'); setPhotoData(''); return; }
+    if (f.size > 1024 * 1024) { setPhotoError('Photo must be under 1 MB (demo storage limit). Please choose a smaller photo.'); setPhotoData(''); return; }
     setPhotoError('');
     const reader = new FileReader();
     reader.onload = () => setPhotoData(String(reader.result || ''));
@@ -249,7 +259,10 @@ export default function PostPropertyPage() {
       floorPlan: floorPlanData || null,
     };
     try {
-      await publishProperty(p);
+      const res = await publishProperty(p);
+      // Offline mirror only: the server never received the listing, so the
+      // success screen must say so instead of claiming it is under review.
+      setOfflineDone(res.offline);
     } catch (err) {
       // A server rejection must be shown, never swallowed as a success.
       setError(err instanceof ApiError ? err.message : 'Could not publish your property. Please try again.');
@@ -267,9 +280,10 @@ export default function PostPropertyPage() {
         <p className="text-5xl">🎉</p>
         <h1 className="mt-4 text-3xl font-bold">Your property is submitted for review</h1>
         <p className="mt-2 text-dim">{title} — {effectiveLocality}, {effectiveCity} for {priceLabel(+price, listingType)}. Our team reviews new listings before they go live — it will appear in Properties once approved.</p>
+        {offlineDone && <p className="mx-auto mt-3 max-w-md rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">Couldn&apos;t reach the server — this listing is saved on this device only and has not been submitted for review. Check your connection and publish again.</p>}
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/properties" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse properties</Link>
-          <Link href="/dashboard/user" className="rounded-full border border-line px-5 py-2.5 font-semibold">My dashboard</Link>
+          <Link href={myDash} className="rounded-full border border-line px-5 py-2.5 font-semibold">My dashboard</Link>
         </div>
       </div>
     );
@@ -347,10 +361,10 @@ export default function PostPropertyPage() {
           <div><label className={label} htmlFor="pp-area">Area (sq.ft.)</label><input id="pp-area" type="number" min={1} required value={area} onChange={(e) => setArea(e.target.value)} placeholder="e.g. 1050" className={input} /></div>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div><label className={label} htmlFor="pp-furn">Furnishing</label>
+          {type !== 'Plot' && <div><label className={label} htmlFor="pp-furn">Furnishing</label>
             <select id="pp-furn" value={furnishing} onChange={(e) => setFurnishing(e.target.value as typeof furnishing)} className={input}>
               <option>Furnished</option><option>Semi-Furnished</option><option>Unfurnished</option>
-            </select></div>
+            </select></div>}
           <div><label className={label} htmlFor="pp-price">Price (₹){listingType === 'Rent' || listingType === 'PG' ? ' / month' : ''}</label><input id="pp-price" type="number" min={1} required value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. 28500000" className={input} /></div>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
