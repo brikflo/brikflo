@@ -25,7 +25,7 @@ const VP_FAQS = [
   { q: 'What is a RERA-registered project?', a: 'A real estate project registered with the state Real Estate Regulatory Authority under the RERA Act, 2016. Registration means the promoter has filed the project details — including the promoter, layout, approvals and completion timeline — with the regulator.' },
   { q: 'What does Brikflo show for each project?', a: 'Only what the official state RERA record lists: the RERA number, promoter name, project type, status, registration date, proposed completion date, total units where listed, and the district, locality and PIN code. RERA records carry no sale price and no photos, so none are shown here.' },
   { q: 'How do I verify a project before paying anything?', a: 'Open the project page and use the \u201cVerify on official portal\u201d link to check the same RERA number on the official state portal. Never pay a booking amount on the basis of a listing alone.' },
-  { q: 'Why can\u2019t I find a project here?', a: 'Brikflo syncs records from the official state RERA portals, starting with the major metros. If a project is missing, it may not be in the synced set yet — check the official portal for that state directly.' },
+  { q: 'Why can\u2019t I find a project here?', a: 'Brikflo syncs records from the state RERA portals’ published records, starting with the major metros. If a project is missing, it may not be in the synced set yet — check the official portal for that state directly.' },
 ];
 
 
@@ -38,6 +38,12 @@ function fmtDate(d: string | null): string {
 }
 
 /** Neutral placeholder — a drawn building, never a photo claimed to be the project. */
+/** Human label for a (lowercased) status value: "ongoing_extended" → "Ongoing extended". */
+function formatStatus(s: string): string {
+  const words = s.replace(/_/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 function ProjectTile() {
   return (
     <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-coral/10 text-coral" aria-hidden>
@@ -122,7 +128,7 @@ export default function VerifiedProjectsPage() {
     ...(state ? [{ key: 'state', label: state, clear: () => { setState(''); setDistrict(''); } }] : []),
     ...(district ? [{ key: 'district', label: district, clear: () => setDistrict('') }] : []),
     ...(locality.trim() ? [{ key: 'locality', label: locality.trim(), clear: () => setLocality('') }] : []),
-    ...(status ? [{ key: 'status', label: status, clear: () => setStatus('') }] : []),
+    ...(status ? [{ key: 'status', label: formatStatus(status), clear: () => setStatus('') }] : []),
   ];
   const clearAll = () => { setQ(''); setState(''); setDistrict(''); setLocality(''); setStatus(''); setMetro(''); };
 
@@ -198,7 +204,7 @@ export default function VerifiedProjectsPage() {
               <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="vp-status">Status</label>
               <select id="vp-status" className={sel} value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="">All statuses</option>
-                {(counts?.byStatus ?? []).map((s) => <option key={s.status} value={s.status}>{s.status} ({s.count.toLocaleString('en-IN')})</option>)}
+                {(counts?.byStatus ?? []).map((s) => <option key={s.status} value={s.status}>{formatStatus(s.status)} ({s.count.toLocaleString('en-IN')})</option>)}
               </select>
             </div>
             {activeFilters.length > 0 && (
@@ -237,7 +243,7 @@ export default function VerifiedProjectsPage() {
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {items.map((p) => (
-              <Link key={p.id} href={`/verified-projects/${encodeURIComponent(p.id)}`} className="bf-card bf-lift flex gap-4 rounded-2xl p-4">
+              <Link key={p.id} href={`/verified-projects/${encodeURIComponent(p.id)}`} className="bf-card bf-lift flex min-w-0 gap-4 rounded-2xl p-4">
                 <ProjectTile />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

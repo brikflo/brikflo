@@ -121,7 +121,7 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/properties" className="text-sm font-bold text-dim hover:text-coral">← All properties</Link>
       <div className="mt-4 grid gap-8 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <Gallery images={attrs.images ?? []} main={p.img} alt={p.title} />
           <h1 className="mt-5 text-3xl font-bold">{p.title}</h1>
           <p className="mt-2 flex flex-wrap items-center gap-2">
@@ -224,7 +224,7 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
           <h2 className="mt-8 text-xl font-bold">Similar listings</h2>
           <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{similar.map((s) => <PropertyCard key={s.id} p={s} />)}</div>
         </div>
-        <div className="space-y-5 lg:sticky lg:top-24 lg:self-start">
+        <div className="min-w-0 space-y-5 lg:sticky lg:top-24 lg:self-start">
           {isRental ? (
             <div className="bf-card bf-lift rounded-2xl p-5">
               <h3 className="font-semibold">{p.listingType === 'PG' ? 'PG charges' : 'Rental summary'}</h3>
