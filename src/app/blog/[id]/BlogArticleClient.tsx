@@ -8,24 +8,41 @@ import { getBlogPost, getBlogPosts, ApiError, type ApiBlogPost } from '@/lib/api
 import { useMounted } from '@/lib/useMounted';
 
 
-export default function BlogArticle({ params }: { params: { id: string } }) {
+export default function BlogArticle({ params, initialPost }: { params: { id: string }; initialPost?: ApiBlogPost | null }) {
   const [apiPost, setApiPost] = useState<ApiBlogPost | null>(null);
   const [apiPosts, setApiPosts] = useState<ApiBlogPost[] | null>(null);
   const [notFoundApi, setNotFoundApi] = useState(false);
+  // True once the API check for this id has settled. The article must NOT
+  // 404 on first render: the seed list is empty, so `post` is null until
+  // the fetch lands — that synchronous notFound() during SSR is what made
+  // every article page 404 (QA Round 1 P0-1). The server-rendered
+  // initialPost (when present) means there is never a loading flash.
+  const [apiChecked, setApiChecked] = useState(false);
   // API is the source of truth; seed data is the offline fallback.
   useEffect(() => {
     let cancelled = false;
     getBlogPost(params.id)
       .then((item) => { if (!cancelled) setApiPost(item); })
-      .catch((e) => { if (!cancelled && e instanceof ApiError && e.status === 404) setNotFoundApi(true); });
+      .catch((e) => { if (!cancelled && e instanceof ApiError && e.status === 404) setNotFoundApi(true); })
+      .finally(() => { if (!cancelled) setApiChecked(true); });
     getBlogPosts().then((items) => { if (!cancelled) setApiPosts(items); }).catch(() => {});
     return () => { cancelled = true; };
   }, [params.id]);
-  const post = apiPost ?? BLOG_POSTS.find((b) => b.id === params.id);
+  const post = apiPost ?? initialPost ?? BLOG_POSTS.find((b) => b.id === params.id);
   const mounted = useMounted();
   const [hidden, setHidden] = useState(false);
   useEffect(() => { setHidden(store.isHidden('blog', params.id)); }, [params.id]);
-  if (!post || hidden || notFoundApi) notFound();
+  // Only 404 once the API has answered (or the server already proved the
+  // post exists via initialPost). While the check is pending, show a
+  // loading state instead of a false 404.
+  if (apiChecked && (!post || hidden || notFoundApi)) notFound();
+  if (!post) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-8">
+        <p className="text-sm text-dim">Loading article…</p>
+      </div>
+    );
+  }
   const allPosts = apiPosts ?? BLOG_POSTS;
   const related = allPosts.filter((b) => b.id !== post.id && (!mounted || !store.isHidden('blog', b.id))).slice(0, 3);
   return (
