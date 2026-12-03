@@ -82,8 +82,28 @@ async function fetchSimilar(district: string, selfId: string): Promise<VerifiedP
   }
 }
 
-export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
-  const fetched = await fetchItem(params.id);
+// The id is a RERA number, and RERA numbers contain '/' and spaces
+// (UP 'UPRERAPRJ438937/04/2026', HR '232 OF 2017', GJ 'PR/GJ/...').
+// Links therefore carry it percent-encoded, and a plain [id] segment
+// cannot match a literal '/' at all, so this is a catch-all route: a
+// request may arrive as one encoded segment or as several literal
+// segments, and both must resolve to the same DB id. Next also hands
+// params to the page still percent-encoded ('%20' / '%2F' intact), so
+// decode exactly once before re-encoding for the API call — encoding
+// the raw param double-encodes ('%2520') and the API 404s (this was
+// the live bug: MH ids, with no special chars, worked; UP/HR/GJ 404d).
+function resolveId(params: { id: string | string[] }): string {
+  const raw = Array.isArray(params.id) ? params.id.join('/') : params.id;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+export async function generateMetadata({ params }: { params: { id: string | string[] } }): Promise<Metadata> {
+  const id = resolveId(params);
+  const fetched = await fetchItem(id);
   // Real 404 for an unknown id (see city hub note). An 'unavailable' fetch
   // (API down) still renders the retry state instead of a 404.
   if (fetched === null) notFound();
@@ -91,20 +111,20 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
     return pageMetadata({
       title: 'RERA project — Brikflo',
       description: 'This RERA-registered project record could not be loaded right now.',
-      path: `/verified-projects/${params.id}`,
+      path: `/verified-projects/${encodeURIComponent(id)}`,
     });
   }
   const place = [fetched.locality, fetched.district].filter(Boolean).join(', ') || fetched.state;
   return pageMetadata({
     title: `${fetched.projectName}, ${place} — ${fetched.reraId}`,
     description: `RERA registration record for ${fetched.projectName} in ${place}: RERA number ${fetched.reraId}, promoter ${fetched.promoterName || 'not listed'}, status ${fetched.status || 'not listed'}. Verify on the official portal before paying anything.`,
-    path: `/verified-projects/${fetched.id}`,
+    path: `/verified-projects/${encodeURIComponent(fetched.id)}`,
     keywords: [`${fetched.projectName} RERA`, `${fetched.reraId}`, `RERA projects ${fetched.district}`, 'check RERA number'],
   });
 }
 
-export default async function VerifiedProjectPage({ params }: { params: { id: string } }) {
-  const fetched = await fetchItem(params.id);
+export default async function VerifiedProjectPage({ params }: { params: { id: string | string[] } }) {
+  const fetched = await fetchItem(resolveId(params));
   if (fetched === null) notFound();
   if (fetched === 'unavailable') {
     return (
@@ -141,7 +161,7 @@ export default async function VerifiedProjectPage({ params }: { params: { id: st
     <div className="mx-auto max-w-4xl px-4 py-6 sm:py-10">
       <JsonLd data={breadcrumbJsonLd([
         { name: 'Verified projects', path: '/verified-projects' },
-        { name: p.projectName, path: `/verified-projects/${p.id}` },
+        { name: p.projectName, path: `/verified-projects/${encodeURIComponent(p.id)}` },
       ])} />
       <Link href="/verified-projects" className="text-sm font-bold text-dim hover:text-coral">← All verified projects</Link>
 
