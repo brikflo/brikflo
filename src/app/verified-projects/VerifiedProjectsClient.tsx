@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { JsonLd, faqJsonLd } from '@/lib/seo';
 
@@ -55,16 +55,25 @@ function ProjectTile() {
   );
 }
 
-export default function VerifiedProjectsPage() {
-  const [counts, setCounts] = useState<Counts | null>(null);
-  const [items, setItems] = useState<VerifiedProject[]>([]);
-  const [total, setTotal] = useState(0);
-  const [pageCount, setPageCount] = useState(1);
-  const [loading, setLoading] = useState(true);
+export default function VerifiedProjectsPage({
+  initial,
+  initialFilters,
+}: {
+  initial?: { counts: Counts | null; items: VerifiedProject[]; total: number; pageCount: number } | null;
+  initialFilters?: { q: string; state: string; district: string };
+}) {
+  // SSR initial data (QA Round 7): the server page fetched the first
+  // page + counts. These are initial state only — the effects below
+  // still re-fetch for freshness.
+  const [counts, setCounts] = useState<Counts | null>(initial?.counts ?? null);
+  const [items, setItems] = useState<VerifiedProject[]>(initial?.items ?? []);
+  const [total, setTotal] = useState(initial?.total ?? 0);
+  const [pageCount, setPageCount] = useState(initial?.pageCount ?? 1);
+  const [loading, setLoading] = useState(!initial);
   const [loadError, setLoadError] = useState('');
-  const [q, setQ] = useState('');
-  const [state, setState] = useState('');
-  const [district, setDistrict] = useState('');
+  const [q, setQ] = useState(initialFilters?.q ?? '');
+  const [state, setState] = useState(initialFilters?.state ?? '');
+  const [district, setDistrict] = useState(initialFilters?.district ?? '');
   const [locality, setLocality] = useState('');
   const [status, setStatus] = useState('');
   const [metro, setMetro] = useState('');
@@ -88,9 +97,16 @@ export default function VerifiedProjectsPage() {
     return () => { cancelled = true; };
   }, []);
 
+  // The mount fetch must not flash "Loading…" over SSR data: the first
+  // fetch after mount keeps the server-rendered list visible and only
+  // swaps in fresher rows when they arrive. Later fetches (filter or
+  // page changes) show the loading state as before.
+  const skipLoadingOnce = useRef(Boolean(initial));
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    const skipLoading = skipLoadingOnce.current;
+    skipLoadingOnce.current = false;
+    if (!skipLoading) setLoading(true);
     setLoadError('');
     const sp = new URLSearchParams();
     if (q.trim()) sp.set('q', q.trim());
