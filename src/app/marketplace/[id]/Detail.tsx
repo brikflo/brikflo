@@ -14,17 +14,32 @@ const REPORT_REASONS = ['Spam', 'Misleading photos', 'Wrong price', 'Offensive c
  *  api.ts writers return { offline: true } for every failure, so callers
  *  cannot tell a server rejection from a network failure. Throws Error('offline')
  *  only when the request never reached the server. */
-async function postJson(path: string, body: unknown): Promise<void> {
+async function postJson(path: string, body: unknown): Promise<{ item?: { id?: string } }> {
   let res: Response;
   try {
     res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch {
     throw new Error('offline');
   }
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
     throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
   }
+  return data as { item?: { id?: string } };
+}
+
+/** Dedupe rendered offers by API id (F-K): the optimistic local mirror
+ *  row and the fetched API row are the same offer, and without the id
+ *  they render twice after a second offer in-session + reload. Id-less
+ *  (offline-only) rows fall back to productId+date+amount. */
+function dedupeOffers<T extends { id?: string; productId: string; date: string; amount: number }>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter((o) => {
+    const k = o.id ?? `${o.productId}|${o.date}|${o.amount}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 export default function ProductDetail({ params, initialItem }: { params: { id: string }; initialItem?: ApiProduct | Product }) {
@@ -40,13 +55,13 @@ export default function ProductDetail({ params, initialItem }: { params: { id: s
   useEffect(() => {
     setMine(store.getListings().find((x) => x.id === params.id));
     setHidden(store.isHidden('product', params.id));
-    setMyOffers(store.getOffers().filter((o) => o.productId === params.id));
+    setMyOffers(dedupeOffers(store.getOffers().filter((o) => o.productId === params.id)));
     setStoreLoaded(true);
     let cancelled = false;
     getProduct(params.id)
       .then((item) => { if (!cancelled) { setApiItem({ ...item, mine: item.source === 'user' }); setApiChecked(true); } })
       .catch(() => { if (!cancelled) setApiChecked(true); });
-    getOffers().then((items) => { if (!cancelled) setApiOffers(items.filter((o) => o.productId === params.id)); }).catch(() => {});
+    getOffers().then((items) => { if (!cancelled) setApiOffers(dedupeOffers(items.filter((o) => o.productId === params.id))); }).catch(() => {});
     return () => { cancelled = true; };
   }, [params.id]);
   useEffect(() => {
@@ -70,12 +85,12 @@ export default function ProductDetail({ params, initialItem }: { params: { id: s
     if (hidden) notFound();
     return <div className="mx-auto max-w-7xl px-4 py-16 text-dim">Loading product…</div>;
   }
-  const offersShown = apiOffers ?? myOffers;
+  const offersShown = dedupeOffers(apiOffers ?? myOffers);
   const hasMrp = m.mrp != null && m.mrp > m.price;
   const refreshOffers = async () => {
-    setMyOffers(store.getOffers().filter((o) => o.productId === m.id));
+    setMyOffers(dedupeOffers(store.getOffers().filter((o) => o.productId === m.id)));
     const fresh = await getOffers().catch(() => null);
-    if (fresh) setApiOffers(fresh.filter((o) => o.productId === m.id));
+    if (fresh) setApiOffers(dedupeOffers(fresh.filter((o) => o.productId === m.id)));
   };
   const sendOffer = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,8 +100,11 @@ export default function ProductDetail({ params, initialItem }: { params: { id: s
     if (!(amount > 0)) { setOfferError('Enter an offer above ₹0.'); return; }
     const payload = { productId: m.id, title: m.title, amount, seller: m.seller, date: new Date().toISOString().slice(0, 10) };
     try {
-      await postJson('/api/offers', payload);
-      store.addOffer(payload);
+      // Keep the minted API id on the local mirror row: without it the
+      // optimistic row and the fetched row are indistinguishable and the
+      // newest offer renders twice (F-K).
+      const created = await postJson('/api/offers', payload);
+      store.addOffer({ ...payload, id: created?.item?.id });
       setSent(offer);
     } catch (err) {
       if (err instanceof Error && err.message === 'offline') {

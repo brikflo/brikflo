@@ -284,7 +284,7 @@ export default function AdminPortal() {
     } else { setApiBookings(null); setBookings(store.getBookings()); }
     if (ofs.status === 'fulfilled') {
       setApiOffers(ofs.value);
-      setOffers(ofs.value.map((x: ApiOffer) => ({ productId: x.productId, title: x.title, amount: x.amount, seller: x.seller, date: x.date, status: x.status, counter: x.counter ?? undefined })));
+      setOffers(ofs.value.map((x: ApiOffer) => ({ id: x.id, productId: x.productId, title: x.title, amount: x.amount, seller: x.seller, date: x.date, status: x.status, counter: x.counter ?? undefined })));
     } else { setApiOffers(null); setOffers(store.getOffers()); }
     if (enq.status === 'fulfilled') {
       setApiEnquiries(enq.value);
@@ -1202,15 +1202,16 @@ export default function AdminPortal() {
                     <thead><tr className="border-b border-line"><th className={th}>Item</th><th className={th}>Amount</th><th className={th}>Seller</th><th className={th}>Date</th><th className={th}>Status</th><th className={th}>Action</th></tr></thead>
                     <tbody>
                       {offers.filter((o) => match(o.title)).map((o) => {
-                        const api = apiOffers?.find((x) => x.productId === o.productId && x.date === o.date);
+                        const api = apiOffers?.find((x) => (o.id ? x.id === o.id : x.productId === o.productId && x.date === o.date));
+                        const rowKey = o.id ?? o.productId + o.date;
                         return (
-                          <tr key={o.productId + o.date} className="border-t border-line">
+                          <tr key={rowKey} className="border-t border-line">
                             <td className={td}>{o.title}</td>
                             <td className={td}>{inr(o.amount)}</td>
                             <td className={td}>{o.seller}</td>
                             <td className={td}>{o.date}</td>
                             <td className={td}>{o.status === 'Countered' ? `Countered ${inr(o.counter || o.amount)}` : (o.status || 'Sent')}</td>
-                            <td className={td}><button className={btnDanger} disabled={busy === `of-${o.productId}-${o.date}`} onClick={() => { if (window.confirm(`Remove the offer of ${inr(o.amount)} on "${o.title}"?`)) run(`of-${o.productId}-${o.date}`, async () => { if (api) await deleteOfferApi(api); else store.removeOffer(o.productId, o.date); await refresh('Offer removed.'); }); }}>{busy === `of-${o.productId}-${o.date}` ? 'Removing…' : 'Remove'}</button></td>
+                            <td className={td}><button className={btnDanger} disabled={busy === `of-${rowKey}`} onClick={() => { if (window.confirm(`Remove the offer of ${inr(o.amount)} on "${o.title}"?`)) run(`of-${rowKey}`, async () => { if (api) await deleteOfferApi(api); else if (o.id) store.removeOfferById(o.id); else store.removeOffer(o.productId, o.date); await refresh('Offer removed.'); }); }}>{busy === `of-${rowKey}` ? 'Removing…' : 'Remove'}</button></td>
                           </tr>
                         );
                       })}

@@ -230,10 +230,19 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
       setApiBookingIdByCode(map);
     } else setBookings(store.getBookings());
     if (o.status === 'fulfilled') {
+      // Keyed by API offer id, and deduped by it (F-B/F-K): two offers can
+      // share a product + date, and the old productId+date key made the
+      // last row win while the counter input id collided with the first.
       const map: Record<string, ApiOffer> = {};
-      setOffers(o.value.map((x: ApiOffer) => {
-        map[x.productId + x.date] = x;
-        return { productId: x.productId, title: x.title, amount: x.amount, seller: x.seller, date: x.date, status: x.status, counter: x.counter ?? undefined };
+      const seen = new Set<string>();
+      setOffers(o.value.filter((x: ApiOffer) => {
+        if (!x.id) return true;
+        if (seen.has(x.id)) return false;
+        seen.add(x.id);
+        return true;
+      }).map((x: ApiOffer) => {
+        map[x.id] = x;
+        return { id: x.id, productId: x.productId, title: x.title, amount: x.amount, seller: x.seller, date: x.date, status: x.status, counter: x.counter ?? undefined };
       }));
       setApiOfferByKey(map);
     } else setOffers(store.getOffers());
@@ -299,6 +308,18 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
       </div>
     );
   }
+
+  // Offer rows are keyed by API offer id, never by productId+date (F-B):
+  // two offers can share a product and a date, and the old key made the
+  // last row win — the counter input id collided with the first row's
+  // (empty) input, and Decline PATCHed the wrong offer. Id-less rows
+  // (offline-only) fall back to productId+date.
+  const offerKey = (o: { id?: string; productId: string; date: string }) => o.id ?? `${o.productId}|${o.date}`;
+  const apiOfferFor = (o: { id?: string }) => (o.id ? apiOfferByKey[o.id] : undefined);
+  const updateOfferLocal = (o: { id?: string; productId: string; date: string }, patch: { status?: 'Sent' | 'Accepted' | 'Declined' | 'Countered'; counter?: number }) => {
+    if (o.id) store.updateOfferById(o.id, patch);
+    else store.updateOffer(o.productId, o.date, patch);
+  };
 
   const showNotice = (msg: string, isError = false) => { setNoticeError(isError); setNotice(msg); };
   /** Run a dashboard action: errors go in the notice, never a success message. */
@@ -519,11 +540,11 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
               {offers.length === 0 && enquiries.length === 0 ? <p className="mt-3 text-sm text-dim">No offers or enquiries yet.</p> : (
                 <ul className="mt-3 space-y-2 text-sm">
                   {offers.map((o) => {
-                    const api = apiOfferByKey[o.productId + o.date];
+                    const api = apiOfferFor(o);
                     return (
-                      <li key={o.productId + o.date} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
+                      <li key={offerKey(o)} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
                         <span><Link href={`/marketplace/${o.productId}`} className="font-semibold text-coral hover:underline">{o.title}</Link> · offer {inr(o.amount)} · {o.status || 'Sent'} · {o.date}</span>
-                        <button onClick={() => { if (window.confirm(`Withdraw your offer of ${inr(o.amount)} on "${o.title}"?`)) runAction(async () => { if (api) await patchOffer(api, { status: 'Declined' }); else store.updateOffer(o.productId, o.date, { status: 'Declined' }); }, 'Offer withdrawn.'); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Withdraw offer</button>
+                        <button onClick={() => { if (window.confirm(`Withdraw your offer of ${inr(o.amount)} on "${o.title}"?`)) runAction(async () => { if (api) await patchOffer(api, { status: 'Declined' }); else updateOfferLocal(o, { status: 'Declined' }); }, 'Offer withdrawn.'); }} className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-red-600 hover:bg-red-50">Withdraw offer</button>
                       </li>
                     );
                   })}
@@ -614,18 +635,18 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                   {offers.map((o) => {
                     const status = o.status || 'Sent';
                     return (
-                      <li key={o.productId + o.date} className="rounded-xl bg-bgsoft p-3">
+                      <li key={offerKey(o)} className="rounded-xl bg-bgsoft p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span><Link href={`/marketplace/${o.productId}`} className="font-semibold text-coral hover:underline">{o.title}</Link> · offer {inr(o.amount)} · {o.date}</span>
                           <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status === 'Accepted' ? 'bg-green-100 text-green-800' : status === 'Declined' ? 'bg-surface2 text-dim' : status === 'Countered' ? 'bg-amber-100 text-amber-800' : 'bg-coral/10 text-coral'}`}>{status === 'Countered' ? `Countered ${inr(o.counter || o.amount)}` : status}</span>
                         </div>
                         {status === 'Sent' && (
                           <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <button onClick={() => runAction(async () => { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Accepted' }); else store.updateOffer(o.productId, o.date, { status: 'Accepted' }); }, 'Offer accepted.')} className="rounded-full bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700">Accept {inr(o.amount)}</button>
-                            <button onClick={() => runAction(async () => { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Declined' }); else store.updateOffer(o.productId, o.date, { status: 'Declined' }); }, 'Offer declined.')} className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Decline</button>
+                            <button onClick={() => runAction(async () => { const api = apiOfferFor(o); if (api) await patchOffer(api, { status: 'Accepted' }); else updateOfferLocal(o, { status: 'Accepted' }); }, 'Offer accepted.')} className="rounded-full bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700">Accept {inr(o.amount)}</button>
+                            <button onClick={() => runAction(async () => { const api = apiOfferFor(o); if (api) await patchOffer(api, { status: 'Declined' }); else updateOfferLocal(o, { status: 'Declined' }); }, 'Offer declined.')} className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Decline</button>
                             <span className="flex items-center gap-1 text-xs text-faint">Counter ₹
-                              <input type="number" min={1} id={`counter-${o.productId}-${o.date}`} placeholder={String(o.amount)} className="w-24 rounded border border-line bg-white px-2 py-1 text-sm text-text" />
-                              <button onClick={() => { const el = document.getElementById(`counter-${o.productId}-${o.date}`) as HTMLInputElement | null; const v = +(el?.value || 0); if (v > 0) runAction(async () => { const api = apiOfferByKey[o.productId + o.date]; if (api) await patchOffer(api, { status: 'Countered', counter: v }); else store.updateOffer(o.productId, o.date, { status: 'Countered', counter: v }); }, 'Counter sent.'); }} className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral">Send counter</button>
+                              <input type="number" min={1} id={`counter-${offerKey(o)}`} placeholder={String(o.amount)} className="w-24 rounded border border-line bg-white px-2 py-1 text-sm text-text" />
+                              <button onClick={() => { const el = document.getElementById(`counter-${offerKey(o)}`) as HTMLInputElement | null; const v = +(el?.value || 0); if (v > 0) runAction(async () => { const api = apiOfferFor(o); if (api) await patchOffer(api, { status: 'Countered', counter: v }); else updateOfferLocal(o, { status: 'Countered', counter: v }); }, 'Counter sent.'); }} className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-text hover:border-coral hover:text-coral">Send counter</button>
                             </span>
                           </div>
                         )}

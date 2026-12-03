@@ -10,7 +10,7 @@ export type MyStay = Stay & { mine: true; available: boolean; state?: string; pi
 export type OfferStatus = 'Sent' | 'Accepted' | 'Declined' | 'Countered';
 export type Review = { itemId: string; itemType: 'stay' | 'property' | 'product' | 'locality'; name: string; rating: number; text: string; date: string };
 export type Booking = { code: string; stay: string; city: string; room: string; nights: number; guests: number; total: number; method: string; date: string };
-export type Offer = { productId: string; title: string; amount: number; seller: string; date: string; status?: OfferStatus; counter?: number };
+export type Offer = { id?: string; productId: string; title: string; amount: number; seller: string; date: string; status?: OfferStatus; counter?: number };
 export type Enquiry = { kind: 'visit' | 'contact'; item: string; itemId?: string; name: string; phone: string; date: string };
 export type Report = { productId: string; itemType?: 'product' | 'property' | 'stay'; title: string; reason: string; date: string };
 export type AuthState = { role: string; method: 'phone' | 'email' | 'google'; kycFile?: string };
@@ -49,7 +49,12 @@ export const store = {
   getOffers: (): Offer[] => read<Offer[]>('brikflo-offers', []),
   addOffer: (o: Offer) => { const all = store.getOffers(); all.unshift({ ...o, status: 'Sent' }); write('brikflo-offers', all); },
   removeOffer: (productId: string, date: string) => write('brikflo-offers', store.getOffers().filter((o) => !(o.productId === productId && o.date === date))),
+  removeOfferById: (id: string) => write('brikflo-offers', store.getOffers().filter((o) => o.id !== id)),
   updateOffer: (productId: string, date: string, patch: Partial<Offer>) => write('brikflo-offers', store.getOffers().map((o) => (o.productId === productId && o.date === date ? { ...o, ...patch } : o))),
+  // Id-keyed update: two offers can share productId + date, so the
+  // productId+date key updates BOTH rows. Prefer this whenever the API
+  // id is known; updateOffer stays for id-less (offline-only) rows.
+  updateOfferById: (id: string, patch: Partial<Offer>) => write('brikflo-offers', store.getOffers().map((o) => (o.id === id ? { ...o, ...patch } : o))),
 
   getEnquiries: (): Enquiry[] => read<Enquiry[]>('brikflo-enquiries', []),
   addEnquiry: (e: Enquiry) => { const all = store.getEnquiries(); all.unshift(e); write('brikflo-enquiries', all); },

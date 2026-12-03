@@ -541,17 +541,22 @@ export async function submitOffer(o: Offer): Promise<{ offline: boolean }> {
   }
 }
 
-/** Patch an offer by API id; mirrors into the store via its productId+date key.
- *  HTTP errors throw; only a network failure mirrors offline. */
+/** Patch an offer by API id; mirrors into the store by offer id (not
+ *  productId+date — two offers can share those and the old key updated
+ *  both rows). HTTP errors throw; only a network failure mirrors offline. */
 export async function patchOffer(offer: ApiOffer, patch: { status: OfferStatus; counter?: number; amount?: number }): Promise<{ offline: boolean }> {
+  const mirror = () => {
+    if (offer.id) store.updateOfferById(offer.id, patch);
+    else store.updateOffer(offer.productId, offer.date, patch);
+  };
   try {
     await api(`/api/offers/${encodeURIComponent(offer.id)}`, { method: 'PATCH', body: JSON.stringify(patch) });
   } catch (err) {
     if (err instanceof ApiError) throw err;
-    store.updateOffer(offer.productId, offer.date, patch);
+    mirror();
     return { offline: true };
   }
-  store.updateOffer(offer.productId, offer.date, patch);
+  mirror();
   return { offline: false };
 }
 
@@ -562,10 +567,12 @@ export async function deleteOfferApi(offer: ApiOffer): Promise<{ offline: boolea
     await api(`/api/offers/${encodeURIComponent(offer.id)}`, { method: 'DELETE', headers: adminHeaders() });
   } catch (err) {
     if (err instanceof ApiError) throw err;
-    store.removeOffer(offer.productId, offer.date);
+    if (offer.id) store.removeOfferById(offer.id);
+    else store.removeOffer(offer.productId, offer.date);
     return { offline: true };
   }
-  store.removeOffer(offer.productId, offer.date);
+  if (offer.id) store.removeOfferById(offer.id);
+  else store.removeOffer(offer.productId, offer.date);
   return { offline: false };
 }
 
