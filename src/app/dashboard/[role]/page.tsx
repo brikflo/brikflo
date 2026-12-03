@@ -279,7 +279,13 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
     const scopeEnquiries = (rows: ApiEnquiry[]): ApiEnquiry[] => {
       if (role === 'admin') return rows;
       if (role === 'user') return rows.filter((x) => mirrorEnquiryKeys.has(`${x.item}|${x.date}|${x.name}|${x.kind}`));
-      if (role === 'seller') return rows.filter((x) => x.itemId != null && sellerIds.has(x.itemId));
+      // Seller = Seller/Owner or Agent/Broker: they own marketplace ads
+      // (sellerIds) AND properties (builderIds). An agent-posted
+      // property's enquiries used to be dropped here because the seller
+      // filter only checked product ids — the F-I section stayed empty
+      // for the very persona it was built for. (Offers stay product-only:
+      // offers exist only on marketplace products.)
+      if (role === 'seller') return rows.filter((x) => x.itemId != null && (sellerIds.has(x.itemId) || builderIds.has(x.itemId)));
       if (role === 'builder') return rows.filter((x) => x.itemId != null && builderIds.has(x.itemId));
       if (role === 'host') return rows.filter((x) => x.itemId != null && hostIds.has(x.itemId));
       return rows;
