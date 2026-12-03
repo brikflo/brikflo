@@ -7,7 +7,7 @@ import { store } from '@/lib/store';
 import { getProperties, getProducts, getStays, getBlogPosts, getSettings, mergeLocal, markMine, type ApiProperty, type ApiProduct, type ApiStay, type ApiBlogPost, type ApiSettings } from '@/lib/api';
 import { applyAccent, DEFAULT_APP_CONFIG, fetchAppConfig, type AppConfig, type HomeSectionId } from '@/lib/appConfig';
 import { useMounted } from '@/lib/useMounted';
-import { PropertyCard, ProductCard, StayCard } from '@/components/Cards';
+import { PropertyCard } from '@/components/Cards';
 import { AdSlot } from '@/components/AdSlot';
 import { capFeaturedIds, fetchFeatured } from '@/lib/featured';
 import { Rail, SectionHead } from '@/components/Rail';
@@ -26,32 +26,22 @@ const HERO_IMG = 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w
 const MARQUEE = ['RERA-verified projects', 'KYC-verified owners & sellers', 'Zero-brokerage listings marked clearly', 'Escrow-style stay bookings', 'Inspected PGs & co-living'];
 
 // Category tiles. Counts are computed live from the fetched catalogue
-// (see catCount below) — never hard-coded. "Villas" and "Resorts" were two
-// tiles pointing at the same /stays?type=Resort destination (there is no
-// Villa stay type), so they are merged into a single "Resorts" tile:
-// 11 categories, not 12.
+// (see catCount below) — never hard-coded.
+// Hidden for now per Prince 3 Dec 2026 — Marketplace tiles (Cars, Mobiles,
+// Furniture, Electronics) and Stays tiles (Hotels, Homestays, Resorts)
+// removed. Re-enable by restoring them below; 4 categories, not 11.
 const CATEGORIES: { label: string; href: string; seg: Segment; icon: string }[] = [
   { label: 'Flats & Apartments', href: '/properties?type=Buy', seg: 'properties', icon: 'home' },
   { label: 'PG & Co-living', href: '/properties?type=PG', seg: 'properties', icon: 'bed' },
   { label: 'Plots & Land', href: '/properties?type=Plot', seg: 'properties', icon: 'map' },
   { label: 'Commercial', href: '/properties?type=Commercial', seg: 'properties', icon: 'briefcase' },
-  { label: 'Cars', href: '/marketplace?cat=Vehicles', seg: 'marketplace', icon: 'car' },
-  // NOTE: "Mobiles" and "Electronics" both point at ?cat=Electronics — the
-  // catalogue has one Electronics category and no separate Mobiles category,
-  // so both tiles show the same Electronics count. Known limitation.
-  { label: 'Mobiles', href: '/marketplace?cat=Electronics', seg: 'marketplace', icon: 'phone' },
-  { label: 'Furniture', href: '/marketplace?cat=Furniture', seg: 'marketplace', icon: 'sofa' },
-  { label: 'Electronics', href: '/marketplace?cat=Electronics', seg: 'marketplace', icon: 'plug' },
-  { label: 'Hotels', href: '/stays?type=Hotel', seg: 'stays', icon: 'building' },
-  { label: 'Homestays', href: '/stays?type=Homestay', seg: 'stays', icon: 'home' },
-  { label: 'Resorts', href: '/stays?type=Resort', seg: 'stays', icon: 'palm' },
 ];
 
 const CITIES_SHOWCASE = [
   { name: 'Mumbai', state: 'Maharashtra', img: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=800&q=80', href: '/properties?city=Mumbai' },
   { name: 'Bengaluru', state: 'Karnataka', img: 'https://images.unsplash.com/photo-1596176530529-78163a4f7af2?w=800&q=80', href: '/properties?city=Bengaluru' },
   { name: 'Delhi', state: 'Delhi', img: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?w=800&q=80', href: '/properties?city=Delhi' },
-  { name: 'North Goa', state: 'Goa', img: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80', href: '/stays?city=North Goa' },
+  { name: 'North Goa', state: 'Goa', img: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=800&q=80', href: '/properties?city=North Goa' },
   { name: 'Jaipur', state: 'Rajasthan', img: 'https://images.unsplash.com/photo-1599661046289-e31897846e41?w=800&q=80', href: '/properties?city=Jaipur' },
   { name: 'Hyderabad', state: 'Telangana', img: 'https://images.unsplash.com/photo-1572445271230-a78b5944a659?w=800&q=80', href: '/properties?city=Hyderabad' },
   { name: 'Pune', state: 'Maharashtra', img: 'https://images.unsplash.com/photo-1567157577867-05ccb1388e66?w=800&q=80', href: '/properties?city=Pune' },
@@ -148,7 +138,6 @@ export default function HomePage() {
   const [checkIn, setCheckIn] = useState('2026-12-24');
   const [checkOut, setCheckOut] = useState('2026-12-27');
   const [guests, setGuests] = useState(2);
-  const [allCats, setAllCats] = useState(false);
   const mounted = useMounted();
   const [hiddenProps, setHiddenProps] = useState<string[]>([]);
   const [hiddenProds, setHiddenProds] = useState<string[]>([]);
@@ -204,8 +193,11 @@ export default function HomePage() {
   // Live catalogue counts — every number shown on this page comes from the
   // fetched (API) / seed catalogue, never from hard-coded scale claims.
   // Seed catalogue: 36 properties / 30 products / 16 stays / 6 blog posts.
-  const totalListings = visibleProps.length + visibleProds.length + visibleStays.length;
-  const distinctCities = new Set([...visibleProps, ...visibleProds, ...visibleStays].map((x) => x.city)).size;
+  // Hidden for now per Prince 3 Dec 2026 — Marketplace and Stays are hidden
+  // from public UI, so homepage counts cover properties only. Re-enable by
+  // restoring the + visibleProds / + visibleStays terms below.
+  const totalListings = visibleProps.length;
+  const distinctCities = new Set([...visibleProps].map((x) => x.city)).size;
   const catCount = (label: string): number => {
     switch (label) {
       case 'Flats & Apartments': return visibleProps.filter((p) => p.listingType === 'Buy').length;
@@ -222,7 +214,7 @@ export default function HomePage() {
     }
   };
   const cityListings = (city: string): number =>
-    [...visibleProps, ...visibleProds, ...visibleStays].filter((x) => x.city === city).length;
+    [...visibleProps].filter((x) => x.city === city).length;
   // Featured rail: effective ids come from the PUBLIC /api/featured
   // endpoint (settings.featuredListingIds UNION live approved
   // promotions, server-capped at featured_limit). NOT from
@@ -235,10 +227,9 @@ export default function HomePage() {
   const featuredItems: { key: string; node: React.ReactNode }[] = featuredIds.flatMap((id) => {
     const p = visibleProps.find((x) => x.id === id);
     if (p) return [{ key: id, node: <PropertyCard p={p} className="w-[272px] shrink-0 snap-start sm:w-[320px]" /> }];
-    const m = visibleProds.find((x) => x.id === id);
-    if (m) return [{ key: id, node: <ProductCard m={m} className="w-[240px] shrink-0 snap-start sm:w-[264px]" /> }];
-    const s = visibleStays.find((x) => x.id === id);
-    if (s) return [{ key: id, node: <StayCard s={s} className="w-[272px] shrink-0 snap-start sm:w-[320px]" /> }];
+    /* Hidden for now per Prince 3 Dec 2026 — featured ProductCard/StayCard
+       branches removed while Marketplace and Stays are hidden. Restore the
+       visibleProds / visibleStays lookups below to re-enable. */
     return [];
   });
 
@@ -336,15 +327,16 @@ export default function HomePage() {
         <div className="relative mx-auto max-w-7xl px-4 pb-8 pt-6 sm:pb-20 sm:pt-16">
           <p className="hidden w-fit items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white backdrop-blur sm:flex">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>
-            India&apos;s all-in-one home, marketplace &amp; stays app
+            India&apos;s all-in-one home app
           </p>
           <h1 className="mt-4 max-w-2xl font-display text-[30px] font-extrabold leading-[1.08] text-white sm:text-5xl">{copy.h1}</h1>
           <p className="mt-3 max-w-xl text-[15px] text-white/75 sm:text-base">{heroSub}</p>
 
           <div className="mt-6 flex w-full gap-1 rounded-2xl bg-black/30 p-1.5 backdrop-blur-md sm:mt-7 sm:w-fit" role="tablist" aria-label="Search segment">
             {segBtn('properties', '🏠 Properties')}
-            {segBtn('marketplace', '🛍️ Marketplace')}
-            {segBtn('stays', '🏖️ Stays')}
+            {/* Hidden for now per Prince 3 Dec 2026 — Marketplace and Stays
+                search tabs removed. Re-enable by restoring the two segBtn
+                calls below. */}
           </div>
 
           {/* Frosted-glass search card */}
@@ -426,7 +418,7 @@ export default function HomePage() {
             {['Mumbai', 'Bengaluru', 'Pune'].map((c) => (
               <Link key={c} href={`/properties?city=${c}`} className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">{c}</Link>
             ))}
-            <Link href="/stays?city=North Goa" className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">North Goa</Link>
+            <Link href="/properties?city=North Goa" className="rounded-full bg-white/10 px-3 py-1 text-[12.5px] font-semibold text-white hover:bg-white/20">North Goa</Link>
             <span className="ml-1 flex items-center gap-1.5 text-[12.5px] text-white/70">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" /><path d="m9 12 2 2 4-4" /></svg>
               {totalListings} live listings
@@ -500,13 +492,14 @@ export default function HomePage() {
       </section>
       )}
 
-      {/* Category grid — 6 on mobile, all 12 on tap / desktop */}
+      {/* Category grid — 4 property categories while Marketplace and Stays
+          are hidden (see CATEGORIES above). */}
       {showSection('categories') && (
       <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14" style={{ order: sectionOrder('categories') }}>
-        <SectionHead kicker="Browse" title="Everything, under one roof" sub="Eleven launch categories across homes, pre-loved finds and getaways." />
+        <SectionHead kicker="Browse" title="Everything, under one roof" sub="Four launch categories across homes, PGs, plots and commercial." />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
           {CATEGORIES.map((c, i) => (
-            <Link key={c.label} href={c.href} className={`bf-card bf-lift bf-fade-up block rounded-2xl p-4 ${i >= 6 && !allCats ? 'hidden sm:block' : ''}`} style={{ animationDelay: `${i * 50}ms` }}>
+            <Link key={c.label} href={c.href} className="bf-card bf-lift bf-fade-up block rounded-2xl p-4" style={{ animationDelay: `${i * 50}ms` }}>
               <span className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: `${SEG_COLORS[c.seg]}1A`, color: SEG_COLORS[c.seg] }}>
                 <CatIcon name={c.icon} />
               </span>
@@ -515,22 +508,11 @@ export default function HomePage() {
             </Link>
           ))}
         </div>
-        <button type="button" onClick={() => setAllCats(!allCats)} aria-expanded={allCats}
-          className="mt-3 w-full rounded-xl border border-line bg-white px-4 py-2.5 text-[13.5px] font-bold text-text sm:hidden">
-          {allCats ? 'Show fewer categories ▲' : 'Show all 11 categories ▼'}
-        </button>
       </section>
       )}
 
-      {/* Marketplace rail */}
-      {showSection('marketplace') && (
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14" style={{ order: sectionOrder('marketplace') }}>
-        <SectionHead kicker="Marketplace" title="Fresh finds near you" sub="Pre-loved and new, from KYC-verified sellers in your city." actionLabel="View all" actionHref="/marketplace" />
-        <Rail label="Marketplace picks">
-          {visibleProds.slice(0, 8).map((m, i) => <ProductCard key={m.id} m={m} index={i} className="w-[240px] shrink-0 snap-start sm:w-[264px]" />)}
-        </Rail>
-      </section>
-      )}
+      {/* Hidden for now per Prince 3 Dec 2026 — Marketplace rail removed.
+          Re-enable by restoring the showSection('marketplace') section below. */}
 
       {/* How it works — collapsed on mobile */}
       {showSection('how_it_works') && (
@@ -540,9 +522,9 @@ export default function HomePage() {
           <MobileFold label="How it works">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { n: '1', t: 'Search & shortlist', d: 'Search across homes, finds and stays, then shortlist what fits your life and budget.', icon: 'search' },
-              { n: '2', t: 'Verify & connect', d: 'RERA-checked projects, KYC-verified owners and sellers — chat directly, no middlemen.', icon: 'shield' },
-              { n: '3', t: 'Book & pay safely', d: 'Transparent pricing, escrow-style stay bookings and secure payments, every time.', icon: 'card' },
+              { n: '1', t: 'Search & shortlist', d: 'Search across homes, then shortlist what fits your life and budget.', icon: 'search' },
+              { n: '2', t: 'Verify & connect', d: 'RERA-checked projects and KYC-verified owners — chat directly, no middlemen.', icon: 'shield' },
+              { n: '3', t: 'Book & pay safely', d: 'Transparent pricing and secure payments, every time.', icon: 'card' },
               { n: '4', t: 'Move in & relax', d: 'Keys, handover and support — all in one place, long after you move in.', icon: 'key' },
             ].map((s) => (
               <div key={s.n} className="bf-card bf-lift relative rounded-2xl p-5">
@@ -563,15 +545,8 @@ export default function HomePage() {
       </section>
       )}
 
-      {/* Stays rail */}
-      {showSection('stays') && (
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-14" style={{ order: sectionOrder('stays') }}>
-        <SectionHead kicker="Stays" title="Stays travellers keep rebooking" sub="Transparent per-night pricing — taxes shown upfront, always." actionLabel="View all stays" actionHref="/stays" />
-        <Rail label="Trending stays">
-          {visibleStays.map((s, i) => <StayCard key={s.id} s={s} index={i} className="w-[272px] shrink-0 snap-start sm:w-[320px]" />)}
-        </Rail>
-      </section>
-      )}
+      {/* Hidden for now per Prince 3 Dec 2026 — Stays rail removed.
+          Re-enable by restoring the showSection('stays') section below. */}
 
       {/* Trending cities — collapsed on mobile */}
       {showSection('cities') && (
@@ -601,12 +576,12 @@ export default function HomePage() {
       <section className="relative mt-8 overflow-hidden bg-navy py-8 sm:mt-14 sm:py-12" style={{ order: sectionOrder('stats') }}>
         <span className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-coral/20 blur-3xl" />
         <span className="pointer-events-none absolute -bottom-24 -left-10 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
-        <div className="relative mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 text-center lg:grid-cols-4">
+        <div className="relative mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 text-center lg:grid-cols-3">
           {[
             { v: totalListings, d: 0, s: '', l: 'Live listings' },
             { v: distinctCities, d: 0, s: '', l: 'Cities covered' },
             { v: visibleProps.length, d: 0, s: '', l: 'Homes & plots' },
-            { v: visibleStays.length, d: 0, s: '', l: 'Stays listed' },
+            /* Hidden for now per Prince 3 Dec 2026 — "Stays listed" stat removed while Stays is hidden. */
           ].map((st) => (
             <div key={st.l}>
               <p className="font-display text-3xl font-extrabold text-white sm:text-4xl"><CountUp value={st.v} suffix={st.s} decimals={st.d} /></p>
@@ -657,9 +632,9 @@ export default function HomePage() {
           <span className="pointer-events-none absolute -bottom-24 -left-10 h-64 w-64 rounded-full bg-coral/15 blur-3xl" />
           <div className="relative grid items-center gap-8 lg:grid-cols-[1fr_auto]">
             <div>
-              <p className="w-fit rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white">One place for home, finds &amp; holidays</p>
+              <p className="w-fit rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white">One place for homes</p>
               <h2 className="mt-4 max-w-xl font-display text-3xl font-extrabold text-white sm:text-4xl">Carry Brikflo in your pocket</h2>
-              <p className="mt-2 max-w-lg text-[15px] text-white/70">Properties, marketplace and stays — verified, transparent, and all in one place. Create a free account to post, save and book.</p>
+              <p className="mt-2 max-w-lg text-[15px] text-white/70">Properties — verified, transparent, and all in one place. Create a free account to post, save and book.</p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link href="/auth" className="bf-btn-3d rounded-xl px-6 py-3.5 text-[15px] font-bold text-white">Create an account</Link>
                 <Link href="/auth" className="rounded-xl bg-white/10 px-6 py-3.5 text-[15px] font-bold text-white ring-1 ring-white/25 hover:bg-white/15">Sign in</Link>
@@ -675,11 +650,12 @@ export default function HomePage() {
                     <p className="text-[10.5px] text-white/80">Find a home that fits your life</p>
                   </div>
                   <div className="space-y-2.5 p-3">
-                    <div className="rounded-xl bg-surface2 px-3 py-2 text-[11px] font-semibold text-dim">Search homes, finds &amp; stays…</div>
+                    <div className="rounded-xl bg-surface2 px-3 py-2 text-[11px] font-semibold text-dim">Search homes…</div>
                     {[
                       // Live data only (was hardcoded deleted listings until 30 Nov 2026).
                       ...visibleProps.slice(0, 1).map((pp) => ({ img: pp.img, t: pp.title, p: pp.priceLabel })),
-                      ...visibleStays.slice(0, 1).map((ss) => ({ img: ss.img, t: ss.name, p: `₹${ss.price.toLocaleString('en-IN')}/night` })),
+                      /* Hidden for now per Prince 3 Dec 2026 — stay preview
+                         removed from the phone mockup while Stays is hidden. */
                     ].map((r) => (
                       <div key={r.t} className="flex items-center gap-2.5 rounded-xl border border-line p-2">
                         {/* eslint-disable-next-line @next/next/no-img-element */}

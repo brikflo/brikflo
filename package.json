@@ -32,7 +32,8 @@
     "dev": "next dev",
     "lint": "next lint",
     "start": "next start",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "restore-demo": "tsx scripts/restore-demo-backup.ts"
   },
   "version": "1.0.0"
 }

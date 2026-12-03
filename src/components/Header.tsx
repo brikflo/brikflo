@@ -7,10 +7,11 @@ import { store, type AuthState } from '@/lib/store';
 import { getNotifications } from '@/lib/api';
 import { NOTIFICATIONS } from '@/lib/data';
 
+/* Hidden for now per Prince 3 Dec 2026 — Marketplace and Stays are
+   restored in the DB but hidden from public UI. Re-enable by restoring
+   the two entries below. */
 const SEGMENTS = [
   { key: 'properties', label: 'Properties', href: '/properties', color: '#D92323' },
-  { key: 'marketplace', label: 'Marketplace', href: '/marketplace', color: '#141414' },
-  { key: 'stays', label: 'Stays', href: '/stays', color: '#9B1C1C' },
 ] as const;
 
 function BuildingIcon() {
@@ -49,14 +50,6 @@ function DashboardIcon() {
   );
 }
 
-function CartIcon() {
-  return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
-    </svg>
-  );
-}
-
 export default function Header() {
   const pathname = usePathname();
   const router = useRouter();
@@ -71,13 +64,6 @@ export default function Header() {
   };
   const [auth, setAuth] = useState<AuthState | null>(null);
   const [unread, setUnread] = useState(0);
-  const [cartCount, setCartCount] = useState(0);
-  useEffect(() => {
-    const sync = () => setCartCount(store.getCartCount());
-    sync();
-    window.addEventListener('brikflo:cart', sync);
-    return () => window.removeEventListener('brikflo:cart', sync);
-  }, []);
   useEffect(() => {
     setAuth(store.getAuth());
     const read = store.getReadNotifications();
@@ -90,7 +76,8 @@ export default function Header() {
     });
   }, [pathname]);
   const dash = auth ? (auth.role === 'Admin' ? 'admin' : auth.role === 'Seller / Owner' || auth.role === 'Agent / Broker' ? 'seller' : auth.role === 'Hotel Host' ? 'host' : auth.role === 'Builder' ? 'builder' : 'user') : 'user';
-  const activeSeg = pathname?.startsWith('/marketplace') ? 'marketplace' : pathname?.startsWith('/stays') ? 'stays' : pathname?.startsWith('/properties') ? 'properties' : null;
+  /* Hidden for now per Prince 3 Dec 2026 — marketplace/stays branches removed; re-enable with the SEGMENTS entries above. */
+  const activeSeg = pathname?.startsWith('/properties') ? 'properties' : null;
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-white shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)]">
@@ -117,9 +104,9 @@ export default function Header() {
         {/* Global cross-section search → /search?q= (min 2 chars; the
             search page itself shows the prompt state for shorter queries). */}
         <form role="search" onSubmit={submitSearch} className="hidden min-w-0 md:flex md:w-36 lg:w-52">
-          <label htmlFor="header-search" className="sr-only">Search homes, finds, stays and guides</label>
+          <label htmlFor="header-search" className="sr-only">Search homes and guides</label>
           <input id="header-search" type="search" value={q} onChange={(e) => setQ(e.target.value)}
-            placeholder="Search homes, finds, stays…"
+            placeholder="Search homes…"
             className="w-full rounded-full border border-line bg-surface2 px-3.5 py-2 text-[13px] font-medium text-text outline-none placeholder:text-faint focus:border-coral focus:bg-white focus:ring-2 focus:ring-coral/25" />
         </form>
 
@@ -128,10 +115,7 @@ export default function Header() {
             <HeartIcon filled={count > 0} />
             {count > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold text-white">{count}</span>}
           </Link>
-          <Link href="/marketplace/checkout" className="relative flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2" aria-label="Marketplace cart">
-            <CartIcon />
-            {cartCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold text-white">{cartCount}</span>}
-          </Link>
+          {/* Hidden for now per Prince 3 Dec 2026 — Marketplace cart link removed; re-enable by restoring the /marketplace/checkout link. */}
           <Link href="/notifications" className="relative hidden h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Notifications">
             <BellIcon />
             {unread > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-coral" />}
@@ -142,7 +126,8 @@ export default function Header() {
           <Link href={`/dashboard/${dash}`} className="hidden h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface2 sm:flex" aria-label="Dashboard">
             <DashboardIcon />
           </Link>
-          <Link href="/marketplace/post" className="ml-1 hidden rounded-full bg-navy px-4 py-2.5 text-[13.5px] font-bold text-white hover:bg-black sm:block">+ Post FREE</Link>
+          {/* Hidden for now per Prince 3 Dec 2026 — was /marketplace/post; points at property posting while Marketplace is hidden. */}
+          <Link href="/properties/post" className="ml-1 hidden rounded-full bg-navy px-4 py-2.5 text-[13.5px] font-bold text-white hover:bg-black sm:block">+ Post FREE</Link>
           {auth ? (
             <Link href={`/dashboard/${dash}`} className="ml-1 hidden rounded-full bg-coral px-4 py-2.5 text-[13.5px] font-bold text-white hover:bg-coral-dark sm:block">My Dashboard</Link>
           ) : (
@@ -156,9 +141,9 @@ export default function Header() {
       {open && (
         <nav className="border-t border-line bg-white px-4 py-3 lg:hidden" aria-label="Mobile">
           <form role="search" onSubmit={submitSearch} className="mb-2">
-            <label htmlFor="header-search-mobile" className="sr-only">Search homes, finds, stays and guides</label>
+            <label htmlFor="header-search-mobile" className="sr-only">Search homes and guides</label>
             <input id="header-search-mobile" type="search" value={q} onChange={(e) => setQ(e.target.value)}
-              placeholder="Search homes, finds, stays…"
+              placeholder="Search homes…"
               className="w-full rounded-full border border-line bg-surface2 px-3.5 py-2.5 text-sm font-medium text-text outline-none placeholder:text-faint focus:border-coral focus:bg-white focus:ring-2 focus:ring-coral/25" />
           </form>
           <div className="flex flex-col gap-1">
@@ -171,7 +156,8 @@ export default function Header() {
             <Link href="/blog" onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">Blog</Link>
             <Link href="/help" onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-bold text-dim hover:bg-surface2">Help</Link>
             <div className="mt-2 flex gap-2">
-              <Link href="/marketplace/post" onClick={() => setOpen(false)} className="flex-1 rounded-full bg-navy px-4 py-2.5 text-center text-sm font-bold text-white">+ Post FREE</Link>
+              {/* Hidden for now per Prince 3 Dec 2026 — was /marketplace/post; points at property posting while Marketplace is hidden. */}
+              <Link href="/properties/post" onClick={() => setOpen(false)} className="flex-1 rounded-full bg-navy px-4 py-2.5 text-center text-sm font-bold text-white">+ Post FREE</Link>
               <Link href={auth ? `/dashboard/${dash}` : '/auth'} onClick={() => setOpen(false)} className="flex-1 rounded-full bg-coral px-4 py-2.5 text-center text-sm font-bold text-white">{auth ? 'My Dashboard' : 'Login / Sign up'}</Link>
             </div>
           </div>

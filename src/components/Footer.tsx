@@ -1,17 +1,17 @@
 import Link from 'next/link';
 import SupportLinks from '@/components/SupportLinks';
 
+/* Hidden for now per Prince 3 Dec 2026 — Marketplace and Stays columns
+   removed from the footer. Re-enable by restoring the two entries below. */
 const COLS: { title: string; links: [string, string][] }[] = [
   { title: 'Properties', links: [['Buy a home', '/properties?type=Buy'], ['Rent a home', '/properties?type=Rent'], ['PG & Co-living', '/properties?type=PG'], ['Plots & Land', '/properties?type=Plot'], ['Commercial', '/properties?type=Commercial']] },
-  { title: 'Marketplace', links: [['Electronics', '/marketplace?cat=Electronics'], ['Furniture', '/marketplace?cat=Furniture'], ['Vehicles', '/marketplace?cat=Vehicles'], ['Fashion', '/marketplace?cat=Fashion'], ['Post an Ad', '/marketplace/post']] },
-  { title: 'Stays', links: [['Hotels', '/stays?type=Hotel'], ['Homestays', '/stays?type=Homestay'], ['Resorts', '/stays?type=Resort'], ['Houseboats', '/stays?type=Houseboat'], ['Book a stay', '/stays']] },
   { title: 'Company', links: [['About Us', '/about'], ['Blog', '/blog'], ['Help & FAQ', '/help'], ['Contact', '/contact'], ['Terms', '/terms'], ['Privacy Policy', '/privacy']] },
 ];
 
 export default function Footer() {
   return (
     <footer className="mt-16 bg-navy text-white">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 lg:grid-cols-[1.3fr_repeat(4,1fr)]">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 lg:grid-cols-[1.3fr_repeat(2,1fr)]">
         <div>
           <p className="flex items-center gap-2">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-coral text-white">
@@ -21,7 +21,7 @@ export default function Footer() {
             </span>
             <span className="font-display text-xl font-extrabold tracking-tight">Brikflo</span>
           </p>
-          <p className="mt-3 max-w-xs text-[13.5px] leading-relaxed text-white/60">India&apos;s home for homes, pre-loved finds and getaways. Buy, rent, sell and stay — verified, transparent, and all in one app.</p>
+          <p className="mt-3 max-w-xs text-[13.5px] leading-relaxed text-white/60">India&apos;s home for homes. Buy, rent and sell — verified, transparent, and all in one app.</p>
           <p className="mt-3 text-[12.5px] text-white/45">Made in India · Bengaluru · Mumbai · Delhi</p>
           <SupportLinks />
         </div>
@@ -39,7 +39,7 @@ export default function Footer() {
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 pb-24 pt-6 text-[12.5px] text-white/45 md:pb-6">
           <p>© 2026 Brikflo Technologies Pvt. Ltd. All rights reserved.</p>
-          <p>Properties · Marketplace · Stays — one app.</p>
+          <p>Properties — one app.</p>
         </div>
       </div>
     </footer>
