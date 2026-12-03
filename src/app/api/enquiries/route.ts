@@ -1,5 +1,12 @@
 // GET /api/enquiries — list (?kind=visit|contact). Phone numbers are
-// stripped unless the admin header is present.
+// stripped unless the admin header is present — or the caller asserts
+// ownership of the listing the enquiry is on (?ownerOf=<item ids>).
+// Ownership here is client-asserted (the dashboard sends the ids of
+// listings posted from that browser — this app has no server-side owner
+// identity; the admin header remains the only verified gate). A phone
+// is unmasked only for enquiries whose itemId is in the asserted set;
+// every other row stays stripped, and rows without an itemId never
+// unmask, since they cannot be attributed to a listing.
 // POST /api/enquiries — file a visit/contact enquiry. itemId (when given)
 // must exist in some listing table; phone must look like a phone number.
 import { getSql, isDbConfigured, logAudit, mapEnquiry, newId, stripEnquiryPII, today } from '@/lib/db';
@@ -20,6 +27,9 @@ export async function GET(req: Request) {
     if (kind && !['visit', 'contact'].includes(kind)) return fail('Unknown enquiry kind', 400);
     const { limit, offset } = parsePage(sp);
     const admin = isAdmin(req);
+    const ownerOf = new Set(
+      (sp.get('ownerOf') || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 200),
+    );
     const sql = getSql();
     const [totalRows] = await sql`
       SELECT count(*)::int AS total FROM enquiries
@@ -29,7 +39,7 @@ export async function GET(req: Request) {
       WHERE (${kind}::text IS NULL OR kind = ${kind})
       ORDER BY created_at DESC
       LIMIT ${limit} OFFSET ${offset}`;
-    const items = rows.map(mapEnquiry).map((e) => (admin ? e : stripEnquiryPII(e)));
+    const items = rows.map(mapEnquiry).map((e) => (admin || (e.itemId != null && ownerOf.has(e.itemId)) ? e : stripEnquiryPII(e)));
     return ok(paged(items, Number(totalRows.total ?? 0), limit, offset));
   } catch (err) {
     return serverError(err);

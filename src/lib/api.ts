@@ -168,6 +168,22 @@ export function adminHeaders(): Record<string, string> {
   return passcode ? { 'x-admin-passcode': passcode } : {};
 }
 
+/** Owner preview claim (F-D): the browser that posted a property records
+ *  its id in a cookie, so the server detail page can render the client
+ *  preview shell for a pending row. The cookie names ids only — it
+ *  carries NO listing data, and the client renders the preview solely
+ *  from the owner's own localStorage mirror. Anyone can set the cookie
+ *  for any id, but without the mirror the shell 404s client-side, so no
+ *  pending-row data ever leaks to a non-owner. */
+export function markOwnerPreview(id: string): void {
+  try {
+    const raw = document.cookie.split('; ').find((c) => c.startsWith('brikflo-owner-preview='))?.slice('brikflo-owner-preview='.length) ?? '';
+    const ids = new Set(decodeURIComponent(raw).split(',').filter(Boolean));
+    ids.add(id);
+    document.cookie = `brikflo-owner-preview=${encodeURIComponent([...ids].slice(-20).join(','))}; path=/; max-age=${30 * 86400}; SameSite=Lax`;
+  } catch { /* ignore */ }
+}
+
 /** True for the 401/503 responses that mean "admin authorisation failed". */
 export function isAuthError(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 401 || err.status === 503);
@@ -205,7 +221,11 @@ export const getBlogPost = (id: string, opts?: { admin?: boolean }) =>
   one<ApiBlogPost>(`/api/blog/${encodeURIComponent(id)}${opts?.admin ? '?status=all' : ''}`, opts?.admin ? { headers: adminHeaders() } : undefined);
 export const getBookings = () => list<ApiBooking>('/api/bookings');
 export const getOffers = () => list<ApiOffer>('/api/offers');
-export const getEnquiries = () => list<ApiEnquiry>('/api/enquiries');
+/** Enquiries, with the caller's owned listing ids so the API unmasks the
+ *  enquirer's phone on those listings (F-I). Omit for the admin view. */
+export const getEnquiries = (ownerIds: string[] = []) => list<ApiEnquiry>(
+  `/api/enquiries${ownerIds.length ? `?ownerOf=${encodeURIComponent(ownerIds.slice(0, 200).join(','))}` : ''}`,
+);
 export const getReports = () => list<ApiReport>('/api/reports');
 export const getReviews = (itemId: string) => list<ApiReview>(`/api/reviews?itemId=${encodeURIComponent(itemId)}`);
 /** Admin: every review in the database (no itemId filter). */
@@ -431,10 +451,12 @@ export async function publishProperty(p: MyProperty & {
       }),
     });
     store.addMyProperty({ ...p, id: item.id });
+    markOwnerPreview(item.id);
     return { id: item.id, offline: false };
   } catch (err) {
     if (err instanceof ApiError) throw err;
     store.addMyProperty(p);
+    markOwnerPreview(p.id);
     return { id: p.id, offline: true };
   }
 }

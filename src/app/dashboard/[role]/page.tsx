@@ -10,6 +10,7 @@ import {
   getUsers, getReports, getNotifications,
   cancelBooking, patchOffer, patchStay, patchListingStatus, patchProduct,
   patchPropertyPrice, mergeLocalApproved, createPromotion, getPromotions,
+  getAdminPasscode,
   type ApiBooking, type ApiOffer, type ApiEnquiry, type ApiProduct, type ApiStay,
   type ApiProperty, type ApiUser, type ApiReport, type ApiNotification,
   type ApiPromotion, type PromotionListingType,
@@ -191,7 +192,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
   const [noticeError, setNoticeError] = useState(false);
   const [bookings, setBookings] = useState<ReturnType<typeof store.getBookings>>([]);
   const [offers, setOffers] = useState<ReturnType<typeof store.getOffers>>([]);
-  const [enquiries, setEnquiries] = useState<ReturnType<typeof store.getEnquiries>>([]);
+  const [enquiries, setEnquiries] = useState<(ReturnType<typeof store.getEnquiries>[number] & { id?: string })[]>([]);
   const [myListings, setMyListings] = useState<ReturnType<typeof store.getListings>>([]);
   const [myStays, setMyStays] = useState<ReturnType<typeof store.getMyStays>>([]);
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
@@ -211,16 +212,70 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
   const [propPrices, setPropPrices] = useState<Record<string, string>>({});
   const [dashSearch, setDashSearch] = useState('');
   const [cancelMsg, setCancelMsg] = useState('');
+  // Admin gate (F-H): the admin dashboard renders only for a signed-in
+  // admin (passcode in sessionStorage — the same signal /admin uses).
+  // False until the mount effect reads it; the loading skeleton covers
+  // the first paint so nobody sees admin content flash.
+  const [isAdmin, setIsAdmin] = useState(false);
   // API ids for rows shown, so actions can hit the API (store rows have none).
   const [apiOfferByKey, setApiOfferByKey] = useState<Record<string, ApiOffer>>({});
   const [apiEnquiryByKey, setApiEnquiryByKey] = useState<Record<string, ApiEnquiry>>({});
   const [apiBookingIdByCode, setApiBookingIdByCode] = useState<Record<string, string>>({});
   // API is the source of truth; the local store is the offline fallback.
   const loadData = async () => {
+    // F-J/F-I: dashboard lists are scoped to the signed-in user. This app
+    // has no server-side user identity (demo auth), so "own" is proven
+    // client-side: the local mirror holds what this browser posted (its
+    // listings) and what it sent (its offers/enquiries). Owned listing
+    // ids also go to /api/enquiries as ownerOf so the API unmasks the
+    // enquirer's phone on those listings only (F-I).
+    const localListings = store.getListings();
+    const localStays = store.getMyStays();
+    const localProps = store.getMyProperties();
+    const localOffers = store.getOffers();
+    const localEnquiries = store.getEnquiries();
+    const ownedIds = [...localProps.map((p) => p.id), ...localListings.map((l) => l.id), ...localStays.map((s) => s.id)];
     const [b, o, e, props, prods, stays, usr, rep, nts] = await Promise.allSettled([
-      getBookings(), getOffers(), getEnquiries(), getProperties(), getProducts(), getStays(),
+      getBookings(), getOffers(), getEnquiries(ownedIds), getProperties(), getProducts(), getStays(),
       getUsers(), getReports(), getNotifications(),
     ]);
+    // Owned listings = API rows with source 'user' plus the local mirror
+    // (a listing posted from another browser has no mirror here, but its
+    // API row still counts when the API is reachable).
+    const sellerIds = new Set<string>([
+      ...(prods.status === 'fulfilled' ? prods.value.filter((x: ApiProduct) => x.source === 'user').map((x) => x.id) : []),
+      ...localListings.map((l) => l.id),
+    ]);
+    const builderIds = new Set<string>([
+      ...(props.status === 'fulfilled' ? props.value.filter((x: ApiProperty) => x.source === 'user').map((x) => x.id) : []),
+      ...localProps.map((p) => p.id),
+    ]);
+    const hostIds = new Set<string>([
+      ...(stays.status === 'fulfilled' ? stays.value.filter((x: ApiStay) => x.source === 'user').map((x) => x.id) : []),
+      ...localStays.map((s) => s.id),
+    ]);
+    const role = params.role;
+    // Buyer rows are the mirror rows (or API rows matching them by id, or
+    // by product+date+amount for legacy id-less mirror rows). Seller /
+    // builder / host rows are the ones on their own listings. Admins see
+    // everything (passcode-gated route).
+    const mirrorOfferIds = new Set(localOffers.map((x) => x.id).filter((x): x is string => Boolean(x)));
+    const mirrorOfferKeys = new Set(localOffers.map((x) => `${x.productId}|${x.date}|${x.amount}`));
+    const scopeOffers = (rows: ApiOffer[]): ApiOffer[] => {
+      if (role === 'admin') return rows;
+      if (role === 'user') return rows.filter((x) => mirrorOfferIds.has(x.id) || mirrorOfferKeys.has(`${x.productId}|${x.date}|${x.amount}`));
+      if (role === 'seller') return rows.filter((x) => sellerIds.has(x.productId));
+      return [];
+    };
+    const mirrorEnquiryKeys = new Set(localEnquiries.map((x) => `${x.item}|${x.date}|${x.name}|${x.kind}`));
+    const scopeEnquiries = (rows: ApiEnquiry[]): ApiEnquiry[] => {
+      if (role === 'admin') return rows;
+      if (role === 'user') return rows.filter((x) => mirrorEnquiryKeys.has(`${x.item}|${x.date}|${x.name}|${x.kind}`));
+      if (role === 'seller') return rows.filter((x) => x.itemId != null && sellerIds.has(x.itemId));
+      if (role === 'builder') return rows.filter((x) => x.itemId != null && builderIds.has(x.itemId));
+      if (role === 'host') return rows.filter((x) => x.itemId != null && hostIds.has(x.itemId));
+      return rows;
+    };
     if (b.status === 'fulfilled') {
       const map: Record<string, string> = {};
       setBookings(b.value.map((x: ApiBooking) => {
@@ -235,28 +290,44 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
       // last row win while the counter input id collided with the first.
       const map: Record<string, ApiOffer> = {};
       const seen = new Set<string>();
-      setOffers(o.value.filter((x: ApiOffer) => {
+      const scoped = scopeOffers(o.value);
+      setOffers(scoped.filter((x: ApiOffer) => {
         if (!x.id) return true;
         if (seen.has(x.id)) return false;
         seen.add(x.id);
         return true;
       }).map((x: ApiOffer) => {
         map[x.id] = x;
-        return { id: x.id, productId: x.productId, title: x.title, amount: x.amount, seller: x.seller, date: x.date, status: x.status, counter: x.counter ?? undefined };
+        return { id: x.id, productId: x.productId, title: x.title, amount: x.amount, seller: x.seller, date: x.date, status: x.status, counter: x.counter ?? undefined, buyerName: x.buyerName ?? undefined };
       }));
       setApiOfferByKey(map);
-    } else setOffers(store.getOffers());
+    } else {
+      // Offline: the mirror is this browser's own rows by construction.
+      const scoped = scopeOffers(localOffers.map((x) => ({ ...x, id: x.id ?? '', buyerName: x.buyerName ?? null } as ApiOffer)));
+      setOffers(scoped.map((x) => ({ id: x.id || undefined, productId: x.productId, title: x.title, amount: x.amount, seller: x.seller, date: x.date, status: x.status, counter: x.counter ?? undefined, buyerName: x.buyerName ?? undefined })));
+      setApiOfferByKey({});
+    }
     if (e.status === 'fulfilled') {
+      // Keyed + deduped by API enquiry id (same collision class as offers:
+      // two enquiries can share an item + date).
       const map: Record<string, ApiEnquiry> = {};
-      setEnquiries(e.value.map((x) => {
-        map[x.item + x.date] = x;
-        return { kind: x.kind, item: x.item, name: x.name, phone: x.phone, date: x.date };
+      const seen = new Set<string>();
+      const scoped = scopeEnquiries(e.value);
+      setEnquiries(scoped.filter((x) => {
+        if (!x.id) return true;
+        if (seen.has(x.id)) return false;
+        seen.add(x.id);
+        return true;
+      }).map((x) => {
+        map[x.id] = x;
+        return { id: x.id, kind: x.kind, item: x.item, name: x.name, phone: x.phone, date: x.date };
       }));
       setApiEnquiryByKey(map);
-    } else setEnquiries(store.getEnquiries());
-    const localListings = store.getListings();
-    const localStays = store.getMyStays();
-    const localProps = store.getMyProperties();
+    } else {
+      const scoped = scopeEnquiries(localEnquiries.map((x) => ({ ...x, id: '', itemId: null } as ApiEnquiry)));
+      setEnquiries(scoped.map((x) => ({ kind: x.kind, item: x.item, name: x.name, phone: x.phone, date: x.date })));
+      setApiEnquiryByKey({});
+    }
     if (props.status === 'fulfilled') {
       setApiProps(props.value);
       const mine = props.value.filter((x: ApiProperty) => x.source === 'user');
@@ -299,12 +370,36 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
     else setHasUnread(false);
     setLoading(false);
   };
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => {
+    // Non-admins never reach loadData on the admin route: no admin KPIs,
+    // bookings, reports or admin-portal link are fetched or rendered.
+    // Runs on role change too — navigating away from /dashboard/admin
+    // must still load the new role's data.
+    if (params.role === 'admin' && !getAdminPasscode()) { setIsAdmin(false); setLoading(false); return; }
+    setIsAdmin(!!getAdminPasscode());
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.role]);
   if (!title) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-16 text-center">
         <p className="text-sm font-semibold text-text">That dashboard does not exist — taking you to your dashboard…</p>
         <Link href="/dashboard/user" className="mt-4 inline-block rounded-full bg-coral px-5 py-2.5 font-semibold text-white">Go to My Dashboard</Link>
+      </div>
+    );
+  }
+  // Admin route, non-admin viewer: no admin data is rendered at all —
+  // no KPIs, bookings, reports or admin-portal link. (The loading
+  // skeleton covers the first paint while isAdmin is still unknown.)
+  if (params.role === 'admin' && !loading && !isAdmin) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-16 text-center">
+        <h1 className="font-display text-2xl font-extrabold text-text">Admin dashboard — not authorised</h1>
+        <p className="mx-auto mt-2 max-w-md text-sm text-dim">This dashboard is for admins only. Sign in with the admin passcode to continue.</p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Link href="/admin" className="rounded-full bg-coral px-5 py-2.5 font-semibold text-white">Admin sign-in</Link>
+          <Link href="/dashboard/user" className="rounded-full border border-line px-5 py-2.5 font-semibold">My dashboard</Link>
+        </div>
       </div>
     );
   }
@@ -320,6 +415,9 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
     if (o.id) store.updateOfferById(o.id, patch);
     else store.updateOffer(o.productId, o.date, patch);
   };
+
+  const apiEnquiryFor = (e: { id?: string; item: string; date: string }) => (e.id ? apiEnquiryByKey[e.id] : undefined);
+  const enquiryKey = (e: { id?: string; item: string; date: string }) => e.id ?? `${e.item}|${e.date}`;
 
   const showNotice = (msg: string, isError = false) => { setNoticeError(isError); setNotice(msg); };
   /** Run a dashboard action: errors go in the notice, never a success message. */
@@ -390,7 +488,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
     ? [
         ...bookings.map((b): [string, string, string] => [`${b.stay}, ${b.city}`, `Booking · ${b.code}`, 'Confirmed']),
         ...offers.map((o): [string, string, string] => [o.title, `Offer ${inr(o.amount)}`, o.status === 'Countered' ? `Countered ${inr(o.counter || o.amount)}` : (o.status || 'Sent')]),
-        ...enquiries.map((e): [string, string, string, string?] => [e.item, `Visit enquiry · ${e.date}`, 'Requested', enquiryHref(apiEnquiryByKey[e.item + e.date]?.itemId)]),
+        ...enquiries.map((e): [string, string, string, string?] => [e.item, `Visit enquiry · ${e.date}`, 'Requested', enquiryHref(apiEnquiryFor(e)?.itemId)]),
       ].slice(0, 6)
     : params.role === 'seller'
       ? [
@@ -405,7 +503,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
         : params.role === 'builder'
           ? [
               ...myProps.map((p): [string, string, string] => [p.title, `${p.city} · ${p.priceLabel}`, propStatus(p.id) === 'pending' ? 'Pending review' : 'Your property — Live']),
-              ...enquiries.map((e): [string, string, string, string?] => [e.item, `Enquiry · ${e.date}`, e.kind === 'visit' ? 'Visit requested' : 'Contact', enquiryHref(apiEnquiryByKey[e.item + e.date]?.itemId)]),
+              ...enquiries.map((e): [string, string, string, string?] => [e.item, `Enquiry · ${e.date}`, e.kind === 'visit' ? 'Visit requested' : 'Contact', enquiryHref(apiEnquiryFor(e)?.itemId)]),
             ].slice(0, 6)
           : [
               ...(apiReports ?? []).filter((r) => r.status === 'open').slice(0, 3).map((r): [string, string, string] => [r.title, `Report · ${r.reason}`, 'Open']),
@@ -430,7 +528,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-bold text-dim"><Link href="/" className="hover:text-coral">← Home</Link> / {title}</p>
         <div className="flex flex-wrap gap-2">
-          {Object.keys(ROLE_TITLE).map((r) => (
+          {Object.keys(ROLE_TITLE).filter((r) => r !== 'admin' || isAdmin).map((r) => (
             <Link key={r} href={`/dashboard/${r}`} className={`rounded-full px-3 py-1.5 text-[13px] font-bold ${r === params.role ? 'bg-navy text-white' : 'bg-surface2 text-dim hover:bg-line'}`}>{ROLE_LABEL[r]}</Link>
           ))}
         </div>
@@ -549,9 +647,9 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                     );
                   })}
                   {enquiries.map((e) => {
-                    const href = enquiryHref(apiEnquiryByKey[e.item + e.date]?.itemId);
+                    const href = enquiryHref(apiEnquiryFor(e)?.itemId);
                     return (
-                      <li key={e.item + e.date} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
+                      <li key={enquiryKey(e)} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
                         <span><strong>{e.kind === 'visit' ? 'Visit' : 'Contact'} enquiry</strong> · {href ? <Link href={href} className="font-semibold text-coral hover:underline">{e.item}</Link> : e.item} · {e.name} · {e.date}</span>
                         <span className="text-xs text-faint">Removal is handled by an admin — contact support if this needs deleting.</span>
                       </li>
@@ -637,7 +735,7 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                     return (
                       <li key={offerKey(o)} className="rounded-xl bg-bgsoft p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span><Link href={`/marketplace/${o.productId}`} className="font-semibold text-coral hover:underline">{o.title}</Link> · offer {inr(o.amount)} · {o.date}</span>
+                          <span><Link href={`/marketplace/${o.productId}`} className="font-semibold text-coral hover:underline">{o.title}</Link> · offer {inr(o.amount)}{o.buyerName ? ` · from ${o.buyerName}` : ''} · {o.date}</span>
                           <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status === 'Accepted' ? 'bg-green-100 text-green-800' : status === 'Declined' ? 'bg-surface2 text-dim' : status === 'Countered' ? 'bg-amber-100 text-amber-800' : 'bg-coral/10 text-coral'}`}>{status === 'Countered' ? `Countered ${inr(o.counter || o.amount)}` : status}</span>
                         </div>
                         {status === 'Sent' && (
@@ -652,6 +750,34 @@ export default function DashboardPage({ params }: { params: { role: string } }) 
                         )}
                         {status === 'Countered' && <p className="mt-2 text-xs text-dim">Waiting on the buyer — they can accept your counter of {inr(o.counter || o.amount)} from the product page.</p>}
                         {status === 'Accepted' && <p className="mt-2 text-xs text-green-800">Deal agreed at {inr(o.amount)} — chat with the buyer to arrange handover.</p>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {/* Enquiries received (F-I): for seller/builder/host roles the
+              scoped `enquiries` state holds only enquiries on their own
+              listings, with the enquirer's name and phone (the API
+              unmasks the phone for listings this browser owns). No
+              in-app reply flow — that is post-launch; the phone link is
+              the contact path for now. */}
+          {['seller', 'builder', 'host'].includes(params.role) && (
+            <div className="bf-card mt-4 rounded-2xl p-4">
+              <h2 className="font-semibold text-text">Enquiries received</h2>
+              <p className="mt-1 text-[13px] text-dim">People who enquired on your listings — contact them on the phone number they shared.</p>
+              {enquiries.length === 0 ? (
+                <p className="mt-3 text-sm text-dim">No enquiries yet. When someone enquires on one of your listings, their name and phone appear here.</p>
+              ) : (
+                <ul className="mt-3 space-y-2 text-sm">
+                  {enquiries.map((e) => {
+                    const href = enquiryHref(apiEnquiryFor(e)?.itemId);
+                    return (
+                      <li key={enquiryKey(e)} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bgsoft px-3 py-2">
+                        <span><strong>{e.kind === 'visit' ? 'Visit' : 'Contact'} enquiry</strong> · {href ? <Link href={href} className="font-semibold text-coral hover:underline">{e.item}</Link> : e.item} · {e.name}{e.phone ? ` · ${e.phone}` : ''} · {e.date}</span>
+                        {e.phone && <a href={`tel:${e.phone.replace(/[^+\d]/g, '')}`} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-text hover:border-coral hover:text-coral">Call {e.name.split(' ')[0]}</a>}
                       </li>
                     );
                   })}

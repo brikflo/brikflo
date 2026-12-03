@@ -34,12 +34,36 @@ async function fetchItem(id: string, includeAll: boolean): Promise<unknown | nul
   }
 }
 
+// Owner preview claim (F-D): does this browser's cookie name this id as
+// a property it posted? The cookie carries ids only, never listing data —
+// the preview itself renders solely from the owner's localStorage mirror,
+// so a forged cookie yields an empty shell that 404s client-side.
+function ownerPreviewClaimed(id: string): boolean {
+  try {
+    const cookie = headers().get('cookie') ?? '';
+    const raw = /(?:^|;\s*)brikflo-owner-preview=([^;]*)/.exec(cookie)?.[1] ?? '';
+    return decodeURIComponent(raw).split(',').filter(Boolean).includes(id);
+  } catch {
+    return false;
+  }
+}
+
 export async function generateMetadata({ params, searchParams }: { params: { id: string }; searchParams?: { status?: string } }): Promise<Metadata> {
   const fetched = await fetchItem(params.id, searchParams?.status === 'all');
   const item = fetched === 'unavailable' ? PROPERTIES.find((x) => x.id === params.id) ?? null : (fetched as ApiProperty | null);
-  // Real 404 (see city hub note): notFound() in generateMetadata runs
-  // outside the loading.tsx Suspense boundary, unlike in the component.
-  if (!item) notFound();
+  // Owner preview (F-D): the row exists but is pending, and this browser
+  // claims it. Metadata stays generic — the pending title/description
+  // must not appear in the server payload for anyone.
+  if (!item) {
+    if (ownerPreviewClaimed(params.id)) {
+      return {
+        title: 'Your listing preview — Brikflo',
+        description: 'Preview of your property listing while it is under review.',
+        robots: { index: false, follow: false },
+      };
+    }
+    notFound();
+  }
   const verb = item.listingType === 'Rent' ? 'for Rent' : item.listingType === 'PG' ? 'PG' : item.listingType === 'Plot' ? 'for Sale' : item.listingType === 'Commercial' ? 'for Sale' : 'for Sale';
   return pageMetadata({
     title: `${item.title} in ${item.locality}, ${item.city} ${verb} — ${item.priceLabel}`,
@@ -56,7 +80,15 @@ export default async function PropertyPage({ params, searchParams }: { params: {
   const item: ApiProperty | Property | null = fetched === 'unavailable'
     ? PROPERTIES.find((x) => x.id === params.id) ?? null
     : (fetched as ApiProperty | null);
-  if (!item) notFound();
+  if (!item) {
+    // Owner preview (F-D): the row exists but is pending, so the API
+    // 404s it — yet this browser posted it. Render the client detail
+    // with NO item: it mounts from the owner's local mirror only.
+    // Anonymous visitors (no claim cookie) still get a real 404, and
+    // no pending-row data is in this server payload either way.
+    if (ownerPreviewClaimed(params.id)) return <PropertyDetail params={params} preview />;
+    notFound();
+  }
   return (
     <>
       <JsonLd data={breadcrumbJsonLd([

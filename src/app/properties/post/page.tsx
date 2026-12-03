@@ -76,6 +76,7 @@ export default function PostPropertyPage() {
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [offlineDone, setOfflineDone] = useState(false);
+  const [postedId, setPostedId] = useState('');
 
   const amenityOptions = AMENITY_OPTIONS[type] || AMENITY_OPTIONS.default;
   // A Plot has no BHK, baths or furnishing — keyed off the property type,
@@ -263,6 +264,7 @@ export default function PostPropertyPage() {
       // Offline mirror only: the server never received the listing, so the
       // success screen must say so instead of claiming it is under review.
       setOfflineDone(res.offline);
+      setPostedId(res.id);
     } catch (err) {
       // A server rejection must be shown, never swallowed as a success.
       setError(err instanceof ApiError ? err.message : 'Could not publish your property. Please try again.');
@@ -281,7 +283,8 @@ export default function PostPropertyPage() {
         <h1 className="mt-4 text-3xl font-bold">Your property is submitted for review</h1>
         <p className="mt-2 text-dim">{title} — {effectiveLocality}, {effectiveCity} for {priceLabel(+price, listingType)}. Our team reviews new listings before they go live — it will appear in Properties once approved.</p>
         {offlineDone && <p className="mx-auto mt-3 max-w-md rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">Couldn&apos;t reach the server — this listing is saved on this device only and has not been submitted for review. Check your connection and publish again.</p>}
-        <div className="mt-6 flex justify-center gap-3">
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          {postedId && <Link href={`/properties/${postedId}`} className="rounded-full bg-coral px-5 py-2.5 font-semibold text-white">Preview your listing</Link>}
           <Link href="/properties" className="rounded-full bg-brand px-5 py-2.5 font-semibold text-white">Browse properties</Link>
           <Link href={myDash} className="rounded-full border border-line px-5 py-2.5 font-semibold">My dashboard</Link>
         </div>

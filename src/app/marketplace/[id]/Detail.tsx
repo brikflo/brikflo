@@ -72,6 +72,12 @@ export default function ProductDetail({ params, initialItem }: { params: { id: s
   }, []);
   const m = apiItem ?? initialItem ?? PRODUCTS.find((x) => x.id === params.id) ?? mine;
   const [offer, setOffer] = useState('');
+  // Buyer name for the offer (F-G): the demo sign-in keeps no name, so
+  // there is nothing to prefill from the session — the name typed here
+  // is remembered on this device and prefilled next time.
+  const [buyerName, setBuyerName] = useState(() => {
+    try { return localStorage.getItem('brikflo-buyer-name') || ''; } catch { return ''; }
+  });
   const [sent, setSent] = useState('');
   const [offerNote, setOfferNote] = useState('');
   const [offerError, setOfferError] = useState('');
@@ -98,7 +104,9 @@ export default function ProductDetail({ params, initialItem }: { params: { id: s
     setOfferNote('');
     const amount = +offer;
     if (!(amount > 0)) { setOfferError('Enter an offer above ₹0.'); return; }
-    const payload = { productId: m.id, title: m.title, amount, seller: m.seller, date: new Date().toISOString().slice(0, 10) };
+    if (!buyerName.trim()) { setOfferError('Enter your name so the seller knows who offered.'); return; }
+    const payload = { productId: m.id, title: m.title, amount, seller: m.seller, date: new Date().toISOString().slice(0, 10), buyerName: buyerName.trim() };
+    try { localStorage.setItem('brikflo-buyer-name', buyerName.trim()); } catch {}
     try {
       // Keep the minted API id on the local mirror row: without it the
       // optimistic row and the fetched row are indistinguishable and the
@@ -183,9 +191,12 @@ export default function ProductDetail({ params, initialItem }: { params: { id: s
           </div>
           <div className="bf-card bf-lift mt-5 rounded-2xl p-5">
             <h2 className="font-semibold">Make an offer</h2>
-            <form className="mt-3 flex gap-2" onSubmit={sendOffer}>
-              <input type="number" min={1} required value={offer} onChange={(e) => setOffer(e.target.value)} placeholder="Your offer in ₹" className="flex-1 rounded-lg border border-line px-3 py-2 text-sm" aria-label="Offer amount" />
-              <button className="rounded-xl bg-navy px-5 py-2 text-sm font-semibold text-white">Send offer</button>
+            <form className="mt-3 flex flex-col gap-2" onSubmit={sendOffer}>
+              <input type="text" required value={buyerName} onChange={(e) => setBuyerName(e.target.value)} placeholder="Your name" maxLength={200} className="w-full rounded-lg border border-line px-3 py-2 text-sm" aria-label="Your name" />
+              <div className="flex gap-2">
+                <input type="number" min={1} required value={offer} onChange={(e) => setOffer(e.target.value)} placeholder="Your offer in ₹" className="flex-1 rounded-lg border border-line px-3 py-2 text-sm" aria-label="Offer amount" />
+                <button className="rounded-xl bg-navy px-5 py-2 text-sm font-semibold text-white">Send offer</button>
+              </div>
             </form>
             {offerError && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{offerError}</p>}
             {sent && <p className="bf-fade-up mt-3 rounded-lg bg-green-50 p-3 text-sm text-green-800">Offer of {inr(+sent)} sent to {m.seller}. They will reply in chat. It is saved in your dashboard.{offerNote ? ` ${offerNote}` : ''}</p>}

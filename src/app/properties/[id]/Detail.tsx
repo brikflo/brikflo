@@ -16,7 +16,7 @@ import TotalCostCard from '@/components/TotalCostCard';
 import { localityHref } from '@/lib/locality';
 import { SpecIcon } from '@/components/SpecIcon';
 
-export default function PropertyDetail({ params, initialItem }: { params: { id: string }; initialItem?: ApiProperty | Property }) {
+export default function PropertyDetail({ params, initialItem, preview }: { params: { id: string }; initialItem?: ApiProperty | Property; preview?: boolean }) {
   const [myProps, setMyProps] = useState<ReturnType<typeof store.getMyProperties>>([]);
   const [apiItem, setApiItem] = useState<ApiProperty | null>(null);
   const [apiList, setApiList] = useState<ApiProperty[] | null>(null);
@@ -120,6 +120,11 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <Link href="/properties" className="text-sm font-bold text-dim hover:text-coral">← All properties</Link>
+      {preview && !apiItem && !initialItem && (
+        <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+          Pending review — only you can see this preview. It will appear in Properties once approved.
+        </p>
+      )}
       <div className="mt-4 grid gap-8 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
           <Gallery images={attrs.images ?? []} main={p.img} alt={p.title} />
@@ -178,23 +183,23 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
               </div>
             </>
           ) : null}
-          {p.listingType === 'PG' && (attrs.pgOccupancy || attrs.pgFood != null || attrs.pgGender) && (
+          {p.listingType === 'PG' && (
             <>
               <h2 className="mt-8 text-xl font-bold">PG details</h2>
               <dl className="mt-3 space-y-2 text-sm">
-                {attrs.pgOccupancy && <div className="flex justify-between gap-4"><dt className="text-faint">Occupancy</dt><dd className="font-medium">{attrs.pgOccupancy}</dd></div>}
-                {attrs.pgGender && <div className="flex justify-between gap-4"><dt className="text-faint">For</dt><dd className="font-medium">{attrs.pgGender}</dd></div>}
-                {attrs.pgFood != null && <div className="flex justify-between gap-4"><dt className="text-faint">Food included</dt><dd className="font-medium">{attrs.pgFood ? 'Yes' : 'No'}</dd></div>}
+                <div className="flex justify-between gap-4"><dt className="text-faint">Occupancy</dt><dd className="font-medium">{attrs.pgOccupancy || 'Not specified'}</dd></div>
+                <div className="flex justify-between gap-4"><dt className="text-faint">For</dt><dd className="font-medium">{attrs.pgGender || 'Not specified'}</dd></div>
+                <div className="flex justify-between gap-4"><dt className="text-faint">Food included</dt><dd className="font-medium">{attrs.pgFood != null ? (attrs.pgFood ? 'Yes' : 'No') : 'Not specified'}</dd></div>
               </dl>
             </>
           )}
-          {p.listingType === 'Commercial' && (attrs.commercialSeats != null || attrs.commercialPreleased != null || attrs.commercialParking) && (
+          {p.listingType === 'Commercial' && (
             <>
               <h2 className="mt-8 text-xl font-bold">Commercial details</h2>
               <dl className="mt-3 space-y-2 text-sm">
-                {attrs.commercialSeats != null && <div className="flex justify-between gap-4"><dt className="text-faint">Workstations / seats</dt><dd className="font-medium">{attrs.commercialSeats}</dd></div>}
-                {attrs.commercialPreleased != null && <div className="flex justify-between gap-4"><dt className="text-faint">Pre-leased</dt><dd className="font-medium">{attrs.commercialPreleased ? 'Yes — already tenanted' : 'No'}</dd></div>}
-                {attrs.commercialParking && <div className="flex justify-between gap-4"><dt className="text-faint">Parking</dt><dd className="font-medium">{attrs.commercialParking}</dd></div>}
+                <div className="flex justify-between gap-4"><dt className="text-faint">Workstations / seats</dt><dd className="font-medium">{attrs.commercialSeats != null ? attrs.commercialSeats : 'Not specified'}</dd></div>
+                <div className="flex justify-between gap-4"><dt className="text-faint">Pre-leased</dt><dd className="font-medium">{attrs.commercialPreleased != null ? (attrs.commercialPreleased ? 'Yes — already tenanted' : 'No') : 'Not specified'}</dd></div>
+                <div className="flex justify-between gap-4"><dt className="text-faint">Parking</dt><dd className="font-medium">{attrs.commercialParking || 'Not specified'}</dd></div>
               </dl>
             </>
           )}

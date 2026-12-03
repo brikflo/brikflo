@@ -67,6 +67,10 @@ export const inr = (n: number) => '₹' + n.toLocaleString('en-IN');
  *  they must NOT go through the Cr/L branches (₹32,000 rent is not "₹0 L"). */
 export function priceLabel(price: number, listingType: ListingType): string {
   if (listingType === 'Rent' || listingType === 'PG') return `₹${price.toLocaleString('en-IN')}/mo`;
+  // Sub-₹1L: exact rupees, matching the server computePriceLabel — the
+  // old `Math.round(price / 1e5) L` branch showed "₹1 L" for ₹85,000
+  // and "₹0 L" for ₹20,000.
+  if (price < 100000) return `₹${price.toLocaleString('en-IN')}`;
   if (price >= 9950000) return `₹${(price / 1e7).toFixed(2)} Cr`;
   return `₹${Math.round(price / 1e5)} L`;
 }
