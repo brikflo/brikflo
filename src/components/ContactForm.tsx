@@ -9,7 +9,7 @@ function validPhone(raw: string): boolean {
   return /^[6-9]\d{9}$/.test(stripped) && (digits === stripped || digits === `+91${stripped}` || digits === `91${stripped}`);
 }
 
-export default function ContactForm({ postedBy, itemTitle }: { postedBy: string; itemTitle?: string }) {
+export default function ContactForm({ postedBy, itemTitle, itemId }: { postedBy: string; itemTitle?: string; itemId?: string }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [date, setDate] = useState('');
@@ -25,7 +25,9 @@ export default function ContactForm({ postedBy, itemTitle }: { postedBy: string;
     }
     setError('');
     try {
-      const res = await submitEnquiry({ kind: 'visit', item: itemTitle || 'Property', name, phone, date: date || new Date().toISOString().slice(0, 10) });
+      // The enquiry is filed against the listing (itemId) so the owner can
+      // tell which property it is about — title text alone is ambiguous.
+      const res = await submitEnquiry({ kind: 'visit', item: itemTitle || 'Property', itemId: itemId || undefined, name, phone, date: date || new Date().toISOString().slice(0, 10) });
       setOffline(res.offline);
       setSent(true);
     } catch (err) {
@@ -37,7 +39,7 @@ export default function ContactForm({ postedBy, itemTitle }: { postedBy: string;
   return (
     <div className="bf-card rounded-2xl p-5">
       <h3 className="font-semibold">Contact {postedBy}</h3>
-      <p className="mt-1 text-sm text-dim">Response usually within 2 hours.</p>
+      <p className="mt-1 text-sm text-dim">Your request goes straight to the owner.</p>
       {sent ? (
         <div className="mt-4 rounded-xl bg-green-50 p-4 text-sm text-green-800">
           <p className="font-semibold">✓ Visit request sent</p>

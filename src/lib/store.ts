@@ -11,7 +11,7 @@ export type OfferStatus = 'Sent' | 'Accepted' | 'Declined' | 'Countered';
 export type Review = { itemId: string; itemType: 'stay' | 'property' | 'product' | 'locality'; name: string; rating: number; text: string; date: string };
 export type Booking = { code: string; stay: string; city: string; room: string; nights: number; guests: number; total: number; method: string; date: string };
 export type Offer = { productId: string; title: string; amount: number; seller: string; date: string; status?: OfferStatus; counter?: number };
-export type Enquiry = { kind: 'visit' | 'contact'; item: string; name: string; phone: string; date: string };
+export type Enquiry = { kind: 'visit' | 'contact'; item: string; itemId?: string; name: string; phone: string; date: string };
 export type Report = { productId: string; itemType?: 'product' | 'property' | 'stay'; title: string; reason: string; date: string };
 export type AuthState = { role: string; method: 'phone' | 'email' | 'google'; kycFile?: string };
 

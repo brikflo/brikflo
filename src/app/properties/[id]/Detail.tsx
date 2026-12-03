@@ -84,7 +84,9 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
     { icon: 'area', label: 'Area', value: `${p.area.toLocaleString('en-IN')} sqft` },
     ...(p.bhk ? [{ icon: 'bed', label: 'Bedrooms', value: `${p.bhk} BHK` }] : []),
     ...(p.baths ? [{ icon: 'bath', label: 'Bathrooms', value: `${p.baths} Bath` }] : []),
-    { icon: 'sofa', label: 'Furnishing', value: p.furnishing },
+    // A Plot has no furnishing — the field is meaningless there, so the
+    // row is omitted instead of showing a defaulted "Semi-Furnished".
+    ...(p.type === 'Plot' ? [] : [{ icon: 'sofa', label: 'Furnishing', value: p.furnishing }]),
     ...(attrs.floorNo != null ? [{ icon: 'floor', label: 'Floor', value: `Floor ${attrs.floorNo}` }] : []),
     ...(attrs.facing ? [{ icon: 'compass', label: 'Facing', value: attrs.facing }] : []),
     ...(attrs.possessionStatus ? [{ icon: 'key', label: 'Possession', value: attrs.possessionStatus }] : []),
@@ -98,7 +100,7 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
     { label: 'Price', value: pricePerSqft ? `${p.priceLabel} (${inr(pricePerSqft)} per sq ft)` : p.priceLabel },
     { label: 'Floor', value: attrs.floorNo != null ? `Floor ${attrs.floorNo}` : 'Not specified' },
     { label: 'Facing', value: attrs.facing ?? 'Not specified' },
-    { label: 'Furnishing', value: p.furnishing },
+    ...(p.type === 'Plot' ? [] : [{ label: 'Furnishing', value: p.furnishing }]),
     { label: 'Possession', value: attrs.possessionStatus ? (attrs.possessionDate ? `${attrs.possessionStatus} · ${attrs.possessionDate}` : attrs.possessionStatus) : 'Not specified' },
     { label: 'Age', value: attrs.ageYears != null ? (attrs.ageYears === 0 ? 'New construction' : `${attrs.ageYears} yr${attrs.ageYears === 1 ? '' : 's'} old`) : 'Not specified' },
     { label: 'Posted by', value: p.postedBy },
@@ -110,7 +112,7 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
   const highlights: string[] = [
     ...(p.rera ? ['RERA Approved'] : []),
     ...(attrs.possessionStatus === 'Ready to move' ? ['Ready to move'] : []),
-    ...(p.furnishing === 'Furnished' ? ['Fully furnished'] : p.furnishing === 'Semi-Furnished' ? ['Semi-furnished'] : []),
+    ...(p.type === 'Plot' ? [] : (p.furnishing === 'Furnished' ? ['Fully furnished'] : p.furnishing === 'Semi-Furnished' ? ['Semi-furnished'] : [])),
     ...(p.postedBy === 'Owner' ? ['Direct from owner'] : []),
     ...(attrs.ageYears === 0 ? ['New construction'] : []),
     ...(pricePerSqft ? [`${inr(pricePerSqft)} per sq ft`] : []),
@@ -252,7 +254,7 @@ export default function PropertyDetail({ params, initialItem }: { params: { id: 
               <p className="text-sm"><Link href="/tools" className="font-semibold text-coral hover:underline">More calculators — eligibility, affordability, stamp duty, rent vs buy →</Link></p>
             </>
           )}
-          <div className="bf-lift" id="contact"><ContactForm postedBy={p.postedBy} itemTitle={p.title} /></div>
+          <div className="bf-lift" id="contact"><ContactForm postedBy={p.postedBy} itemTitle={p.title} itemId={p.id} /></div>
           <div className="bf-card rounded-2xl p-5">
             <h3 className="font-semibold">Guides</h3>
             <p className="mt-1 text-sm text-dim">Buying, RERA basics and more from the Brikflo blog.</p>
