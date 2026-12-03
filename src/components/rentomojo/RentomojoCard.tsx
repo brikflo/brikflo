@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { inr } from '@/lib/data';
-import { RENTOMOJO_CATEGORY_LABELS, type RentomojoListing } from '@/lib/rentomojo';
+import { RENTOMOJO_CATEGORY_LABELS, fromRent, type RentomojoListing } from '@/lib/rentomojo';
 import { rentomojoImage } from './fallbackImages';
 
 /** Card image with a shimmer placeholder until it loads, and a graceful
@@ -32,6 +32,9 @@ export function RentomojoCard({ item, className = '' }: { item: RentomojoListing
   const cities = item.cities ?? [];
   const shownCities = cities.slice(0, 3);
   const extraCities = cities.length - shownCities.length;
+  // Single source of truth for the "from" price (see fromRent): the
+  // lowest tenure rent, labelled with its tenure.
+  const from = fromRent(item);
   return (
     <Link href={`/marketplace/rentomojo/${item.slug}`} className={`bf-card bf-lift group block overflow-hidden ${className}`}>
       <div className="relative aspect-[4/3] overflow-hidden bg-surface2">
@@ -43,9 +46,9 @@ export function RentomojoCard({ item, className = '' }: { item: RentomojoListing
       </div>
       <div className="p-4">
         <p className="font-display text-lg font-extrabold text-text">
-          from {inr(item.monthly_rent_from)} <span className="font-sans text-sm font-semibold text-dim">/month</span>
+          from {inr(from.rent)} <span className="font-sans text-sm font-semibold text-dim">/month</span>
         </p>
-        <p className="text-[11.5px] font-semibold text-coral">Indicative rent</p>
+        <p className="text-[11.5px] font-semibold text-coral">Indicative rent{from.tenure ? ` · ${from.tenure}-month plan` : ''}</p>
         <h3 className="mt-1.5 line-clamp-2 min-h-[40px] text-[14.5px] font-semibold leading-snug text-text">{item.title}</h3>
         <p className="mt-1 text-[12.5px] text-dim">
           {item.subcategory ? `${item.subcategory} · ` : ''}Tenures 3–36 months · Deposit ~1 month&apos;s rent

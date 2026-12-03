@@ -48,6 +48,21 @@ export function bestRentForTenure(listing: RentomojoListing, tenure: number): nu
   return typeof byTenure === 'number' && byTenure > 0 ? byTenure : listing.monthly_rent_from;
 }
 
+/** The "from" rent and the tenure it applies to — the SINGLE source of
+ *  truth for every "from ₹X/mo" label (public card, admin table, detail
+ *  page). The "from" rent is the lowest monthly rent across tenures
+ *  (longest tenure wins the lowest rent); when no tenure rents are stored
+ *  it is monthly_rent_from. Always label the tenure next to the price so
+ *  a 12-month price next to it never looks contradictory. */
+export function fromRent(listing: RentomojoListing): { rent: number; tenure: number | null } {
+  const entries = Object.entries(listing.rent_by_tenure ?? {})
+    .map(([t, v]) => ({ tenure: Number(t), rent: v }))
+    .filter((e) => Number.isFinite(e.tenure) && typeof e.rent === 'number' && e.rent > 0);
+  if (entries.length === 0) return { rent: listing.monthly_rent_from, tenure: null };
+  const best = entries.reduce((a, b) => (b.rent < a.rent ? b : a));
+  return { rent: best.rent, tenure: best.tenure };
+}
+
 /** Monthly rent for a tenure, falling back to the listing's "from" rent. */
 export function rentForTenure(listing: RentomojoListing, tenure: number): number {
   return bestRentForTenure(listing, tenure);

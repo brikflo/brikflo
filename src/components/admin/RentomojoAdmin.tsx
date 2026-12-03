@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { adminHeaders, ApiError, isAuthError } from '@/lib/api';
+import { adminHeaders, ApiError, getSettings, isAuthError, patchSettings } from '@/lib/api';
 import {
   RENTOMOJO_AFFILIATE_ENV_VAR,
   RENTOMOJO_AFFILIATE_SETTINGS_KEY,
@@ -11,6 +11,7 @@ import {
   RENTOMOJO_INDICATIVE_NOTE,
   RENTOMOJO_SUBCATEGORIES,
   TENURES,
+  fromRent,
   getRentomojoUrl,
   isRentomojoCategory,
   validateRentByTenure,
@@ -162,6 +163,17 @@ function buildBody(f: FormState, original?: RentomojoListing): { body: Record<st
   }
   const ladderErr = validateRentByTenure(rentByTenure);
   if (ladderErr) return { error: ladderErr };
+  // One source of truth for the "from" price: when tenure rents are
+  // given, the "from" rent must equal the lowest of them — otherwise the
+  // public card would advertise a price no tenure actually offers.
+  const tenureValues = Object.values(rentByTenure);
+  if (tenureValues.length > 0) {
+    const lowest = Math.min(...tenureValues);
+    if (monthlyRentFrom !== lowest) {
+      const tenure = Object.entries(rentByTenure).find(([, v]) => v === lowest)?.[0];
+      return { error: `Monthly rent (from) must equal the lowest tenure rent — ₹${lowest.toLocaleString('en-IN')} for ${tenure} months. The "from" price shown everywhere is that lowest rent.` };
+    }
+  }
   const depositMonths = Number(f.depositMonths);
   if (!Number.isInteger(depositMonths) || depositMonths < 0 || depositMonths > 12) {
     return { error: 'Deposit must be a whole number of months between 0 and 12.' };
@@ -213,7 +225,9 @@ export function RentomojoAdmin({ onAuthFailed }: { onAuthFailed: () => void }) {
   const [editingOriginal, setEditingOriginal] = useState<RentomojoListing | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [formErr, setFormErr] = useState('');
-  // Affiliate link template — browser-only draft (see section below).
+  // Affiliate link template — saved to the server (settings row) when the
+  // API answers; the browser-only draft is only a fallback for when the
+  // API is unreachable (see the template section below).
   const [template, setTemplate] = useState('');
   const [templateSaved, setTemplateSaved] = useState(false);
 
@@ -247,9 +261,16 @@ export function RentomojoAdmin({ onAuthFailed }: { onAuthFailed: () => void }) {
 
   useEffect(() => {
     load();
-    try {
-      setTemplate(window.localStorage.getItem(TEMPLATE_DRAFT_KEY) ?? '');
-    } catch { /* localStorage unavailable — template draft stays in memory */ }
+    // Server-saved template first (PATCH /api/admin/settings); fall back
+    // to the old browser-only draft when the server has none or is down.
+    getSettings()
+      .then((s) => {
+        if (s.rentomojoAffiliateTemplate) { setTemplate(s.rentomojoAffiliateTemplate); return; }
+        try { setTemplate(window.localStorage.getItem(TEMPLATE_DRAFT_KEY) ?? ''); } catch { /* localStorage unavailable */ }
+      })
+      .catch(() => {
+        try { setTemplate(window.localStorage.getItem(TEMPLATE_DRAFT_KEY) ?? ''); } catch { /* localStorage unavailable */ }
+      });
   }, [load]);
 
   const run = async (key: string, fn: () => Promise<void>) => {
@@ -330,11 +351,15 @@ export function RentomojoAdmin({ onAuthFailed }: { onAuthFailed: () => void }) {
       await refresh(`"${l.title}" removed permanently.`);
     });
 
-  const saveTemplateDraft = () => {
-    try {
-      window.localStorage.setItem(TEMPLATE_DRAFT_KEY, template);
-    } catch { /* localStorage unavailable — draft kept in memory only */ }
-    setTemplateSaved(true);
+  // Saves the template to the server (settings.rentomojo_affiliate_template).
+  // An empty template clears the stored one.
+  const saveTemplate = async () => {
+    setTemplateSaved(false);
+    await run('template-save', async () => {
+      await patchSettings({ rentomojoAffiliateTemplate: template.trim() });
+      try { window.localStorage.removeItem(TEMPLATE_DRAFT_KEY); } catch { /* ignore */ }
+      setTemplateSaved(true);
+    });
   };
 
   const previewListing = listings && listings.length > 0 ? listings[0] : null;
@@ -350,8 +375,8 @@ export function RentomojoAdmin({ onAuthFailed }: { onAuthFailed: () => void }) {
         <p className="rounded-xl bg-amber-50 p-3 text-[13px] leading-relaxed text-amber-900">
           The Rentomojo API (<code>/api/rentomojo</code>) is not answering yet — the routes are not deployed, or
           the <code>rentomojo_listings</code> table has not been created in the database. This page is ready,
-          but adding, editing, pausing or deleting is disabled until the API answers. The affiliate-template
-          draft below still works (it is stored in this browser only).
+          but adding, editing, pausing or deleting is disabled until the API answers. The affiliate template
+          below also needs the API — it saves to the server once the API is back.
         </p>
       )}
 
@@ -505,6 +530,9 @@ export function RentomojoAdmin({ onAuthFailed }: { onAuthFailed: () => void }) {
             <tbody>
               {listings!.map((l) => {
                 const rent12 = l.rent_by_tenure?.['12'];
+                // Single source of truth for the "from" price (see fromRent):
+                // the lowest tenure rent, labelled with its tenure.
+                const from = fromRent(l);
                 return (
                   <tr key={l.id} className="border-t border-line">
                     <td className={td}>
@@ -513,7 +541,7 @@ export function RentomojoAdmin({ onAuthFailed }: { onAuthFailed: () => void }) {
                     </td>
                     <td className={td}>{RENTOMOJO_CATEGORY_LABELS[l.category] ?? l.category}</td>
                     <td className={td}>
-                      {inr(l.monthly_rent_from)}/mo from
+                      {inr(from.rent)}/mo from{from.tenure ? ` · ${from.tenure}-mo plan` : ''}
                       <span className="block text-xs text-faint">{rent12 ? `12-mo: ${inr(rent12)}/mo · ` : ''}deposit {l.deposit_months} mo · indicative</span>
                     </td>
                     <td className={td}>{l.cities.length > 0 ? l.cities.join(', ') : '—'}</td>
@@ -559,16 +587,15 @@ export function RentomojoAdmin({ onAuthFailed }: { onAuthFailed: () => void }) {
           <code>https://www.rentomojo.com/{'{slug}'}?ref=YOUR_AFFILIATE_ID</code> (example format only, not a
           working link).
         </p>
-        <p className="mt-2 rounded-xl bg-amber-50 p-3 text-[13px] leading-relaxed text-amber-900">
-          Storage status: the settings table is a single fixed-column row and{' '}
-          <code>PATCH /api/admin/settings</code> does not accept the{' '}
-          <code>{RENTOMOJO_AFFILIATE_SETTINGS_KEY}</code> key, so this template{' '}
-          <strong>cannot be saved to the server yet</strong> — saving below keeps it as a draft in this
-          browser only (localStorage). For it to go live, either set{' '}
-          <code>{RENTOMOJO_AFFILIATE_ENV_VAR}</code> in the hosting environment, or have the data-layer
-          owner add a column for it to the settings table plus PATCH support.
+        <p className="mt-2 rounded-xl bg-green-50 p-3 text-[13px] leading-relaxed text-green-900">
+          Storage status: this template <strong>saves to the server</strong> (settings key{' '}
+          <code>{RENTOMOJO_AFFILIATE_SETTINGS_KEY}</code>, via{' '}
+          <code>PATCH /api/admin/settings</code>) and loads back whenever this page opens. The public
+          Rentomojo detail page reads it from <code>/api/rentomojo/config</code> and uses it as the
+          outbound link — after the <code>{RENTOMOJO_AFFILIATE_ENV_VAR}</code> environment variable,
+          which still wins when it is set.
         </p>
-        <label className={`${labelCls} mt-4`} htmlFor="rj-template">Affiliate link template (draft — browser only)</label>
+        <label className={`${labelCls} mt-4`} htmlFor="rj-template">Affiliate link template</label>
         <input
           id="rj-template"
           value={template}
@@ -577,8 +604,8 @@ export function RentomojoAdmin({ onAuthFailed }: { onAuthFailed: () => void }) {
           className={inputCls}
         />
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button onClick={saveTemplateDraft} className={btnPrimary}>Save template draft</button>
-          {templateSaved && <span className="text-sm font-semibold text-green-700">Draft saved in this browser.</span>}
+          <button onClick={saveTemplate} disabled={busy === 'template-save'} className={btnPrimary}>{busy === 'template-save' ? 'Saving…' : 'Save template'}</button>
+          {templateSaved && <span className="text-sm font-semibold text-green-700">Saved to the server.</span>}
         </div>
         {previewUrl && (
           <p className="mt-3 text-[13px] text-dim">

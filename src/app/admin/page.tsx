@@ -113,6 +113,9 @@ async function triggerVerifiedProjectsSync(source: 'csv' | 'ipr'): Promise<VpSyn
 }
 
 const fmtSyncDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN') : 'Never synced');
+// Short readable date for admin tables (ad windows, promotion end dates) —
+// never a raw ISO timestamp.
+const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
 export default function AdminPortal() {
   const [authed, setAuthed] = useState(false);
@@ -638,7 +641,7 @@ export default function AdminPortal() {
       <div className="mt-5 grid gap-5 lg:grid-cols-[230px_1fr]">
         <aside className="bf-card flex h-fit gap-1 overflow-x-auto rounded-2xl p-2 lg:sticky lg:top-24 lg:block">
           {TABS.map((t) => (
-            <button key={t} onClick={() => { setTab(t); setQ(''); setNotice(''); setGq(''); }} className={`shrink-0 rounded-xl px-3.5 py-2.5 text-left text-[13.5px] font-bold lg:block lg:w-full ${t === tab ? 'bg-coral text-white' : 'text-dim hover:bg-surface2'}`}>{t}{t === 'Approvals' && pendingTotal > 0 ? ` (${pendingTotal})` : ''}{t === 'Ads' && pendingPromos > 0 ? ` (${pendingPromos})` : ''}{t === 'Reports' && (openReports ? openReports.length : reports.length) > 0 ? ` (${openReports ? openReports.length : reports.length})` : ''}</button>
+            <button key={t} onClick={() => { setTab(t); setQ(''); setNotice(''); setGq(''); window.scrollTo({ top: 0 }); }} className={`shrink-0 rounded-xl px-3.5 py-2.5 text-left text-[13.5px] font-bold lg:block lg:w-full ${t === tab ? 'bg-coral text-white' : 'text-dim hover:bg-surface2'}`}>{t}{t === 'Approvals' && pendingTotal > 0 ? ` (${pendingTotal})` : ''}{t === 'Ads' && pendingPromos > 0 ? ` (${pendingPromos})` : ''}{t === 'Reports' && (openReports ? openReports.length : reports.length) > 0 ? ` (${openReports ? openReports.length : reports.length})` : ''}</button>
           ))}
           <div className="mt-2 hidden shrink-0 border-t border-line px-3.5 py-3 lg:block">
             <p className="text-xs font-bold text-dim">Quick links</p>
@@ -1554,7 +1557,7 @@ export default function AdminPortal() {
                           <td className={td}><strong>{a.title}</strong>{a.advertiser ? <span className="block text-xs text-faint">{a.advertiser}</span> : <span className="block text-xs text-faint">Brikflo house ad</span>}</td>
                           <td className={td}>{a.type}</td>
                           <td className={td}>{a.placement}</td>
-                          <td className={td}>{a.startDate ?? '—'} → {a.endDate ?? '—'}</td>
+                          <td className={td}>{fmtDate(a.startDate)} → {fmtDate(a.endDate)}</td>
                           <td className={td}>{a.price == null ? '—' : inr(a.price)}</td>
                           <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${a.status === 'active' ? 'bg-coral/10 text-coral' : a.status === 'paused' ? 'bg-amber-100 text-amber-800' : 'bg-surface2 text-dim'}`}>{a.status}</span>{a.isLive ? <span className="ml-1 rounded-full bg-green-100 px-2 py-1 text-xs font-semibold text-green-800">live now</span> : null}</td>
                           <td className={td}>
@@ -1584,7 +1587,7 @@ export default function AdminPortal() {
                       {sortedPromos.map((p) => (
                         <tr key={p.id} className="border-t border-line">
                           <td className={td}><strong>{p.listingTitle ?? p.listingId}</strong><span className="block text-xs text-faint">{p.listingType} · {p.listingId}</span>{p.createdAt ? <span className="block text-xs text-faint">{new Date(p.createdAt).toLocaleString('en-IN')}</span> : null}</td>
-                          <td className={td}>{p.durationDays} days{p.featuredUntil ? <span className="block text-xs text-faint">Featured until {p.featuredUntil}</span> : null}</td>
+                          <td className={td}>{p.durationDays} days{p.featuredUntil ? <span className="block text-xs text-faint">Featured until {fmtDate(p.featuredUntil)}</span> : null}</td>
                           <td className={td}>{p.note ? p.note : <span className="text-faint">—</span>}</td>
                           <td className={td}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${p.status === 'approved' ? 'bg-green-100 text-green-800' : p.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>{p.status}</span></td>
                           <td className={td}>

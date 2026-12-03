@@ -114,8 +114,20 @@ function SearchInner() {
         <UseMyLocationButton onDetected={onDetected} />
         <button type="submit" className="bf-btn-3d shrink-0 rounded-xl px-6 py-3 font-display text-[15px] font-bold text-white">Search</button>
       </form>
-      {citySel && (
-        <p className="mt-2 text-sm text-dim">Showing results in <strong>{citySel}</strong> — <button type="button" onClick={() => setCitySel('')} className="font-bold text-coral underline">clear city filter</button></p>
+      {(q.trim() || citySel) && (
+        <div className="mt-3 flex flex-wrap items-center gap-2" aria-label="Active filters">
+          {q.trim() && (
+            <button type="button" onClick={() => router.push('/search')} title="Clear search" className="rounded-full bg-navy px-3 py-1 text-xs font-bold text-white hover:bg-coral">
+              &ldquo;{q.trim()}&rdquo; ✕
+            </button>
+          )}
+          {citySel && (
+            <button type="button" onClick={() => setCitySel('')} title={`Remove city filter: ${citySel}`} className="rounded-full bg-navy px-3 py-1 text-xs font-bold text-white hover:bg-coral">
+              {citySel} ✕
+            </button>
+          )}
+          <button type="button" onClick={() => { setCitySel(''); router.push('/search'); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-dim hover:text-coral">Clear all</button>
+        </div>
       )}
 
       {q.trim().length < 2 ? (

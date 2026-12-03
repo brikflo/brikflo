@@ -2,7 +2,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { inr } from '@/lib/data';
-import { getRentomojoUrl, RENTOMOJO_CATEGORY_LABELS, type RentomojoListing } from '@/lib/rentomojo';
+import { getRentomojoUrl, fromRent, RENTOMOJO_CATEGORY_LABELS, type RentomojoListing } from '@/lib/rentomojo';
 import { rentomojoImage } from '@/components/rentomojo/fallbackImages';
 import { TenureSelector } from '@/components/rentomojo/TenureSelector';
 import { RentomojoDisclosure } from '@/components/rentomojo/RentomojoDisclosure';
@@ -28,6 +28,24 @@ async function fetchItem(slug: string): Promise<RentomojoListing | null | 'unava
   }
 }
 
+// Saved affiliate template (public config endpoint). Null when none is
+// saved or the config is unreachable — the link then falls back to the
+// env var, the listing URL, or the Rentomojo homepage (see getRentomojoUrl).
+async function fetchTemplate(): Promise<string | null> {
+  try {
+    const h = headers();
+    const host = h.get('host') || 'localhost:3200';
+    const proto = h.get('x-forwarded-proto') || 'http';
+    const res = await fetch(`${proto}://${host}/api/rentomojo/config`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => ({}));
+    const t = (data as { template?: unknown }).template;
+    return typeof t === 'string' && t.trim() !== '' ? t : null;
+  } catch {
+    return null;
+  }
+}
+
 const SERVICE_NOTES = [
   { title: 'Free delivery & installation', body: 'Rentomojo delivers and installs at no extra cost.' },
   { title: 'Free maintenance', body: 'Repairs and upkeep are covered while you rent.' },
@@ -50,6 +68,9 @@ export default async function RentomojoDetailPage({ params }: { params: { slug: 
     );
   }
   const item = fetched;
+  const template = await fetchTemplate();
+  // Single source of truth for the "from" price (see fromRent).
+  const from = fromRent(item);
   const cities = item.cities ?? [];
 
   return (
@@ -80,9 +101,9 @@ export default async function RentomojoDetailPage({ params }: { params: { slug: 
           <p className="mt-2 text-[15px] leading-relaxed text-dim">{item.description}</p>
 
           <p className="mt-4 font-display text-2xl font-extrabold text-text">
-            from {inr(item.monthly_rent_from)} <span className="font-sans text-sm font-semibold text-dim">/month</span>
+            from {inr(from.rent)} <span className="font-sans text-sm font-semibold text-dim">/month</span>
           </p>
-          <p className="text-[12px] font-semibold text-coral">Indicative rent — final price confirmed on Rentomojo</p>
+          <p className="text-[12px] font-semibold text-coral">Indicative rent{from.tenure ? ` · ${from.tenure}-month plan` : ''} — final price confirmed on Rentomojo</p>
 
           <div className="mt-6">
             <TenureSelector listing={item} />
@@ -100,7 +121,7 @@ export default async function RentomojoDetailPage({ params }: { params: { slug: 
           )}
 
           <a
-            href={getRentomojoUrl(item)}
+            href={getRentomojoUrl(item, template)}
             target="_blank"
             rel="noopener noreferrer sponsored"
             className="bf-btn-3d mt-6 block rounded-xl px-6 py-3.5 text-center text-base font-bold text-white"
