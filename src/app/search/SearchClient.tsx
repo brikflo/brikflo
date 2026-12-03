@@ -91,10 +91,10 @@ function SearchInner() {
 
   const total = display?.counts.total ?? 0;
   const sections: { key: string; title: string; count: number; href: string }[] = display ? [
-    { key: 'properties', title: 'Properties', count: result.counts.properties, href: `/properties?q=${encodeURIComponent(q)}` },
-    { key: 'products', title: 'Marketplace', count: result.counts.products, href: `/marketplace?q=${encodeURIComponent(q)}` },
-    { key: 'stays', title: 'Stays', count: result.counts.stays, href: `/stays?city=${encodeURIComponent(q)}` },
-    { key: 'posts', title: 'Blog', count: result.counts.posts, href: `/blog?q=${encodeURIComponent(q)}` },
+    { key: 'properties', title: 'Properties', count: display.counts.properties, href: `/properties?q=${encodeURIComponent(q)}` },
+    { key: 'products', title: 'Marketplace', count: display.counts.products, href: `/marketplace?q=${encodeURIComponent(q)}` },
+    { key: 'stays', title: 'Stays', count: display.counts.stays, href: `/stays?q=${encodeURIComponent(q)}` },
+    { key: 'posts', title: 'Blog', count: display.counts.posts, href: `/blog?q=${encodeURIComponent(q)}` },
   ] : [];
 
   return (
@@ -103,7 +103,7 @@ function SearchInner() {
       <form role="search" onSubmit={submit} className="flex flex-wrap items-start gap-2">
         <label htmlFor="search-box" className="sr-only">Search Brikflo</label>
         <input id="search-box" type="search" value={box} onChange={(e) => setBox(e.target.value)}
-          placeholder="Try “Goa”, “iPhone”, “3 BHK”…"
+          placeholder="Try “Goa” or “3 BHK”…"
           className="min-w-0 flex-1 rounded-xl border border-line bg-white px-4 py-3 text-[15px] font-medium text-text outline-none placeholder:text-faint focus:border-coral focus:ring-2 focus:ring-coral/25" />
         <label htmlFor="search-city" className="sr-only">Search in a city</label>
         <select id="search-city" value={citySel} onChange={(e) => applyCity(e.target.value)} aria-label="Search in a city"

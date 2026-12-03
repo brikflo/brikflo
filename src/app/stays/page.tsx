@@ -91,7 +91,11 @@ export default function StaysPage() {
       if (mounted && store.isHidden('stay', s.id)) return false;
       if ('available' in s && !s.available) return false;
       if (q && !`${s.name} ${s.city} ${s.area}`.toLowerCase().includes(q.toLowerCase())) return false;
-      if (homeCity && s.city !== homeCity) return false;
+      // A ?city= value is a location query, not an exact city name:
+      // "Goa" must match "North Goa", "Candolim" must match the Candolim
+      // area (QA Round 1 P1-4 — the old exact match sent "View all stays"
+      // to an empty list). Exact city names still match as before.
+      if (homeCity && !`${s.city} ${s.area}`.toLowerCase().includes(homeCity.toLowerCase())) return false;
       if (type !== 'All' && s.type !== type) return false;
       if (s.price > maxPrice) return false;
       if (s.price < minPrice) return false;
@@ -160,7 +164,7 @@ export default function StaysPage() {
           <option value="popular">Most popular</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="reviewed">Most reviewed</option>
         </select>
         <label className="flex items-center gap-2 text-sm font-medium text-text">Max ₹{maxPrice.toLocaleString('en-IN')}/night
-          <input type="range" min={3000} max={20000} step={500} value={maxPrice} onChange={(e) => setMaxPrice(+e.target.value)} className="accent-[#D92323]" aria-label="Maximum price per night" />
+          <input type="range" min={2500} max={20000} step={500} value={maxPrice} onChange={(e) => setMaxPrice(+e.target.value)} className="accent-[#D92323]" aria-label="Maximum price per night" />
         </label>
         <input type="number" min={0} value={minPrice || ''} onChange={(e) => setMinPrice(Math.max(0, +e.target.value || 0))} placeholder="Min ₹/night" aria-label="Minimum price per night" className="w-32 rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none focus:border-coral focus:ring-2 focus:ring-coral/25" />
       </div>
