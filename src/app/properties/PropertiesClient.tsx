@@ -113,6 +113,20 @@ export default function PropertiesPage() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
   }, [ALL]);
 
+  // Possession / Facing / Floor filters only offer values that actually
+  // occur in the catalogue (QA Round 1 P1-2): every live listing has
+  // possessionStatus/facing/floorNo null, so offering those filters could
+  // only ever return zero results. When no listing carries the data, the
+  // whole filter is hidden instead of promising results that cannot exist.
+  // The options reappear automatically once listings with the data arrive.
+  const possessionOptions = useMemo(() => (
+    ['Ready to move', 'Under construction'].filter((v) => ALL.some((p) => (p as ApiProperty).possessionStatus === v))
+  ), [ALL]);
+  const facingOptions = useMemo(() => (
+    FACINGS.filter((f) => ALL.some((p) => (p as ApiProperty).facing === f))
+  ), [ALL]);
+  const hasFloorData = useMemo(() => ALL.some((p) => (p as ApiProperty).floorNo != null), [ALL]);
+
   // Locality suggestions come from Brikflo's own approved listings only.
   useEffect(() => {
     if (q.trim().length < 2) { setLocSugg([]); return; }
@@ -310,22 +324,28 @@ export default function PropertiesPage() {
           <input type="number" min={0} value={maxArea} onChange={(e) => setMaxArea(e.target.value)} placeholder="Max" aria-label="Maximum area in sq ft" className={sel} />
         </div>
       </div>
-      <div>
-        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-poss">Possession</label>
-        <select id="f-poss" className={sel} value={possession} onChange={(e) => setPossession(e.target.value)}><option>All</option><option>Ready to move</option><option>Under construction</option></select>
-      </div>
+      {possessionOptions.length > 0 && (
+        <div>
+          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-poss">Possession</label>
+          <select id="f-poss" className={sel} value={possession} onChange={(e) => setPossession(e.target.value)}><option>All</option>{possessionOptions.map((o) => <option key={o}>{o}</option>)}</select>
+        </div>
+      )}
       <div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-ps">Posted</label>
         <select id="f-ps" className={sel} value={postedSince} onChange={(e) => setPostedSince(e.target.value)}><option value="All">Any time</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option></select>
       </div>
-      <div>
-        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-facing">Facing</label>
-        <select id="f-facing" className={sel} value={facing} onChange={(e) => setFacing(e.target.value)}><option>All</option>{FACINGS.map((f) => <option key={f}>{f}</option>)}</select>
-      </div>
-      <div>
-        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-floor">Floor</label>
-        <input id="f-floor" type="number" min={0} value={floor} onChange={(e) => setFloor(e.target.value)} placeholder="e.g. 3" className={sel} />
-      </div>
+      {facingOptions.length > 0 && (
+        <div>
+          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-facing">Facing</label>
+          <select id="f-facing" className={sel} value={facing} onChange={(e) => setFacing(e.target.value)}><option>All</option>{facingOptions.map((f) => <option key={f}>{f}</option>)}</select>
+        </div>
+      )}
+      {hasFloorData && (
+        <div>
+          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim" htmlFor="f-floor">Floor</label>
+          <input id="f-floor" type="number" min={0} value={floor} onChange={(e) => setFloor(e.target.value)} placeholder="e.g. 3" className={sel} />
+        </div>
+      )}
       <div>
         <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-dim">Amenities (any of these)</span>
         <div className="space-y-1.5">
