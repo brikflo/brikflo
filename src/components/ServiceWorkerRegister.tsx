@@ -15,12 +15,22 @@ export default function ServiceWorkerRegister() {
     if (!window.isSecureContext) return;
 
     const register = () => {
+      // If a worker was already controlling this page and a NEW worker
+      // takes over (e.g. the v3 fix for the stale precached homepage),
+      // reload once so the fresh page actually renders — otherwise the
+      // stale page stays on screen until the user manually reloads.
+      // Guarded by `hadController`: on a first install there is no prior
+      // controller, so no reload — and after the reload the new worker is
+      // already the controller, so this can never loop.
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) window.location.reload();
+      });
       navigator.serviceWorker
         .register('/sw.js')
         .then((registration) => {
-          // When a new worker (e.g. brikflo-v2) is waiting, tell it to take
-          // over immediately instead of waiting for all tabs to close — the
-          // app-shell precache then applies on the next navigation.
+          // When a new worker (e.g. brikflo-v3) is waiting, tell it to take
+          // over immediately instead of waiting for all tabs to close.
           const waiting = registration.waiting;
           if (waiting) waiting.postMessage({ type: 'SKIP_WAITING' });
           registration.addEventListener('updatefound', () => {

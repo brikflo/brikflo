@@ -1,17 +1,26 @@
 /* Brikflo service worker — hand-written, no Workbox.
- * v2 (Worker C — speed + animated design): app-shell precaching. The shell
- * routes + offline page + icons are cached at install, so a repeat visit
- * (or a cold start inside the Android WebView) paints instantly from cache
- * while the network revalidates in the background. API stays network-first
- * (listings must be fresh); static assets stay stale-while-revalidate.
+ * v3 (4 Dec 2026 — the stale-homepage fix): v2 precached the app-shell
+ * routes ('/', '/properties', ...) as HTML and served navigations to them
+ * stale-while-revalidate from the STATIC cache, while the background
+ * revalidation wrote the fresh copy to the RUNTIME cache — which
+ * caches.match() never preferred over the static precache. Result: a phone
+ * that installed v2 kept rendering the homepage HTML from install day
+ * forever, including the pre-fix 1280px-wide layout that shows the hero in
+ * a narrow left column on iPhones. v3 stops precaching HTML entirely:
+ * navigations are network-first (fresh HTML wins), with the runtime cache
+ * as the offline fallback. Static assets stay stale-while-revalidate.
  * Runtime cache is capped (80 entries, oldest-first trim) so the cache
  * cannot grow without bound on low-storage phones. */
-const CACHE_VERSION = 'brikflo-v2';
+const CACHE_VERSION = 'brikflo-v3';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_URL = '/offline.html';
 const RUNTIME_CACHE_MAX = 80;
 
+// Only truly static assets are precached. HTML pages are NEVER precached
+// (see the v3 note above): a precached '/' is served forever by the
+// stale-while-revalidate handler and can never be refreshed by the
+// background revalidation, which writes to a different cache.
 const PRECACHE_URLS = [
   OFFLINE_URL,
   '/manifest.webmanifest',
@@ -22,10 +31,6 @@ const PRECACHE_URLS = [
   '/favicon.svg',
 ];
 
-// App shell: the routes the Android app opens first. Precached as HTML so
-// repeat visits render without waiting on the network at all.
-const APP_SHELL = ['/', '/properties', '/marketplace', '/stays', '/search'];
-
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
@@ -34,7 +39,7 @@ self.addEventListener('install', (event) => {
         // addAll would fail the whole install on one bad URL; cache each
         // URL independently so a single 404 never blocks the worker.
         Promise.allSettled(
-          [...PRECACHE_URLS, ...APP_SHELL].map((url) => cache.add(url)),
+          PRECACHE_URLS.map((url) => cache.add(url)),
         ),
       )
       .then(() => self.skipWaiting()),
@@ -69,10 +74,6 @@ function isStaticAsset(url) {
   );
 }
 
-function isAppShell(url) {
-  return APP_SHELL.includes(url.pathname);
-}
-
 /** Put a response in the runtime cache, trimming oldest-first past the cap. */
 function putRuntime(request, response) {
   if (!response || !response.ok) return;
@@ -96,25 +97,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests.
+  // Navigation requests — ALL pages, app shell included, are network-first
+  // (v3: the old app-shell stale-while-revalidate served the precached '/'
+  // HTML forever, freezing the homepage at the install-day build). The
+  // runtime cache is only the offline fallback.
   if (request.mode === 'navigate') {
-    // App shell: stale-while-revalidate — paint instantly from the precache,
-    // refresh the cached copy in the background for next time.
-    if (isAppShell(url)) {
-      event.respondWith(
-        caches.match(request, { ignoreSearch: true }).then((cached) => {
-          const network = fetch(request)
-            .then((response) => {
-              putRuntime(request, response);
-              return response;
-            })
-            .catch(() => cached);
-          return cached || network;
-        }),
-      );
-      return;
-    }
-    // Other pages: network-first, fall back to the offline page.
     event.respondWith(
       fetch(request)
         .then((response) => {
