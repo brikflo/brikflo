@@ -21,6 +21,7 @@ function ChatInner() {
   const seller = searchParams.get('seller') || '';
   const [threads, setThreads] = useState<Thread[]>(CHATS);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [msgs, setMsgs] = useState<Record<string, { from: string; text: string }[]>>({});
   const [draft, setDraft] = useState('');
 
@@ -51,6 +52,7 @@ function ChatInner() {
     } else {
       setActiveId(all[0]?.id ?? null);
     }
+    setLoaded(true);
     // Resolve the seller thread once per seller value.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seller]);
@@ -71,6 +73,9 @@ function ChatInner() {
       <h1 className="text-3xl font-bold">Messages</h1>
       <div className="mt-6 grid gap-4 md:grid-cols-3">
         <div className="space-y-2">
+          {threads.length === 0 && loaded && (
+            <p className="rounded-2xl bg-white p-4 text-sm text-dim">No conversations yet.</p>
+          )}
           {threads.map((c) => (
             <button key={c.id} onClick={() => setActiveId(c.id)} className={`bf-card bf-lift w-full rounded-2xl p-4 text-left ${activeId === c.id ? 'border-brand bg-coral/10' : 'bg-white'}`}>
               <p className="font-semibold">{c.name} {(c.unread ?? 0) > 0 && <span className="ml-1 rounded-full bg-brand px-1.5 text-xs text-white">{c.unread}</span>}</p>
@@ -99,8 +104,14 @@ function ChatInner() {
               </form>
               <p className="mt-2 text-xs text-faint">Demo chat — messages are saved on this device.</p>
             </>
-          ) : (
+          ) : !loaded ? (
             <p className="text-dim">Loading messages…</p>
+          ) : (
+            <div>
+              <p className="font-semibold">No conversations yet</p>
+              <p className="mt-2 text-sm text-dim">Browse a listing and tap Chat with seller to start a conversation. Messages are saved on this device.</p>
+              <a href="/properties" className="mt-4 inline-block rounded-xl bg-coral px-5 py-2 font-semibold text-white">Browse properties</a>
+            </div>
           )}
         </div>
       </div>

@@ -251,7 +251,10 @@ export default function HomePage({ initial }: { initial?: HomeInitialData | null
     (async () => {
       const [props, prods, stays, blog, settings, feat, appCfg, statsRes, reraRes, countsRes] = await Promise.allSettled([
         getProperties(), getProducts(), getStays(), getBlogPosts(), getSettingsIfAdmin(), fetchFeatured(), fetchAppConfig(),
-        fetch('/api/stats').then((r) => r.json()),
+        // /api/stats: a 500 answers {error} with r.ok false — never let a
+        // failed fetch overwrite live stats with 0 (the card would show
+        // "0 verified projects"). Null keeps the '…' placeholder.
+        fetch('/api/stats').then((r) => (r.ok ? r.json() : null)),
         fetch('/api/verified-projects?sort=newest&limit=8').then((r) => r.json()),
         fetch('/api/verified-projects/counts').then((r) => r.json()),
       ]);
@@ -262,7 +265,7 @@ export default function HomePage({ initial }: { initial?: HomeInitialData | null
       if (blog.status === 'fulfilled') setApiBlog(blog.value);
       if (settings.status === 'fulfilled' && settings.value) setSiteSettings(settings.value);
       if (feat.status === 'fulfilled') setFeatured(feat.value);
-      if (statsRes.status === 'fulfilled') setLiveStats({ verifiedProjects: Number(statsRes.value?.verifiedProjects ?? 0), localities: Number(statsRes.value?.localities ?? 0) });
+      if (statsRes.status === 'fulfilled' && statsRes.value && Number.isFinite(Number(statsRes.value?.verifiedProjects)) && Number.isFinite(Number(statsRes.value?.localities))) setLiveStats({ verifiedProjects: Number(statsRes.value.verifiedProjects), localities: Number(statsRes.value.localities) });
       if (reraRes.status === 'fulfilled') {
         const items = (reraRes.value as { items?: unknown })?.items;
         setRecentRera(Array.isArray(items) ? (items as ReraStripItem[]) : null);
